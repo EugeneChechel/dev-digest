@@ -37,6 +37,7 @@
     "p-queue": "^8.1.1",
     "postgres": "^3.4.9",
     "simple-git": "^4.1.0",
+    "slugify": "1.6.6",
     "zod": "^3.25.76"
   },
   "devDependencies": {

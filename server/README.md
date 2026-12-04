@@ -220,3 +220,7 @@ hermetic:
 
 A DB-backed test (one that imports `test/helpers/pg.ts`) **must** use the
 `*.it.test.ts` suffix so the split stays correct. See [`../TESTING.md`](../TESTING.md).
+
+## Branch names
+
+`modules/pulls/branch-name.ts` suggests a local branch name for a PR (`pr-<number>-<slug>`, via `slugify`).
