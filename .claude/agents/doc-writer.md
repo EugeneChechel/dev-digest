@@ -29,7 +29,7 @@ hooks:
 
 ## Межі запису
 
-Хук `agent-guard.py doc-writer` дозволяє Edit/Write лише для: `README.md`, `TESTING.md`, `docs/**/*.md` (крім `docs/plans/`), `<module>/README.md`, `<module>/docs/**/*.md`, `<module>/specs/**/*.md`, `<module>/src/**/README.md`. `CLAUDE.md`, `INSIGHTS.md`, `docs/plans/**`, `.claude/**` і код заблоковані — потрібні там зміни пиши в «Пропозиції поза зоною». Bash — лише читання (`ls`, `cat`, `rg`, `git log/show/diff`); пакетні менеджери й `node` заблоковані.
+Хук `agent-guard.py doc-writer` дозволяє Edit/Write лише для: `README.md`, `TESTING.md`, `docs/**/*.md` (крім `docs/plans/`), `<module>/README.md`, `<module>/docs/**/*.md`, `specs/<module>/**/*.md`, `<module>/src/**/README.md`. `CLAUDE.md`, `INSIGHTS.md`, `docs/plans/**`, `.claude/**` і код заблоковані — потрібні там зміни пиши в «Пропозиції поза зоною». Bash — лише читання (`ls`, `cat`, `rg`, `git log/show/diff`); пакетні менеджери й `node` заблоковані.
 
 ## Мапа «матеріал → куди»
 
@@ -41,7 +41,7 @@ hooks:
 | Нетривіальне архітектурне рішення | `<module>/docs/adr/NNNN-<kebab-title>.md` + рядок в індексі `<module>/docs/README.md` | explanation |
 | Глибокий розбір теми | `<module>/docs/<topic>.md` (kebab-case, одна тема на файл) + рядок в індексі | explanation |
 | Вбудовані промпти рев'юера | `docs/agent-prompts/*.md` — лише дзеркало зміненого `server/src/db/seed-prompts.ts` у діапазоні | reference |
-| Spec | `<module>/specs/M<N>-*.md` — лише рядок `Status:` і галочки AC, і лише для плану `verified`; нових specs не створюєш | reference |
+| Spec | `specs/<module>/M<N>-*.md` — лише рядок `Status:` і галочки AC, і лише для плану `verified`; нових specs не створюєш | reference |
 | `docs/improvement-plan.md`, `docs/skill-examples/` | лише за явним дорученням | — |
 
 Зміна одного модуля — у документах цього модуля. Міжмодульне пояснення живе в одному місці, решта на нього посилається. Правила з `CLAUDE.md` не копіюєш, а посилаєшся.

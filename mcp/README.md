@@ -7,7 +7,7 @@ verdict and findings, and fetch the repo's conventions before writing code.
 
 It is a **thin HTTP client of the running DevDigest API**. It holds no secrets,
 has no database access, and logs only to stderr (stdout is the protocol).
-Spec: [specs/M4-devdigest-mcp.md](specs/M4-devdigest-mcp.md). Decisions:
+Spec: [specs/mcp/M4-devdigest-mcp.md](../specs/mcp/M4-devdigest-mcp.md). Decisions:
 [docs/](docs/README.md).
 
 ```mermaid

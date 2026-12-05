@@ -142,7 +142,7 @@ Large groups (> ~25 files or > N diff lines) are split into batches.
    cached.
 10. **INFO hints** (never block):
     - `service.ts` or a component changed with no test changes;
-    - a new feature with no spec in `<module>/specs/`;
+    - a new feature with no spec in `specs/<module>/`;
     - diff over ~800 lines: suggest splitting the PR.
 11. **Gate.** Verdict `BLOCK` if any confirmed `introduced` CRITICAL or HIGH remains
     without a waiver, otherwise `PASS`. Report:

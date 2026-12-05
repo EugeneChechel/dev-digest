@@ -30,6 +30,7 @@ Never edit or delete entries in a session; supersede with a new dated entry. Pru
 - **2026-11-29 · pnpm add fails with ERR_PNPM_UNEXPECTED_STORE** → server/node_modules was linked from the pnpm v11 store but the local CLI is pnpm 10 (CI pins version 10) → ALWAYS install with `npx pnpm@11 add <pkg>`, then restore the lockfile and regenerate it with `pnpm install --lockfile-only` (pnpm 10) so CI's frozen install matches. _(evidence: server/node_modules/.modules.yaml `storeDir`, .github/workflows/server-unit.yml `pnpm/action-setup`)_
 - **2026-11-29 · Run depcruise via nvm exec + root .nvmrc** → Supersedes: "depcruise CLI refuses Node 23". The repo root now has `.nvmrc` (22, as CI) and the agent-guard `reviewer` mode only allows the `nvm exec --silent pnpm …` form, not a PATH override; pnpm is installed per Node version under nvm, so v22 needs its own global pnpm or `nvm exec` fails with `exec: pnpm: not found` (exit 127) → ALWAYS run `nvm exec --silent pnpm exec depcruise …` / `pnpm arch`, and install pnpm for v22 once. _(evidence: .nvmrc, .claude/hooks/agent-guard.py `reviewer_bash`)_
 - **2026-12-02 · buildApp reaps 'running' agent_runs on boot** → a run seeded as running BEFORE buildApp() is flipped to failed (reapStaleRunningRuns) → ALWAYS build the app first, then insert a running run row in *.it tests. _(evidence: server/src/modules/reviews/repository/run.repo.ts `reapStaleRunningRuns`)_
+- **2026-12-05 · typecheck skips server/test** → `server/tsconfig.json` includes only `src/**/*.ts` and vitest transpiles without type-checking, so a type error in `server/test/*.ts` passes both `pnpm typecheck` and the unit suite → NEVER treat a green typecheck as proof that new test files type-check (same in reviewer-core). _(evidence: server/tsconfig.json `include`)_
 
 ## Recurring Errors & Fixes
 - **API errors on first run (`relation ... does not exist`)** → migrations don't run on boot → run `pnpm db:migrate`.
@@ -41,5 +42,6 @@ Never edit or delete entries in a session; supersede with a new dated entry. Pru
 - **2026-11-29** · M2 Skills: skills module (CRUD, versions, .md/.zip import preview via fflate), skills in run prompt + trace (skill_names, skills_tokens), Test Quality Reviewer + 3 seeded skills, import fixture in docs/skill-examples.
 - **2026-11-29** · Agent dry-runs (plan review-test-doc-agents step 11): added root .nvmrc + nvm exec path for depcruise.
 - **2026-12-03** · M4 Blast Radius: blast module (GET /pulls/:id/blast, /history), repo-intel BFS to BFS_DEPTH with per-symbol cap, no clone fallback, incremental indexer fixes (deleted files, Resync-only healing); full planner→implementer(A/B/14)→test-writer→reviewers pipeline.
+- 2026-12-05 · SDD pipeline audit: added scripts/check.sh (fast/full), /run-plan, /new-spec; noted that typecheck does not cover test/.
 
 ## Open Questions

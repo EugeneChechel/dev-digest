@@ -54,7 +54,7 @@ hooks:
 | `reviewer-core/` | `@devdigest/reviewer-core` | Чистий рушій: diff → prompt → LLM → findings; npm |
 | `e2e/` | `@devdigest/e2e` | Детерміновані браузерні e2e; npm |
 
-Порядок орієнтації в модулі: `<module>/CLAUDE.md` → `<module>/README.md` → `<module>/docs/` (ADR, deep dives) → `<module>/specs/` (`M<N>-<feature>.md`) → `<module>/INSIGHTS.md` (підводні камені) → `src/` і `test/`.
+Порядок орієнтації в модулі: `<module>/CLAUDE.md` → `<module>/README.md` → `<module>/docs/` (ADR, deep dives) → spec фічі в `specs/<module>/` (`M<N>-<feature>.md`) → `<module>/INSIGHTS.md` (підводні камені) → `src/` і `test/`.
 
 Інші важливі місця:
 - кореневі `CLAUDE.md`, `README.md`, `TESTING.md`;

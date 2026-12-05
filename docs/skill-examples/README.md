@@ -1,6 +1,6 @@
 # Skill examples
 
-Fixtures for the skill **import** path (M2, see `server/specs/M2-skills.md`).
+Fixtures for the skill **import** path (M2, see `specs/server/M2-skills.md`).
 
 `flaky-test-patterns/` is a skill in the common `SKILL.md` folder layout:
 

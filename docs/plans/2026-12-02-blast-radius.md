@@ -1,5 +1,5 @@
 # Development Plan: Blast Radius: карта впливу PR (server + client + MCP, M4 / L04)
-Статус: verified · Дата: 2026-12-02 · Модулі: server, client, mcp, shared (обидві копії) · Spec: створюються в кроках 1–3 (`server/specs/M4-blast-radius.md`, `client/specs/M4-blast-radius.md`, оновлення `mcp/specs/M4-devdigest-mcp.md`)
+Статус: verified · Дата: 2026-12-02 · Модулі: server, client, mcp, shared (обидві копії) · Spec: створюються в кроках 1–3 (`specs/server/M4-blast-radius.md`, `specs/client/M4-blast-radius.md`, оновлення `specs/mcp/M4-devdigest-mcp.md`)
 
 > **Verified 2026-12-03** (рішення користувача). architecture-reviewer: PASS (повне рев'ю кроків 1–13 і дельта кроку 14). plan-verifier: 69/73 PASS, 0 MISSING, 0 UNVERIFIED. Пункти DoD-5, DoD-13, DoD-14 і AC-S4 мали статус PARTIAL лише тому, що хук верифікатора не дозволяє запускати ці команди. Їх доведено прогонами головної сесії: server integration 13 files / 62 passed (exit 0); client `pnpm build` exit 0; mcp `npm run build` exit 0 (у бандлі 0 входжень `@devdigest/shared`); Resync форку → `status: full` (476 файлів, `e8fba23`); живий `GET /pulls/:id/blast` (PR #2: 115 callers, 16 indirect, max_depth 2). Свідомо лишено без змін: MEDIUM OA-A4 (`AppError(…, 400)` у `blast/service.ts`, як у `pulls/service.ts`) і MEDIUM FUA-C1 (мапи в `BlastGraph.tsx` / `IndexDegradedNotice.tsx`).
 
@@ -9,7 +9,7 @@
 ## 1. Мета і Definition of Done
 - **Мета.** Рев'юер на вкладці Overview сторінки PR бачить, що ще може зачепити diff. Блок «Blast radius» показує змінені символи, їхніх викликачів у форматі `file:line` (з посиланням на GitHub), HTTP-ендпоінти й крони, які від них залежать, чесну деградацію індексу з кнопкою Resync і список «Prior PRs touching these files». Claude Code отримує ту саму карту через MCP-інструмент `get_blast_radius`. Дані лише читаються з готового індексу repo-intel: без LLM і без повторного парсингу.
 - **DoD** (кожен пункт перевіряється):
-  - [ ] **DoD-1.** Три spec записано дослівно з кроків 1–3 і додано в індекси `server/specs/README.md`, `client/specs/README.md`, `mcp/specs/README.md`. Кроки 1–3.
+  - [ ] **DoD-1.** Три spec записано дослівно з кроків 1–3 і додано в індекси `specs/README.md`, `specs/README.md`, `specs/README.md`. Кроки 1–3.
   - [ ] **DoD-2.** `BlastDegradedReason`, `BlastStats`, `BlastFileFacts`, `BlastCallerHop`, `BlastDownstream`, `BlastRadiusResponse` і `PriorPrsResponse` є в `contracts/review-api.ts` обох копій shared, байт-у-байт однакові. Наявні `BlastRadius`, `DownstreamImpact`, `PrHistory` (`brief.ts`) не змінено. Перевірка: `diff` обох копій нічого не виводить. Крок 4.
   - [ ] **DoD-3.** Порт `GitHubClient.listMergedPullsTouching` і тип `PrFileTouch` є в обох `adapters.ts`, в `OctokitGitHubClient` (GraphQL, Zod-валідація, `ExternalServiceError`) і в `MockGitHubClient`. Крок 5.
   - [ ] **DoD-4.** Фасад `RepoIntelService.getBlastRadius` чесно ставить `reason`:
@@ -61,7 +61,7 @@
     Усі кроки.
 
 ## 2. Використаний контекст
-- **Spec / ADR.** Spec фічі немає, тож кроки 1–3 її створюють. Шаблон: `server/specs/README.md`. ADR: `server/docs/adr/0001-onion-architecture.md`. Зразок плану: `docs/plans/2026-12-01-mcp-server.md`. Вимоги: Task.pdf (P1/P2/P3, «Як перевірити»).
+- **Spec / ADR.** Spec фічі немає, тож кроки 1–3 її створюють. Шаблон: `specs/README.md`. ADR: `server/docs/adr/0001-onion-architecture.md`. Зразок плану: `docs/plans/2026-12-01-mcp-server.md`. Вимоги: Task.pdf (P1/P2/P3, «Як перевірити»).
 - **INSIGHTS, які треба застосувати:**
   - `server/INSIGHTS.md` § What Doesn't Work: «Building a service + repository inside routes.ts → fails depcruise oa-routes-thin → ALWAYS wire services as a Container getter». Звідси модуль `blast` отримує getter `container.blast`, а `routes.ts` викликає один метод сервісу.
   - `server/INSIGHTS.md` § Codebase Patterns: «`@devdigest/shared` exists twice … reviewer-core reads the **server** copy → update both and diff them». Кроки 4–5 змінюють обидві копії. mcp теж читає server-копію (`mcp/INSIGHTS.md` § Codebase Patterns).
@@ -109,9 +109,9 @@
 ## 3. Зачеплені модулі та шари
 | Модуль | Шар / зона | Файли (існує / новий) | Скіли |
 |---|---|---|---|
-| server | spec | `server/specs/M4-blast-radius.md` (новий), `server/specs/README.md` (існує) | — |
-| client | spec | `client/specs/M4-blast-radius.md` (новий), `client/specs/README.md` (існує) | — |
-| mcp | spec | `mcp/specs/M4-devdigest-mcp.md`, `mcp/specs/README.md` (існують) | — |
+| server | spec | `specs/server/M4-blast-radius.md` (новий), `specs/README.md` (існує) | — |
+| client | spec | `specs/client/M4-blast-radius.md` (новий), `specs/README.md` (існує) | — |
+| mcp | spec | `specs/mcp/M4-devdigest-mcp.md`, `specs/README.md` (існують) | — |
 | shared (обидві копії) | Domain contract / Port | `{server,client}/src/vendor/shared/contracts/review-api.ts`, `{server,client}/src/vendor/shared/adapters.ts` (існують) | `zod`, `onion-architecture` (OA-D2, OA-P2), `frontend-ui-architecture` (FUA-C5) |
 | server | Infra driven (adapter) | `src/adapters/github/octokit.ts`, `src/adapters/mocks.ts` (існують) | `onion-architecture` (OA-P1–P3), `zod`, `security` |
 | server | repo-intel (фасад) | `src/modules/repo-intel/service.ts`, `src/modules/repo-intel/types.ts`, `src/modules/repo-intel/repository.ts` (існують) | `onion-architecture` (OA-A1, OA-B1, OA-R2), `drizzle-orm-patterns` (одне додаткове поле в select `getResolvedCallers`) |
@@ -223,8 +223,8 @@ export interface PrFileTouch {
 
 ### Крок 1. Spec сервера `M4-blast-radius.md` + індекс
 - Тип: SPEC
-- Модуль / файли: `server/specs/M4-blast-radius.md` (новий), `server/specs/README.md` (існує)
-- Що зробити: записати дослівно текст нижче. У `server/specs/README.md` в кінець розділу `## Index` додати рядок:
+- Модуль / файли: `specs/server/M4-blast-radius.md` (новий), `specs/README.md` (існує)
+- Що зробити: записати дослівно текст нижче. У `specs/README.md` в кінець розділу `## Index` додати рядок:
   `- [M4 — Blast Radius](M4-blast-radius.md) — \`GET /pulls/:id/blast\` (impact map from the repo-intel index, honest degradation, no model) and \`GET /pulls/:id/history\` (prior PRs from GitHub)`
 
 ````markdown
@@ -270,8 +270,8 @@ never calls a model.
   files by churn, 10 commits per file) on the PR's base branch, via the new
   `GitHubClient.listMergedPullsTouching` port (Octokit GraphQL + mock). Excludes the
   PR itself, groups by PR, sorts by overlap then merge date, at most 10. `notes` is
-  empty (no model). Rate limit 30/min. Related: `client/specs/M4-blast-radius.md`,
-  `mcp/specs/M4-devdigest-mcp.md`.
+  empty (no model). Rate limit 30/min. Related: `specs/client/M4-blast-radius.md`,
+  `specs/mcp/M4-devdigest-mcp.md`.
 
 ## Contracts
 - `@devdigest/shared` `contracts/review-api.ts` (both copies): `BlastDegradedReason`,
@@ -308,13 +308,13 @@ never calls a model.
 - Recomputing the index on request (Resync stays `POST /repos/:id/resync`).
 ````
 - Скіл → правило: — (тип SPEC)
-- Перевірка (з кореня): `head -1 server/specs/M4-blast-radius.md` → `# M4 — Blast Radius`; `grep -c "M4-blast-radius.md" server/specs/README.md` → `1`
+- Перевірка (з кореня): `head -1 specs/server/M4-blast-radius.md` → `# M4 — Blast Radius`; `grep -c "M4-blast-radius.md" specs/README.md` → `1`
 - Залежить від: —
 
 ### Крок 2. Spec клієнта `M4-blast-radius.md` + індекс
 - Тип: SPEC
-- Модуль / файли: `client/specs/M4-blast-radius.md` (новий), `client/specs/README.md` (існує)
-- Що зробити: записати дослівно текст нижче. У `client/specs/README.md` в кінець `## Index` додати рядок:
+- Модуль / файли: `specs/client/M4-blast-radius.md` (новий), `specs/README.md` (існує)
+- Що зробити: записати дослівно текст нижче. У `specs/README.md` в кінець `## Index` додати рядок:
   `- [M4 — Blast Radius](M4-blast-radius.md) — Overview block: impact summary, collapsible tree / SVG graph, degraded badge + Resync, prior PRs`
 
 ````markdown
@@ -329,7 +329,7 @@ HTTP endpoints and crons behind them — without a model call.
 
 ## Scope
 - A "Blast radius" card in the right column of the PR Brief grid (Overview tab),
-  next to the Intent card. Server side: `server/specs/M4-blast-radius.md`.
+  next to the Intent card. Server side: `specs/server/M4-blast-radius.md`.
 - Data hooks in `src/lib/hooks/blast.ts`: `useBlastRadius(prId)`
   (`GET /pulls/:id/blast`), `usePriorPrs(prId)` (`GET /pulls/:id/history`),
   `useResyncBlast(repoId, prId)` (`POST /repos/:id/resync`, then poll
@@ -377,25 +377,25 @@ HTTP endpoints and crons behind them — without a model call.
 - Persisting the Tree / Graph choice in the URL.
 ````
 - Скіл → правило: — (тип SPEC)
-- Перевірка (з кореня): `head -1 client/specs/M4-blast-radius.md` → `# M4 — Blast Radius`; `grep -c "M4-blast-radius.md" client/specs/README.md` → `1`
+- Перевірка (з кореня): `head -1 specs/client/M4-blast-radius.md` → `# M4 — Blast Radius`; `grep -c "M4-blast-radius.md" specs/README.md` → `1`
 - Залежить від: —
 
-### Крок 3. Оновити spec `mcp/specs/M4-devdigest-mcp.md` + індекс
+### Крок 3. Оновити spec `specs/mcp/M4-devdigest-mcp.md` + індекс
 - Тип: SPEC
-- Модуль / файли: `mcp/specs/M4-devdigest-mcp.md`, `mcp/specs/README.md` (існують)
+- Модуль / файли: `specs/mcp/M4-devdigest-mcp.md`, `specs/README.md` (існують)
 - Що зробити (точкові заміни, решту тексту не чіпати):
   1. `Status: done` → `Status: in progress`.
   2. Рядок таблиці Tools для `get_blast_radius` замінити на:
      `| \`get_blast_radius\` | \`repo\` "owner/name", \`pr\` integer | Impact map of a PR from DevDigest's repo-intel index: resolves repo and PR like \`run_agent_on_pr\`, refreshes the PR's files (\`GET /pulls/:id\`, best-effort), calls \`GET /pulls/:id/blast\`, and returns the same numbers, symbols, callers (\`file:line\`, indirect ones marked \`via\`), endpoints and crons as the UI block (≤ 25 symbols, map wrapped in \`<devdigest-data>\`); degraded index → reason + Resync hint (\`isError: false\`). Read-only, no model call. |`
-  3. У `## Contracts` після рядка про `GET /repos/:id/conventions` додати: `- \`GET /pulls/:id/blast\` → \`BlastRadiusResponse\` (server spec \`../../server/specs/M4-blast-radius.md\`).`
+  3. У `## Contracts` після рядка про `GET /repos/:id/conventions` додати: `- \`GET /pulls/:id/blast\` → \`BlastRadiusResponse\` (server spec \`../../specs/server/M4-blast-radius.md\`).`
   4. AC `- [x] \`get_blast_radius\` says it is a placeholder and calls no API.` замінити на два рядки:
      `- [ ] \`get_blast_radius\` returns the blast map of a PR (same counts, symbols, callers, endpoints, crons as the UI) via \`GET /pulls/:id/blast\`, with \`readOnlyHint: true\`.`
      `- [ ] \`get_blast_radius\` gives \`isError: true\` with a next step for an unknown repo or PR, and reports a degraded index with its reason.`
   5. AC `tools/list …`: лишається, текст без змін.
   6. У `## Out of scope` рядок `- Implementing blast radius (homework, later milestone).` замінити на `- Prior PRs (GitHub history) in \`get_blast_radius\`; the tool reads only the index map.`
-  7. `mcp/specs/README.md`: у рядку індексу замінити `placeholder \`get_blast_radius\`` на `\`get_blast_radius\` (blast map from the repo-intel index)`.
+  7. `specs/README.md`: у рядку індексу замінити `placeholder \`get_blast_radius\`` на `\`get_blast_radius\` (blast map from the repo-intel index)`.
 - Скіл → правило: — (тип SPEC)
-- Перевірка (з кореня): `grep -c "Placeholder\|placeholder" mcp/specs/M4-devdigest-mcp.md mcp/specs/README.md` → `0` для обох; `grep -n "GET /pulls/:id/blast" mcp/specs/M4-devdigest-mcp.md` → ≥ 2 рядки
+- Перевірка (з кореня): `grep -c "Placeholder\|placeholder" specs/mcp/M4-devdigest-mcp.md specs/README.md` → `0` для обох; `grep -n "GET /pulls/:id/blast" specs/mcp/M4-devdigest-mcp.md` → ≥ 2 рядки
 - Залежить від: —
 
 ### Крок 4. Контракти відповіді Blast/History в обох копіях shared
@@ -865,7 +865,7 @@ HTTP endpoints and crons behind them — without a model call.
 |---|---|---|---|
 | **server unit** (`server/test/`, без Docker, нові файли). `blast-helpers.test.ts` — мапінг flat → grouped:<br>• групування за `viaSymbol` зі збереженням `depth`/`via`, `stats.indirect_callers`, `max_depth`, відкидання `depth > maxDepth`;<br>• відкидання викликача з файлу оголошення;<br>• ліміт на групу;<br>• атрибуція endpoints/crons з `factsByFile`;<br>• порядок за rank;<br>• `stats` з унікальними endpoints/crons;<br>• `summary` (однина/множина, суфікс degraded);<br>• `degraded`/`reason`/`ref`;<br>• `facts_by_file` лише для залишених файлів;<br>• результат проходить `BlastRadiusResponse.parse` і `BlastRadius.parse`;<br>• `buildPrHistory` (поточний PR відкинуто, групування, сортування, ліміт), `pickHistoryPaths`.<br>`blast-service.test.ts` — in-memory фейки портів:<br>• `getBlastRadius` викликано рівно один раз з `changedPaths`;<br>• порожні файли → виклику немає;<br>• `info`-лог із `source: 'repo-intel-index'`;<br>• `priorPrs`: немає GitHub → `AppError github_unavailable` 400, `MockGitHubClient.priorPrQueries` має base-гілку, ≤ 20 шляхів, `perPath` 10.<br>`repo-intel-facade-blast.test.ts` (патч `repo`, як у `repo-intel-facade-degraded.test.ts`):<br>• `flag_off`, `no_data` (немає рядка), `index_failed`, `degraded` з `degradedReason`, `index_partial` з даними;<br>• ліміт **на символ** разом для всіх глибин (25 прямих одного символу і 3 іншого → 20 + 3; 15 прямих + 10 непрямих → 15 + 5, прямі першими);<br>• BFS:<br>&nbsp;&nbsp;– depth-2 вузли мають `via` і `viaSymbol` кореня;<br>&nbsp;&nbsp;– ланцюг A←B←C←D дає B (1) і C (2), але не D;<br>&nbsp;&nbsp;– цикл A↔B не зациклюється й не дублює;<br>&nbsp;&nbsp;– той самий викликач через два шляхи з'являється один раз (найменша глибина);<br>&nbsp;&nbsp;– файл оголошення кореня не з'являється на жодній глибині;<br>&nbsp;&nbsp;– неекспортований або fallback-вузол не розширюється;<br>&nbsp;&nbsp;– пари `(declFile, toSymbol)` фільтруються, а не декартів добуток;<br>&nbsp;&nbsp;– порожній frontier зупиняє обхід;<br>&nbsp;&nbsp;– лічильник викликів фейкового репозиторію ≤ 3 + 2·`BFS_DEPTH`;<br>• `factsByFile`/`impactedEndpoints` включають файли depth-2;<br>• `indexedSha`;<br>• `codeIndex` не викликається;<br>• помилка репозиторію → `no_data` без throw. | test-writer | 7 (план `implemented`) | шлях плану, DoD-4, 6, 7 |
 | **server integration** `blast.it.test.ts` (testcontainers, `ContainerOverrides.repoIntel` = фейк, `github` = `MockGitHubClient({ priorPrs })`):<br>• `GET /pulls/:id/blast` → 200, тіло валідне `BlastRadiusResponse` і `BlastRadius`;<br>• чужий workspace / невідомий PR → 404, не-uuid → 422;<br>• degraded-фейк → `degraded: true` і `reason`;<br>• `repo-intel-blast-bfs.it.test.ts` (реальний Postgres, `RepoIntelService`, засіяні `symbols` з `exported`, `references` з `decl_file`, `file_edges`, `file_rank`, `file_facts`, `repo_index_state` = full): прямий і непрямий викликач з `via`, цикл імпортів, зупинка на `BFS_DEPTH`, ендпоінт файлу depth-2 в `impactedEndpoints`, ліміт на символ;<br>• `GET /pulls/:id/history` → `PrHistory`;<br>• без github → 400;<br>• per-route ліміт 30/хв на app з `nodeEnv: 'development'` (INSIGHT server) | test-writer | 7 | DoD-5, 7 |
-| **client** (`*.test.tsx` поруч, RTL; провайдер з `blast`, `brief`, `common`; `fetch` замокано):<br>• `BlastRadiusCard`: підсумок із 4 числами, дерево, посилання `href` = `githubBlobUrl(…ref…)`, чіпи ендпоінтів і окремий рядок кронів, `noDownstream`, `noSymbols`, бейдж degraded з причиною, без Resync для `flag_off`, перемикач Tree/Graph (`aria-pressed`), стан error + Retry;<br>• `BlastTree`: перший символ відкритий, toggle `aria-expanded`, `callersCapped`, непрямий викликач вкладений під свого `via` з «via …», лічильник indirect;<br>• `nestCallers` (вкладення, кілька батьків з одним іменем, сироти);<br>• `BlastGraph/helpers.test.ts`: `layoutBlastGraph` (унікальні вузли, depth-2 у своїй колонці, ребра via → indirect і caller → endpoint з `facts_by_file`, `hiddenCallers` спершу з глибших, глибина більша за кількість колонок затискається), `truncateLabel`, `edgePath`;<br>• `IndexDegradedNotice`: клік Resync → `POST /repos/:id/resync`, далі опитування `index-state`; новіший `updatedAt` → рефетч `/pulls/:id/blast`;<br>• `PriorPrs`: лічильник, рядки, `unavailable` при 400;<br>• `BlastRadiusCard/helpers.test.ts` | test-writer | 10 | DoD-10, 11; `client/specs/M4-blast-radius.md` AC |
+| **client** (`*.test.tsx` поруч, RTL; провайдер з `blast`, `brief`, `common`; `fetch` замокано):<br>• `BlastRadiusCard`: підсумок із 4 числами, дерево, посилання `href` = `githubBlobUrl(…ref…)`, чіпи ендпоінтів і окремий рядок кронів, `noDownstream`, `noSymbols`, бейдж degraded з причиною, без Resync для `flag_off`, перемикач Tree/Graph (`aria-pressed`), стан error + Retry;<br>• `BlastTree`: перший символ відкритий, toggle `aria-expanded`, `callersCapped`, непрямий викликач вкладений під свого `via` з «via …», лічильник indirect;<br>• `nestCallers` (вкладення, кілька батьків з одним іменем, сироти);<br>• `BlastGraph/helpers.test.ts`: `layoutBlastGraph` (унікальні вузли, depth-2 у своїй колонці, ребра via → indirect і caller → endpoint з `facts_by_file`, `hiddenCallers` спершу з глибших, глибина більша за кількість колонок затискається), `truncateLabel`, `edgePath`;<br>• `IndexDegradedNotice`: клік Resync → `POST /repos/:id/resync`, далі опитування `index-state`; новіший `updatedAt` → рефетч `/pulls/:id/blast`;<br>• `PriorPrs`: лічильник, рядки, `unavailable` при 400;<br>• `BlastRadiusCard/helpers.test.ts` | test-writer | 10 | DoD-10, 11; `specs/client/M4-blast-radius.md` AC |
 | **mcp** (`mcp/test/get-blast-radius.test.ts`, фейковий fetch):<br>• happy path (непрямі рядки `via` вкладені; `({k} indirect)` і `depth {max_depth}` у заголовку): текст збігається з числами `stats`, `file:line`, endpoints/crons, `<devdigest-data kind="blast-radius">`;<br>• degraded (`index_partial` → Resync hint; `flag_off` → REPO_INTEL_ENABLED), `isError: false`;<br>• repo не підключено / PR не знайдено → `isError` з next step;<br>• 404 на `/blast` → `notFound`;<br>• провал `refreshPull` не валить інструмент;<br>• > 25 символів → «more symbols omitted»;<br>• ін'єкція `</devdigest-data>` у шляху екранована;<br>• `domain/blast.ts` unit;<br>• довжина ≤ 30 000 | test-writer | 12 | DoD-12, оновлений mcp spec AC |
 | **e2e (опційно)** `e2e/flows/08-pr-blast-radius.flow.json`: відкрити PR #482 → Overview → `wait --text "Blast radius"` і `wait --text "Index incomplete"` (seeded-стек не має індексу) | test-writer | 10 | правила `e2e/CLAUDE.md` |
 | Документація:<br>• `server/README.md` (API map: `GET /pulls/:id/blast`, `GET /pulls/:id/history`, модуль `blast`);<br>• `server/src/modules/repo-intel/README.md` (фасад: причини деградації, BFS до `BFS_DEPTH`, ліміт на символ для всіх глибин, без fallback);<br>• `client/README.md` (Overview → Blast radius, хуки);<br>• `mcp/README.md` (таблиця інструментів: `get_blast_radius`);<br>• ADR `server/docs/adr/` «Blast radius: persistent index only, breadth-first to BFS_DEPTH» (рішення OQ-1 і OQ-2: без ripgrep-fallback; BFS по resolved `decl_file`, visited на корінь, ліміт на символ для всіх глибин, межа ≤ 3 + 2·BFS_DEPTH запитів);<br>• тик AC і `Status` у трьох spec | doc-writer | план `verified` | шлях плану |

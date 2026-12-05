@@ -15,7 +15,7 @@ Playwright, no LLM, no API key. How flows work, env knobs and coverage table:
 ## Rules
 
 - Flows live in `flows/NN-name.flow.json` and run in lexical order. They are
-  test code. Feature specs go in `specs/`.
+  test code. Feature specs go in `../specs/e2e/`.
 - Locators are deterministic only: `--url`, `--text`, `find role|text|label`.
   Never use the AI `chat` command.
 - Flows target read-only seeded data (`acme/payments-api`, PR #482, the built-in
@@ -26,7 +26,7 @@ Playwright, no LLM, no API key. How flows work, env knobs and coverage table:
 
 - Flow format, running, coverage → [README.md](README.md)
 - Architecture decisions, deep dives → [docs/](docs/README.md)
-- Feature specs (what a journey must prove) → [specs/](specs/README.md)
+- Feature specs (what a journey must prove) → [../specs/e2e/](../specs/README.md)
 - Screens under test → [../client/CLAUDE.md](../client/CLAUDE.md)
 - Seed data → `../server/src/db/seed.ts`
 - CI workflow → `../.github/workflows/e2e-web.yml` · strategy → [../TESTING.md](../TESTING.md)

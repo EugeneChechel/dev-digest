@@ -39,7 +39,7 @@ Human overview, request/DI flow, API map and env vars: [README.md](README.md).
 
 - Request flow, API map, env, review context → [README.md](README.md)
 - Architecture decisions, deep dives → [docs/](docs/README.md)
-- Feature specs (find the spec before coding) → [specs/](specs/README.md)
+- Feature specs (find the spec before coding) → [../specs/server/](../specs/README.md)
 - repo-intel indexer → [src/modules/repo-intel/README.md](src/modules/repo-intel/README.md)
 - Built-in agent prompts → [../docs/agent-prompts/](../docs/agent-prompts/README.md)
 - Test strategy and CI lanes → [../TESTING.md](../TESTING.md)

@@ -1,5 +1,5 @@
 # Development Plan: devdigest-mcp — local MCP server for DevDigest (M4)
-Статус: verified · Дата: 2026-12-01 · Модулі: mcp (новий), server, shared (обидві копії), client (лише копія shared, typecheck/build), reviewer-core (лише typecheck) · Spec: створюється в кроці 1 (`mcp/specs/M4-devdigest-mcp.md`)
+Статус: verified · Дата: 2026-12-01 · Модулі: mcp (новий), server, shared (обидві копії), client (лише копія shared, typecheck/build), reviewer-core (лише typecheck) · Spec: створюється в кроці 1 (`specs/mcp/M4-devdigest-mcp.md`)
 
 > **Ревізія 2026-12-02 (рішення користувача).** (1) Межі шарів у `mcp/` перевіряє власний `dependency-cruiser` (`mcp/.dependency-cruiser.cjs`, `npm run arch`) у кроках 7, 9, 10, 12 і в CI, DoD-20. (2) `toolError`/`toolText` (форма MCP-результату) перенесено з `domain/format.ts` у `tools/result.ts`. (3) Об'єднання skills у `get_conventions` лишається в MCP (`GET /skills`).
 
@@ -18,7 +18,7 @@
 ## 1. Мета і Definition of Done
 - **Мета.** Coding-агент (Claude Code) отримує 5 MCP-інструментів поверх локального DevDigest API: список рев'юерів, запуск одного рев'юера на PR з очікуванням результату, findings запуску, конвенції репозиторію і заглушка blast radius. MCP-процес — тонкий stdio-клієнт до запущеного Fastify API. Секретів і доступу до БД у нього немає. Логи пишуться лише в stderr.
 - **DoD / acceptance criteria** (кожен пункт перевіряється):
-  - [ ] **DoD-1.** Файл `mcp/specs/M4-devdigest-mcp.md` записано дослівно з кроку 1. Перевірка: файл існує, заголовок `# M4 — devdigest-mcp`. Крок 1.
+  - [ ] **DoD-1.** Файл `specs/mcp/M4-devdigest-mcp.md` записано дослівно з кроку 1. Перевірка: файл існує, заголовок `# M4 — devdigest-mcp`. Крок 1.
   - [ ] **DoD-2.** Новий `contracts/mcp-api.ts` (`RunResult`, `ConventionSource`, `ConventionFile`, `RepoConventions`) і рядок `export *` в `index.ts` однакові в обох копіях shared. Перевірка: `diff server/src/vendor/shared/contracts/mcp-api.ts client/src/vendor/shared/contracts/mcp-api.ts` нічого не виводить. `diff` двох `index.ts` нічого не виводить. Крок 2.
   - [ ] **DoD-3.** `GitClient.listFiles(repo, patterns)` є в обох `adapters.ts`, у `SimpleGitClient` (`git ls-files` + перевірка containment + `stat`) і в `MockGitClient`. Перевірка: server `pnpm typecheck` і unit зелені; блок `GitClient` в обох копіях однаковий (`diff` не показує нових розбіжностей поза наявними). Крок 3.
   - [ ] **DoD-4.** `GET /runs/:id` повертає тіло, валідне за `RunResult` (response-схема маршруту). Маршрут обмежений workspace: чужий або невідомий run дає 404 `not_found`, не-uuid дає 422. Для run у статусі `running` повертається `review: null`. Перевірка: integration-тест (test-writer), depcruise зелений. Крок 4.
@@ -40,7 +40,7 @@
   - [ ] **DoD-19 (ручний, опційний).** MCP Inspector або Claude Code `/mcp` показує `devdigest` connected з 5 інструментами. `list_agents` на живому стеку повертає seed-агентів. Перевіряє користувач, див. §8.
 
 ## 2. Використаний контекст
-- **Spec / ADR.** Spec для фічі немає, тож крок 1 його створює за шаблоном `server/specs/README.md`. Roadmap у `README.md` ставить «`devdigest-mcp` server · Blast Radius» у M4, звідси назва `M4-devdigest-mcp.md`. ADR: `server/docs/adr/0001-onion-architecture.md`.
+- **Spec / ADR.** Spec для фічі немає, тож крок 1 його створює за шаблоном `specs/README.md`. Roadmap у `README.md` ставить «`devdigest-mcp` server · Blast Radius» у M4, звідси назва `M4-devdigest-mcp.md`. ADR: `server/docs/adr/0001-onion-architecture.md`.
 - **INSIGHTS, які треба застосувати:**
   - `server/INSIGHTS.md` § What Doesn't Work: «Building a service + repository inside routes.ts → fails depcruise oa-routes-thin → ALWAYS wire services as a Container getter (container.pulls)». Звідси новий модуль `conventions` отримує getter `container.conventions`, а його `routes.ts` викликає один метод сервісу.
   - `server/INSIGHTS.md` § Codebase Patterns: «`@devdigest/shared` exists twice … reviewer-core reads the **server** copy → update both and diff them». Кроки 2–3 змінюють обидві копії і порівнюють їх. MCP теж читає **server**-копію, як reviewer-core.
@@ -64,7 +64,7 @@
 ## 3. Зачеплені модулі та шари
 | Модуль | Шар / зона | Файли (існує / новий) | Скіли |
 |---|---|---|---|
-| mcp | spec | `mcp/specs/M4-devdigest-mcp.md` (новий) | — |
+| mcp | spec | `specs/mcp/M4-devdigest-mcp.md` (новий) | — |
 | shared (server) | Domain contract / Port | `server/src/vendor/shared/contracts/mcp-api.ts` (новий), `server/src/vendor/shared/index.ts` (існує), `server/src/vendor/shared/adapters.ts` (існує) | `zod`, `onion-architecture` (OA-D2, OA-P2) |
 | shared (client) | копія контрактів | `client/src/vendor/shared/contracts/mcp-api.ts` (новий), `client/src/vendor/shared/index.ts`, `client/src/vendor/shared/adapters.ts` (існують) | `zod`, `frontend-ui-architecture` (FUA-C5) |
 | server | Infra driven (adapter) | `src/adapters/git/simple-git.ts`, `src/adapters/mocks.ts` (існують) | `onion-architecture` (OA-P1–P3), `security` |
@@ -176,7 +176,7 @@ listFiles(repo: RepoRef, patterns: string[]): Promise<{ path: string; bytes: num
 
 ### Крок 1. Записати spec M4 devdigest-mcp
 - Тип: SPEC
-- Модуль / файли: `mcp/specs/M4-devdigest-mcp.md` (новий)
+- Модуль / файли: `specs/mcp/M4-devdigest-mcp.md` (новий)
 - Що зробити: записати дослівно такий текст.
 
 ````markdown
@@ -267,7 +267,7 @@ running DevDigest API.
 - MCP resources and prompts.
 ````
 - Скіл → правило: — (тип SPEC)
-- Перевірка: `test -f mcp/specs/M4-devdigest-mcp.md && head -1 mcp/specs/M4-devdigest-mcp.md` (з кореня) → `# M4 — devdigest-mcp`
+- Перевірка: `test -f specs/mcp/M4-devdigest-mcp.md && head -1 specs/mcp/M4-devdigest-mcp.md` (з кореня) → `# M4 — devdigest-mcp`
 - Залежить від: —
 
 ### Крок 2. Контракти `RunResult` і `RepoConventions` в обох копіях shared
@@ -533,7 +533,7 @@ running DevDigest API.
 |---|---|---|---|
 | **P0 (блокує 7–12).** Розширити тулінг під модуль `mcp/`: (1) `.claude/agents/README.md` — рядок контракту `MCP` \| `mcp/src/**`, `mcp/package.json` + lock, `mcp/tsconfig.json`, `mcp/tsup.config.ts`, `mcp/vitest.config.ts`, `.mcp.json`, `.github/workflows/mcp.yml` \| backend \| `npm run typecheck`, `npm run arch`, `npm run build`, `npm test` у `mcp/`; (2) `.claude/agents/implementer.md` — рядок `mcp/` у таблиці перевірок; (3) `.claude/skills/README.md` Path → skills: `mcp/src/**` → `typescript-expert`, `zod`, `security` (Enforced by: `npm run typecheck`, `npm test` у mcp) і `mcp/test/**` (test-writer) → `typescript-expert`; (4) `.claude/hooks/agent-guard.py`: `TEST_PATHS += mcp/test/.+\.ts, mcp/src/.+\.test\.ts`; `DOC_PATHS`: додати `mcp` в альтернації модулів; `REVIEWER_CMDS["mcp"] = [npm test, npm run typecheck, npm run arch]` (у формі `nvm exec --silent …`, як для server); кейси в `test_agent_guard.py`; (5) `append-insight.mjs` `MODULES += 'mcp'`; (6) створити `mcp/INSIGHTS.md` зі скелетом 7 секцій (`What Works`, `What Doesn't Work`, `Codebase Patterns`, `Tool & Library Notes`, `Recurring Errors & Fixes`, `Session Notes`, `Open Questions`; шапка як у `reviewer-core/INSIGHTS.md`); (7) створити `mcp/CLAUDE.md` (implementer і doc-writer CLAUDE.md не пишуть) з розділами Commands (npm, `npm run typecheck`/`build`/`test`), Rules (thin HTTP client, жодних імпортів server/DB, логи лише в stderr і жодного stdout, контракти з shared через alias на server-копію, `wrapData` для недовіреного, `redact` на всьому виводі, 4 принципи інструментів, бюджет 30k символів), Documentation-посилання, `@INSIGHTS.md` | головна сесія + користувач | до кроку 7 | цей розділ дослівно |
 | Нові тести mcp, server unit, server integration (повний перелік у §6) | test-writer | 12 (план `implemented`) | шлях плану; §6 «Тести для test-writer»; DoD-4, 5, 8–15 |
-| `mcp/README.md` (огляд, mermaid «Claude Code → stdio → devdigest-mcp → HTTP → API», таблиця 5 інструментів, установка `npm ci && npm run build`, `DEVDIGEST_API_URL`, смоук MCP Inspector `npx @modelcontextprotocol/inspector node mcp/dist/index.js`); `mcp/docs/README.md` + ADR `mcp/docs/adr/0001-thin-http-client-and-bundled-alias.md` (thin client замість імпорту server; межі шарів у `mcp/` через власний depcruise, §4.5; tsup-бандл замість tsx; опитування замість SSE); `mcp/specs/README.md` (шаблон + індекс); корінь `README.md` (таблиця модулів + архітектурна діаграма); `TESTING.md` (рядок suite `mcp`, опис, локальна команда); `server/README.md` (API map: `GET /runs/:id`, `GET /repos/:id/conventions`, модуль `conventions`); `server/specs/README.md` (посилання на `../../mcp/specs/M4-devdigest-mcp.md`); тик AC у spec | doc-writer | план `verified` | шлях плану; пропозиції поза зоною (CLAUDE.md) — у звіт |
+| `mcp/README.md` (огляд, mermaid «Claude Code → stdio → devdigest-mcp → HTTP → API», таблиця 5 інструментів, установка `npm ci && npm run build`, `DEVDIGEST_API_URL`, смоук MCP Inspector `npx @modelcontextprotocol/inspector node mcp/dist/index.js`); `mcp/docs/README.md` + ADR `mcp/docs/adr/0001-thin-http-client-and-bundled-alias.md` (thin client замість імпорту server; межі шарів у `mcp/` через власний depcruise, §4.5; tsup-бандл замість tsx; опитування замість SSE); `specs/README.md` (шаблон + індекс); корінь `README.md` (таблиця модулів + архітектурна діаграма); `TESTING.md` (рядок suite `mcp`, опис, локальна команда); `server/README.md` (API map: `GET /runs/:id`, `GET /repos/:id/conventions`, модуль `conventions`); `specs/README.md` (посилання на `../../specs/mcp/M4-devdigest-mcp.md`); тик AC у spec | doc-writer | план `verified` | шлях плану; пропозиції поза зоною (CLAUDE.md) — у звіт |
 | Пропозиція до кореневого `CLAUDE.md`: рядок у таблиці Modules — `` `mcp/` \| `@devdigest/mcp` \| Local stdio MCP server (thin client over the API) \| [mcp/CLAUDE.md](mcp/CLAUDE.md) ``; у Global rules: «`mcp/` uses **npm**» | головна сесія (за згодою користувача) | після doc-writer | текст рядка |
 | Архітектурне рев'ю (OA-*, depcruise server, **`npm run arch` у `mcp/` за §4.5**, дві копії shared, legacy `ReviewService`) | architecture-reviewer | 12 + test-writer | діапазон diff, шлях плану |
 | Звірка коду з планом і spec (DoD-1…18, AC) | plan-verifier | 12 + test-writer | діапазон diff, шлях плану |

@@ -12,6 +12,7 @@ Never edit or delete entries in a session; supersede with a new dated entry. Pru
 
 ## Codebase Patterns
 - **Flows moved from `specs/` to `flows/`** (2026-11-22) → `specs/` is now for feature specs, like in other modules.
+- **2026-12-05 · Supersedes: "Flows moved from specs/ to flows/"** → feature specs no longer live in module folders: every module's specs are in the root `specs/<module>/` with one index `specs/README.md` (written by the spec-creator agent) → NEVER recreate `e2e/specs/`; put an e2e feature spec in `specs/e2e/M<N>-<feature>.md`. _(evidence: specs/README.md, .claude/hooks/agent-guard.py `SPEC_FILE`)_
 
 ## Tool & Library Notes
 

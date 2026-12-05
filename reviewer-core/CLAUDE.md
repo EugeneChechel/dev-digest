@@ -26,7 +26,7 @@ or filesystem access. The only side effect is an LLM call through an injected
 
 - Pipeline, prompt slots, public API → [README.md](README.md)
 - Architecture decisions, deep dives → [docs/](docs/README.md)
-- Feature specs (find the spec before coding) → [specs/](specs/README.md)
+- Feature specs (find the spec before coding) → [../specs/reviewer-core/](../specs/README.md)
 - Built-in reviewer prompts and model choice → [../docs/agent-prompts/](../docs/agent-prompts/README.md)
 - Caller (`modules/reviews/run-executor.ts`) → [../server/CLAUDE.md](../server/CLAUDE.md)
 

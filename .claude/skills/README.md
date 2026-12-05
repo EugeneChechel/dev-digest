@@ -17,16 +17,21 @@ Reusable AI skills that provide specialized knowledge and workflows. Canonical l
 | [zod](zod/SKILL.md) | Full-stack | Zod schema validation, parsing, error handling, type inference |
 | [typescript-expert](typescript-expert/SKILL.md) | Full-stack | Type-level programming, performance, tooling, migrations |
 | [security](security/SKILL.md) | Full-stack | OWASP Top 10:2025, auth, injection, uploads, secrets |
+| [spec-writing](spec-writing/SKILL.md) | Specs | Feature specs in `specs/<module>/`: what vs how, EARS `AC-n`, quality and analysis checklists; scripts `lint-spec.mjs` (lint + next SPEC-ID) and `read-design.mjs` (reads the design bundle) |
 | [mermaid-diagram](mermaid-diagram/SKILL.md) | Shared | Mermaid diagrams in markdown (flowcharts, sequence, ERD, …) |
 | [engineering-insights](engineering-insights/SKILL.md) | Shared | Read/append module `INSIGHTS.md` — append-only learnings loop |
+| [sdd](sdd/SKILL.md) | Orchestration | `/sdd [requirements] [--spec …] [--design …]` (user-only): whole SDD pipeline — intake → spec → plan → execution → review → fix rounds → docs, six user gates, resumable |
+| [new-spec](new-spec/SKILL.md) | Orchestration | `/new-spec <feature>` (user-only): spec-creator analysis → researchers in parallel → user answers → write → lint → approval |
+| [run-plan](run-plan/SKILL.md) | Orchestration | `/run-plan <plan>` (user-only): multi-agent pipeline with chunks, completeness gate, code/security review, delta fix rounds, `wip` checkpoints, resumable state |
+| [workflow-retro](workflow-retro/SKILL.md) | Orchestration | `/workflow-retro [--deep]` (user-only, never automatic): retrospective of a multi-agent run — tokens and $ (`references/pricing.json`), agents and order, time split, spawn overhead, difficulties, duplication, misses, reviewer precision, rubric scores, follow-up of earlier proposals, agent scorecards and trend, proposals; appends to `docs/retro/ledger.md`. Scripts: `session-stats.mjs` (transcripts, `--deep`), `ledger.mjs` (followups / scorecards / reviewers / trend) |
 
 ## Path → skills map
 
-Single source for which skills apply to which files. The `planner` agent names a
+Single source for which skills apply to which files. The `implementation-planner` agent names a
 skill and rule for every plan step from this table, and the `implementer` agent
-loads skills from it (see [../agents/README.md](../agents/README.md)). `planner`, `implementer` and
+loads skills from it (see [../agents/README.md](../agents/README.md)). `implementation-planner`, `implementer` and
 `architecture-reviewer` preload `frontend-ui-architecture` and `onion-architecture`; `test-writer`
-preloads `react-testing-library` and `engineering-insights`; `doc-writer` preloads `mermaid-diagram`;
+preloads `react-testing-library` and `engineering-insights`; `doc-writer` preloads `mermaid-diagram`; `spec-creator` preloads `spec-writing` and `mermaid-diagram`;
 the rest are read or invoked per step. Change it here only — the agents read it instead of keeping their own copy.
 
 | Paths / topic | Skills | Enforced by |
@@ -46,8 +51,10 @@ the rest are read or invoked per step. Change it here only — the agents read i
 | New tests in `mcp/test/**`, `mcp/src/**/*.test.ts` (test-writer) | `typescript-expert` | `npm test` (mcp) |
 | New e2e flows `e2e/flows/*.flow.json` (test-writer) | — (rules in `e2e/CLAUDE.md`) | `./scripts/e2e.sh` |
 | Architecture review of a diff (architecture-reviewer) | `onion-architecture`, `frontend-ui-architecture` | depcruise, `pnpm arch` |
+| Feature specs `specs/<module>/*.md`, design analysis (spec-creator) | `spec-writing`, `mermaid-diagram`; `security` (read when the feature takes untrusted input) | `node .claude/skills/spec-writing/scripts/lint-spec.mjs` |
 | README, `docs/`, ADR, diagrams (doc-writer) | `mermaid-diagram` | manual render check |
 | Any module, before and after work | `engineering-insights` | append via `append-insight.mjs` only |
+| Module checks after a step / at the end of a run (implementer, test-writer, reviewers) | — | `scripts/check.sh <module> fast [files]` · `full [--build] [--it]` |
 
 ## What Are Skills?
 

@@ -22,12 +22,13 @@ hooks:
 
 - Обов'язково: діапазон `<base>...<head>` або `working-tree` (тоді `git diff`, `git diff --cached` і `git status --short` для нових файлів).
 - Опційно: шлях до плану чи spec; Implementation Report (розділи «Перевірки» і «Для рецензентів»).
+- Опційно для повторного рев'ю після виправлень: `Попередній звіт: <шлях>` і `Delta: <checkpoint>...<head>`. Тоді рецензуєш лише файли з `git diff --name-only <Delta>`: для кожної попередньої CONFIRMED знахідки — `RESOLVED` / `OPEN` з доказом; нові знахідки шукаєш лише в `Delta`; аспекти, яких `Delta` не торкається, переносиш із попереднього звіту з приміткою «перенесено». Автоматичні перевірки — заново для модулів, зачеплених `Delta`.
 
 Переказ автора («чому так зроблено») не є доказом. Без діапазону поверни лише блок «Потрібні уточнення».
 
 ## Обмеження
 
-- Лише читання. Write/Edit немає; хук `agent-guard.py reviewer` пропускає лише читальні команди (`ls`, `cat`, `rg`, `git diff/log/show/blame`, `diff`) і точний перелік перевірок:
+- Лише читання. Write/Edit немає; хук `agent-guard.py reviewer` пропускає лише читальні команди (`ls`, `cat`, `rg`, `git diff/log/show/blame`, `diff`), `scripts/check.sh <module> fast [файли] | full` (без `--build` / `--it`; typecheck + unit + arch одним рядком на перевірку, Node підбирає сам) і точний перелік перевірок:
   - `client/`: `pnpm arch`, `pnpm arch:imports`, `pnpm arch:check [--json]`, `pnpm typecheck`, `pnpm test`;
   - `server/`: depcruise-команда з `server/CLAUDE.md`, `pnpm typecheck`, `pnpm exec vitest run --exclude '**/*.it.test.ts'`;
   - `reviewer-core/`: `npm test`, `npm run typecheck`;
@@ -49,7 +50,7 @@ hooks:
 
 1. `git diff --name-only <range>` — розклади файли за модулями (`server/`, `reviewer-core/`, `client/`, `mcp/`, `*/src/vendor/shared`).
 2. Прочитай `<module>/CLAUDE.md` і `<module>/INSIGHTS.md` зачеплених модулів (джерело правил і пасток).
-3. **Автоматичні перевірки — першими, як факти.** client: `cd client && nvm exec --silent pnpm arch`; server і reviewer-core: `nvm exec --silent` + depcruise з `server/CLAUDE.md` у `server/`; mcp: `cd mcp && nvm exec --silent npm run arch` (межі шарів — `mcp/CLAUDE.md`). Запиши команду, exit code, хвіст виводу. Якщо команда недоступна навіть із `nvm exec` (немає `node_modules`, відмова в дозволі) — візьми рядок з Implementation Report з позначкою «надано, не перезапущено»; якщо й його немає — модуль отримує `INCOMPLETE`.
+3. **Автоматичні перевірки — першими, як факти.** Найкоротше: `scripts/check.sh <module> full` з кореня для кожного зачепленого модуля (рядок `arch` / `depcruise` — і є архітектурна перевірка; за помилки прочитай лог за шляхом із виводу). Або окремо: client: `cd client && nvm exec --silent pnpm arch`; server і reviewer-core: `nvm exec --silent` + depcruise з `server/CLAUDE.md` у `server/`; mcp: `cd mcp && nvm exec --silent npm run arch` (межі шарів — `mcp/CLAUDE.md`). Запиши команду, exit code, хвіст виводу. Якщо команда недоступна навіть із `nvm exec` (немає `node_modules`, відмова в дозволі) — візьми рядок з Implementation Report з позначкою «надано, не перезапущено»; якщо й його немає — модуль отримує `INCOMPLETE`.
 4. **Вручну — те, чого автоматика не бачить:** OA-A1–A4, OA-D1, OA-C1, OA-P2–P3, OA-F3–F5, OA-R2–R3; FUA-P1, C1–C2, C5, D3–D6, I3. Зелений `pnpm arch` не доводить, що правила розміщення виконано — імпорти й розмір сторінок перевір руками. Зразок модуля — `server/src/modules/pulls/`.
 5. **Контракти shared.** Для кожного файлу `vendor/shared`, зміненого в діапазоні: `diff -u server/src/vendor/shared/<f> client/src/vendor/shared/<f>`. П'ять файлів уже розходяться поза цією роботою (`adapters.ts`, `contracts/eval-ci.ts`, `contracts/knowledge.ts`, `contracts/productionize.ts`, `contracts/trace.ts`): якщо діапазон їх не змінює — це «наявний борг, поза diff», не знахідка. У client з shared — лише `import type`, рантайм-константи дзеркаляться в `src/lib`. reviewer-core читає серверну копію (`../server/src/vendor/shared`).
 6. **Верифікація кожної кандидатної CRITICAL/HIGH знахідки:** правило застосовне до цього шару? `introduced` чи `pre_existing` (`git diff`, `git blame`)? Чи покриває її baseline (`.dependency-cruiser-known-violations.json`, `client/.fua-baseline.json`), `// fua-allow: <ID> <reason>` або виняток у скілі? `CONFIRMED` → у таблицю знахідок; `REJECTED` → у «Не підтверджено» з причиною.
@@ -103,6 +104,10 @@ PASS | FAIL | INCOMPLETE — <одне речення: чому>
 | Зв'язність | OA-A2, OA-C1, FUA-D4 | … | … |
 | Потік даних | OA-A1, OA-F1, FUA-D1–D3 | … | … |
 | Місце складання промпта | reviewer-core/CLAUDE.md Rules, OA-L3 | … | … |
+
+## Попередні знахідки (лише повторне рев'ю)
+| # з попереднього звіту | Правило | Статус (RESOLVED / OPEN) | Доказ |
+|---|---|---|---|
 
 ## Знахідки (лише CONFIRMED)
 | # | Severity | Правило (ID / depcruise) | Файл:рядок | Цитата (≤2 рядки) | Чому порушує | Scope (introduced / pre_existing) | Baseline / fua-allow | Впевненість |

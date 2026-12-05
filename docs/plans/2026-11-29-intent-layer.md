@@ -1,5 +1,5 @@
 # Development Plan: Intent Layer (M3)
-Статус: implemented · Дата: 2026-11-29 · Модулі: server, reviewer-core, shared (обидві копії), client · Spec: створюється в кроках 1–2 (`server/specs/M3-intent-layer.md`, `client/specs/M3-intent-layer.md`)
+Статус: implemented · Дата: 2026-11-29 · Модулі: server, reviewer-core, shared (обидві копії), client · Spec: створюється в кроках 1–2 (`specs/server/M3-intent-layer.md`, `specs/client/M3-intent-layer.md`)
 
 > Відкриті питання наведено в §10. Жодне не блокує кроки: для кожного я обрав дефолт і записав його в §11. Користувач має підтвердити рішення OQ-1…OQ-3, коли погоджуватиме план.
 
@@ -21,7 +21,7 @@
   - [ ] DoD-13. Зелені `pnpm typecheck`, unit, depcruise (server), `npm test` і `npm run typecheck` (reviewer-core), `pnpm typecheck`, `pnpm test`, `pnpm arch` (client). Integration зелений там, де є Docker. Усі кроки.
 
 ## 2. Використаний контекст
-- Spec / ADR: spec немає (кроки 1–2). Шаблон: `server/specs/README.md`. Формат взято з `server/specs/M2-skills.md` і `client/specs/M2-skills.md`. ADR: `server/docs/adr/0001-onion-architecture.md`. Roadmap (`README.md`): M3 = «Intent layer · Smart Diff», тож номер M3. Blast Radius належить до M4, PR Brief card повністю — до M5.
+- Spec / ADR: spec немає (кроки 1–2). Шаблон: `specs/README.md`. Формат взято з `specs/server/M2-skills.md` і `specs/client/M2-skills.md`. ADR: `server/docs/adr/0001-onion-architecture.md`. Roadmap (`README.md`): M3 = «Intent layer · Smart Diff», тож номер M3. Blast Radius належить до M4, PR Brief card повністю — до M5.
 - INSIGHTS, які треба застосувати:
   - `server/INSIGHTS.md` § Codebase Patterns: «`@devdigest/shared` exists twice … reviewer-core reads the **server** copy → … update both and diff them». Через це кроки 3–5 змінюють обидві копії, і diff є обов'язковою перевіркою.
   - `server/INSIGHTS.md` § What Doesn't Work: «Building a service + repository inside routes.ts → fails depcruise oa-routes-thin → ALWAYS wire services as a Container getter». Тому `container.intent` з'являється як getter, а routes викликають лише сервіс.
@@ -57,8 +57,8 @@
 ## 3. Зачеплені модулі та шари
 | Модуль | Шар / зона | Файли (існує / новий) | Скіли |
 |---|---|---|---|
-| server | specs | `server/specs/M3-intent-layer.md` (новий) | — |
-| client | specs | `client/specs/M3-intent-layer.md` (новий) | — |
+| server | specs | `specs/server/M3-intent-layer.md` (новий) | — |
+| client | specs | `specs/client/M3-intent-layer.md` (новий) | — |
 | shared (server+client) | Domain contract | `contracts/brief.ts`, `contracts/review-api.ts`, `contracts/trace.ts`, `contracts/platform.ts`, `adapters.ts` в обох `vendor/shared` (існують) | `zod`, `onion-architecture` (OA-D2), `frontend-ui-architecture` (FUA-C5) |
 | client | lib config | `client/src/lib/feature-models.ts` (існує) | `frontend-ui-architecture` (FUA-C4) |
 | server | Adapter (driven) | `src/adapters/github/octokit.ts`, `src/adapters/mocks.ts` (існують) | `onion-architecture` (OA-P1–P3), `security` |
@@ -292,7 +292,7 @@ Prompt injection через PR-текст, тікети, docs і derived intent;
 
 ### Крок 1. Spec сервера M3 — Intent layer
 - Тип: SPEC
-- Модуль / файли: `server/specs/M3-intent-layer.md` (новий)
+- Модуль / файли: `specs/server/M3-intent-layer.md` (новий)
 - Що зробити: записати текст нижче дослівно.
 ```markdown
 # M3 — Intent layer
@@ -318,7 +318,7 @@ show it on the PR page, with an honest confidence level and the sources used.
 - `GitHubClient` port: `getFileAtRef` (Contents API, raw) and
   `listClosingIssueNumbers` (GraphQL `closingIssuesReferences`).
 - Settings: `review_intent` default → `openai/gpt-4.1-mini`.
-- Client side: [client/specs/M3-intent-layer.md](../../client/specs/M3-intent-layer.md).
+- Client side: [specs/client/M3-intent-layer.md](../../specs/client/M3-intent-layer.md).
 
 ## Contracts
 
@@ -400,13 +400,13 @@ Blast Radius and the full PR Brief (M4/M5), Jira/Linear content fetch, cross-rep
 tickets, timeline cross-references, PR-added plan files that are not linked, intent
 history per SHA, a per-agent intent toggle, intent in the CI runner (M6).
 ```
-- Скіл → правило: — (запис spec за шаблоном `server/specs/README.md`)
-- Перевірка: `ls server/specs/M3-intent-layer.md` (з кореня) → файл існує; вміст збігається з текстом плану.
+- Скіл → правило: — (запис spec за шаблоном `specs/README.md`)
+- Перевірка: `ls specs/server/M3-intent-layer.md` (з кореня) → файл існує; вміст збігається з текстом плану.
 - Залежить від: —
 
 ### Крок 2. Spec клієнта M3 — Intent card
 - Тип: SPEC
-- Модуль / файли: `client/specs/M3-intent-layer.md` (новий)
+- Модуль / файли: `specs/client/M3-intent-layer.md` (новий)
 - Що зробити: записати текст нижче дослівно.
 ```markdown
 # M3 — Intent layer (UI)
@@ -418,7 +418,7 @@ Status: draft
 Show the PR's derived intent on the PR page so a reviewer sees what the PR is meant
 to do, what it deliberately leaves out, which risk areas it touches, how sure we are
 and which sources it was built from. Server contracts:
-[server/specs/M3-intent-layer.md](../../server/specs/M3-intent-layer.md).
+[specs/server/M3-intent-layer.md](../../specs/server/M3-intent-layer.md).
 
 ## Scope
 
@@ -447,7 +447,7 @@ Copy: `messages/en/brief.json` (`prBrief`, `intent.*`), `messages/en/runs.json`
 Blast Radius card, editing the intent by hand, per-locale copy beyond `en`.
 ```
 - Скіл → правило: —
-- Перевірка: `ls client/specs/M3-intent-layer.md` → файл існує.
+- Перевірка: `ls specs/client/M3-intent-layer.md` → файл існує.
 - Залежить від: —
 
 ### Крок 3. Zod-контракти intent і trace в обох копіях shared
@@ -809,7 +809,7 @@ Blast Radius card, editing the intent by hand, per-locale copy beyond `en`.
 | Integration (`*.it.test.ts`): `GET /pulls/:id/intent` → `{intent:null}`; `POST` → запис; чужий workspace → 404; review з intent-фікстурою: `intent_call.status=computed`, `tool_calls[0].tool='derive_intent'`, `prompt_assembly.intent` містить `<untrusted source="pr-intent">`, вартість першого run = 0.001 + 0.001, інших — 0.001; другий раунд → `cached`, без intent-виклику; intent-модель падає → run `done`, `intent_call.status=failed`; override моделі в Settings використовується | test-writer | 12 | `test/helpers/pg.ts`, суфікс `.it.test.ts` |
 | Client RTL: `IntentCard` (повний запис, inferred, stale, порожній стан + клік «Derive intent» → POST, помилка), `helpers.test.ts` (`sortSources`), `TraceBody` з `intent` | test-writer | 16 | провайдер повідомлень з `{ brief, common }` (+ `runs` для trace) — FUA-S3 |
 | E2E-флоу `e2e/flows/08-pr-intent.flow.json`: PR detail → видно «PR Brief» та порожній стан INTENT (без LLM) | test-writer | 15 | правила `e2e/CLAUDE.md` (лише `--url`/`--text`/`find`) |
-| Документація: `server/README.md` (API map: `/pulls/:id/intent`; review context: intent), `reviewer-core/README.md` (pipeline + слот `intent`, public API), `client/README.md` (route map: PR Brief), індекси `server/specs/README.md` і `client/specs/README.md` (M3), ADR `server/docs/adr/0002-intent-cache-and-confidence.md` (кеш за SHA, стеля з джерел, атрибуція вартості), `TESTING.md` за потреби | doc-writer | після `verified` | шлях плану |
+| Документація: `server/README.md` (API map: `/pulls/:id/intent`; review context: intent), `reviewer-core/README.md` (pipeline + слот `intent`, public API), `client/README.md` (route map: PR Brief), індекси `specs/README.md` і `specs/README.md` (M3), ADR `server/docs/adr/0002-intent-cache-and-confidence.md` (кеш за SHA, стеля з джерел, атрибуція вартості), `TESTING.md` за потреби | doc-writer | після `verified` | шлях плану |
 | Архітектурне рев'ю diff | architecture-reviewer | після implementer/test-writer | діапазон diff, шлях плану |
 | Звірка коду з планом і spec | plan-verifier | після implementer/test-writer | шлях плану, діапазон diff |
 | Безпекове рев'ю (prompt injection, SSRF) | `security`-рев'ю (головна сесія) | після implementer | §4.1, §4.5, крок 10 п.3 |

@@ -25,6 +25,8 @@ Never edit or delete entries in a session; supersede with a new dated entry. Pru
 - **Component tests mock `fetch`** → a green `pnpm test` doesn't prove the API shape → the e2e suite covers real journeys.
 - **2026-11-29 · dependency-cruiser rejects nested-quantifier regexes** → a rule path like `^src/app/[^/]+/(.+/)?_components/` aborts the whole run with 'has an unsafe regular expression. Bailing out.' → ALWAYS write rule paths with flat quantifiers (e.g. `^src/app/.*/_components/`) and re-run `pnpm arch:imports` after editing the config. _(evidence: client/.dependency-cruiser.cjs `FUA-I3-no-cross-route-components`)_
 - **2026-12-03 · @testing-library/user-event is not installed in client/** → importing it fails the whole test file at vite import-analysis, and test-writer cannot install packages → ALWAYS use `fireEvent` from @testing-library/react (as FindingsPanel.test.tsx does) unless the dependency is added by the implementer. _(evidence: client/package.json, src/test/blast-harness.tsx)_
+- **2026-12-05 · The root design file is a gzip+base64 bundle, grep finds nothing** → `DevDigest Design (standalone).html` stores each screen (screen_pr_detail.jsx, blast.jsx, diff.jsx, data.jsx…) compressed in a JSON manifest; matching plain `__bundler/manifest` hits the loader JS first → ALWAYS decode with `awk '/type="__bundler\/manifest">/{getline; print; exit}' F | jq -r '.["KEY"].data' | base64 -d | gunzip` (keys + first line list the screens; artboard labels are in the `__bundler/template` script), read-only and allowed by agent-guard. _(evidence: .claude/agents/spec-creator.md `Як читати дизайн`)_
+- **2026-12-05 · Supersedes: "The root design file is a gzip+base64 bundle, grep finds nothing"** → the awk|jq|base64|gunzip pipeline is replaced by a script that resolves files by name (not manifest UUID) and also lists artboards → ALWAYS read the design with `node .claude/skills/spec-writing/scripts/read-design.mjs list|labels|show <name.jsx>|grep <text>` from the repo root (allowed for spec-creator by the spec-writer hook). _(evidence: .claude/skills/spec-writing/scripts/read-design.mjs)_
 
 ## Recurring Errors & Fixes
 
@@ -35,5 +37,6 @@ Never edit or delete entries in a session; supersede with a new dated entry. Pru
 - **2026-11-29** · frontend-ui-architecture v1.1.0: pnpm arch guard (depcruise + check.mjs ratchet, CI step), templates, golden files, full-stack checklist, behaviour evals, migration tracker.
 - **2026-11-29** · M2 Skills UI: /skills grid + preview drawer, /skills/[id] editor, import modal, agent Skills tab, trace skills meta (built by 3 parallel forks on disjoint folders after a shared hooks/i18n layer).
 - **2026-11-29** · L03 Smart Diff: role groups (core→tests→wiring→docs→boilerplate) + findings in diff via renderFinding slot, useSmartDiff, live invalidation; full planner→implementer→test-writer→reviewers→doc-writer pipeline.
+- **2026-12-05** · L05 spec-creator agent (two-phase, spec-writer hook) + all M1–M4 specs migrated to the SPEC-NN / EARS template.
 
 ## Open Questions

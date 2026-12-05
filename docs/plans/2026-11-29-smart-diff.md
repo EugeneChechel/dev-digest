@@ -1,5 +1,5 @@
 # Development Plan: Smart Diff (L03 homework)
-Статус: implemented · Дата: 2026-11-29 · Модулі: server, client, shared (обидві копії) · Spec: створюються в кроках 1–2 (`server/specs/M4-smart-diff.md`, `client/specs/M4-smart-diff.md`)
+Статус: implemented · Дата: 2026-11-29 · Модулі: server, client, shared (обидві копії) · Spec: створюються в кроках 1–2 (`specs/server/M4-smart-diff.md`, `specs/client/M4-smart-diff.md`)
 
 > Блокувальних питань немає. Три неблокувальні рішення, що потребують підтвердження користувача під час погодження, описано в §10 (OQ-1…OQ-3). Для кожного обрано дефолт, його записано в §11.
 
@@ -18,10 +18,10 @@
   - [ ] DoD-10. Увесь новий і зачеплений текст DiffTab іде через `next-intl` (`prReview`, `shell`). Нові стилі — Tailwind token-класи. Єдиний новий `style={…}` — runtime sticky-offset із `fua-allow`. Кроки 9–12.
   - [ ] DoD-11. Вкладка Agent runs не змінена: `FindingsTab`, `FindingsPanel`, `FindingCard`, `ReviewRunAccordion` не редагуються. `page.tsx` не росте за кількістю непорожніх рядків. Кроки 8, 12.
   - [ ] DoD-12. Зелені `server`: `pnpm typecheck`, unit, depcruise; integration там, де є Docker. Зелені `reviewer-core`: `npm run typecheck`. Зелені `client`: `pnpm typecheck`, `pnpm test`, `pnpm arch`; `pnpm build` — якщо dev-сервер не запущений. Усі кроки.
-  - [ ] DoD-13. Обидві spec записані й додані в індекси `server/specs/README.md` і `client/specs/README.md`. Кроки 1–2.
+  - [ ] DoD-13. Обидві spec записані й додані в індекси `specs/README.md` і `specs/README.md`. Кроки 1–2.
 
 ## 2. Використаний контекст
-- Spec / ADR: spec немає (кроки 1–2), шаблон `server/specs/README.md`. ADR: `server/docs/adr/0001-onion-architecture.md`. Roadmap у `README.md` ставить «Smart Diff» в M3, але користувач задав імена файлів `M4-smart-diff.md`. Використовуємо M4, розбіжність описано в §7.
+- Spec / ADR: spec немає (кроки 1–2), шаблон `specs/README.md`. ADR: `server/docs/adr/0001-onion-architecture.md`. Roadmap у `README.md` ставить «Smart Diff» в M3, але користувач задав імена файлів `M4-smart-diff.md`. Використовуємо M4, розбіжність описано в §7.
 - INSIGHTS, які треба застосувати:
   - `server/INSIGHTS.md` § What Doesn't Work: «Building a service + repository inside routes.ts → fails depcruise oa-routes-thin … ALWAYS wire services as a Container getter (container.pulls)». Тому з'являється getter `container.smartDiff`, а `routes.ts` викликає лише `service.forPull`.
   - `server/INSIGHTS.md` § Codebase Patterns: «`@devdigest/shared` exists twice … reviewer-core reads the **server** copy → … update both and diff them». Крок 3 змінює обидві копії, перевіряє `diff` і typecheck reviewer-core.
@@ -45,8 +45,8 @@
 ## 3. Зачеплені модулі та шари
 | Модуль | Шар / зона | Файли (існує / новий) | Скіли |
 |---|---|---|---|
-| server | specs | `server/specs/M4-smart-diff.md` (новий), `server/specs/README.md` (існує) | — |
-| client | specs | `client/specs/M4-smart-diff.md` (новий), `client/specs/README.md` (існує) | — |
+| server | specs | `specs/server/M4-smart-diff.md` (новий), `specs/README.md` (існує) | — |
+| client | specs | `specs/client/M4-smart-diff.md` (новий), `specs/README.md` (існує) | — |
 | shared ×2 | Domain contract | `server/src/vendor/shared/contracts/brief.ts`, `client/src/vendor/shared/contracts/brief.ts` (існують) | `zod`, `onion-architecture` (OA-D2), `frontend-ui-architecture` (FUA-C5) |
 | server | Domain | `src/modules/smart-diff/{types,constants,helpers}.ts` (нові) | `onion-architecture` (OA-L2, OA-D1) |
 | server | Infra (driven) | `src/modules/reviews/repository/review.repo.ts`, `src/modules/reviews/repository.ts` (існують) | `onion-architecture` (OA-R2, OA-D2), `drizzle-orm-patterns` |
@@ -69,11 +69,11 @@
 
 ### Крок 1. Spec сервера
 - Тип: SPEC
-- Модуль / файли: `server/specs/M4-smart-diff.md` (новий), `server/specs/README.md` (існує)
-- Що зробити: записати файл дослівно з тексту нижче. У розділ `## Index` файла `server/specs/README.md` додати після рядка M2 рядок:
+- Модуль / файли: `specs/server/M4-smart-diff.md` (новий), `specs/README.md` (існує)
+- Що зробити: записати файл дослівно з тексту нижче. У розділ `## Index` файла `specs/README.md` додати після рядка M2 рядок:
   `- [M4 — Smart Diff](M4-smart-diff.md) — file-role classifier + \`GET /pulls/:id/smart-diff\` (groups, finding lines), never calls a model`
 
-  Текст `server/specs/M4-smart-diff.md`:
+  Текст `specs/server/M4-smart-diff.md`:
 
   ````markdown
   # M4 — Smart Diff
@@ -101,7 +101,7 @@
     start line, dismissed flag of every finding of every review of the PR).
   - Contract: `SmartDiffRole` gains `tests` and `docs` in both vendored copies of
     `@devdigest/shared`.
-  - Client side: [client/specs/M4-smart-diff.md](../../client/specs/M4-smart-diff.md).
+  - Client side: [specs/client/M4-smart-diff.md](../../specs/client/M4-smart-diff.md).
 
   ## Contracts
 
@@ -171,17 +171,17 @@
   - `pseudocode_summary`.
   - Any change to `reviewer-core` or to the review run.
   ````
-- Скіл → правило: — (тип SPEC; форма за шаблоном `server/specs/README.md`)
+- Скіл → правило: — (тип SPEC; форма за шаблоном `specs/README.md`)
 - Перевірка: `test -f specs/M4-smart-diff.md && grep -n "M4-smart-diff" specs/README.md` (у `server/`) → файл існує, у індексі один рядок
 - Залежить від: —
 
 ### Крок 2. Spec клієнта
 - Тип: SPEC
-- Модуль / файли: `client/specs/M4-smart-diff.md` (новий), `client/specs/README.md` (існує)
-- Що зробити: записати файл дослівно з тексту нижче. У `## Index` файла `client/specs/README.md` додати після рядка M2 рядок:
+- Модуль / файли: `specs/client/M4-smart-diff.md` (новий), `specs/README.md` (існує)
+- Що зробити: записати файл дослівно з тексту нижче. У `## Index` файла `specs/README.md` додати після рядка M2 рядок:
   `- [M4 — Smart Diff](M4-smart-diff.md) — Files changed grouped by role, finding markers and inline finding comments`
 
-  Текст `client/specs/M4-smart-diff.md`:
+  Текст `specs/client/M4-smart-diff.md`:
 
   ````markdown
   # M4 — Smart Diff
@@ -207,7 +207,7 @@
     off-patch block). Without it the viewer behaves exactly as before.
   - Data: `src/lib/hooks/smart-diff.ts` (`useSmartDiff`, `smartDiffKeys`); the
     reviews hooks invalidate smart-diff together with `["reviews", prId]`.
-  - Server side: [server/specs/M4-smart-diff.md](../../server/specs/M4-smart-diff.md).
+  - Server side: [specs/server/M4-smart-diff.md](../../specs/server/M4-smart-diff.md).
 
   ## Contracts
 
@@ -580,7 +580,7 @@
 - Збереження перемикача порядку в URL.
 - Нові локалі, окрім `en`.
 - Новий e2e-флоу для Smart Diff (не запитано).
-- Відсутній рядок M3 в індексі `server/specs/README.md` (наявний дрейф, не виправляється тут).
+- Відсутній рядок M3 в індексі `specs/README.md` (наявний дрейф, не виправляється тут).
 - Перенесення класифікатора в `_shared`/`reviewer-core` (L08).
 
 ## 10. Відкриті питання

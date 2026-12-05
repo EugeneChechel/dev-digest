@@ -17,7 +17,7 @@
   - [ ] DoD-9. Dry-run кожного агента з кроку 11 дає очікуваний результат: блок і позитивний сценарій для writer-агентів, контрольна знахідка для architecture-reviewer, матриця для plan-verifier.
 
 ## 2. Використаний контекст
-- Spec / ADR: `server/docs/adr/0001-onion-architecture.md` (depcruise, ratchet baseline, built-in Architecture Reviewer). Шаблон spec і AC: `server/specs/README.md`. Життєвий цикл плану: `docs/plans/README.md`.
+- Spec / ADR: `server/docs/adr/0001-onion-architecture.md` (depcruise, ratchet baseline, built-in Architecture Reviewer). Шаблон spec і AC: `specs/README.md`. Життєвий цикл плану: `docs/plans/README.md`.
 - Звіти researcher (джерела в розділі 7а):
   - `/private/tmp/claude-501/-Users-gene-Sites-ai-neo-dev-digest/88203737-724a-484f-8876-33f152d07bf6/scratchpad/research/01-test-writer.md`
   - `/private/tmp/claude-501/-Users-gene-Sites-ai-neo-dev-digest/88203737-724a-484f-8876-33f152d07bf6/scratchpad/research/02-reviewers.md`

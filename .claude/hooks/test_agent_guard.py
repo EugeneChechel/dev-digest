@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Table tests for agent-guard.py. Run: python3 .claude/hooks/test_agent_guard.py"""
-import json, os, subprocess, sys
+import json, os, subprocess, sys, tempfile
 
 HOOK = os.path.join(os.path.dirname(os.path.abspath(__file__)), "agent-guard.py")
 
@@ -146,6 +146,22 @@ CASES = [
         "cd server && python3 .claude/hooks/test_agent_guard.py",
     ]],
     *[("readonly", "block", "Bash", bash(c), "/repo") for c in ["nvm install 22", "nvm alias default 22"]],
+    # scripts/check.sh: reviewers may run fast|full (no --build / --it); read-only agents may not run scripts at all.
+    *[("reviewer", "allow", "Bash", bash(c), "/repo") for c in [
+        "scripts/check.sh server full", "./scripts/check.sh client fast",
+        "./scripts/check.sh client fast client/src/lib/api.ts src/lib/hooks/use-x.ts",
+        "scripts/check.sh mcp full 2>&1 | tail -20", "cd server && ../scripts/check.sh server full",
+    ]],
+    *[("reviewer", "block", "Bash", bash(c), "/repo") for c in [
+        "scripts/check.sh client full --build", "scripts/check.sh server full --it", "./scripts/dev.sh",
+        "./scripts/e2e.sh", "scripts/check.sh server full && rm -rf x", "scripts/check.sh server full > out.txt",
+    ]],
+    *[("readonly", "block", "Bash", bash(c), "/repo") for c in [
+        "scripts/check.sh server full", "./scripts/dev.sh", "ls && ./scripts/mcp.sh", "server/node_modules/.bin/vitest run",
+    ]],
+    *[("readonly", "allow", "Bash", bash(c), "/repo") for c in ["cat scripts/check.sh", "rg check.sh .claude", "head -20 scripts/e2e.sh"]],
+    *[("implementer", "allow", "Bash", bash(c), "/repo") for c in ["scripts/check.sh server fast", "scripts/check.sh client full --build"]],
+    *[("test-writer", "allow", "Bash", bash(c), "/repo") for c in ["scripts/check.sh client fast client/src/a.test.tsx", "scripts/check.sh server full --it"]],
     *[("reviewer", "block", "Bash", bash(c), "/repo") for c in [
         "pnpm install", "npx depcruise src", "node x.js", "echo x > a.md",
         "cd client && pnpm arch && rm -rf src", "git commit -m x", "pnpm arch",
@@ -154,9 +170,9 @@ CASES = [
     # ---------- doc-writer ----------
     *[("doc-writer", "allow", t, file(p), "/repo") for t in ("Edit", "Write") for p in [
         "/repo/README.md", "/repo/TESTING.md", "/repo/docs/agent-prompts/README.md", "/repo/server/README.md",
-        "/repo/server/docs/adr/0002-x.md", "/repo/client/docs/x.md", "/repo/server/specs/M1-run-cost-badge.md",
+        "/repo/server/docs/adr/0002-x.md", "/repo/client/docs/x.md", "/repo/specs/server/M1-run-cost-badge.md",
         "/repo/server/src/modules/repo-intel/README.md", "/repo/e2e/README.md",
-        "/repo/mcp/README.md", "/repo/mcp/docs/adr/0001-x.md", "/repo/mcp/specs/README.md",
+        "/repo/mcp/README.md", "/repo/mcp/docs/adr/0001-x.md", "/repo/specs/mcp/M4-devdigest-mcp.md",
     ]],
     *[("doc-writer", "block", t, file(p), "/repo") for t in ("Edit", "Write") for p in [
         "/repo/docs/plans/2026-11-29-x.md", "/repo/CLAUDE.md", "/repo/server/CLAUDE.md", "/repo/server/INSIGHTS.md",
@@ -169,8 +185,118 @@ CASES = [
 ]
 
 
-def main():
+def edit(p, old, new):
+    return {"file_path": p, "old_string": old, "new_string": new}
+
+
+def spec(status, sid="SPEC-01"):
+    return f"# Spec: X\nSpec ID: {sid}\nStatus: {status}\nSupersedes: \u2014\n\n## Problem and user\n"
+
+
+# spec-writer reads the current spec on disk, so its cases run against a fixture tree.
+SPEC_FIXTURES = {
+    "specs/server/M5-draft.md": spec("draft"),
+    "specs/server/M4-done.md": spec("implemented"),
+    "specs/client/M4-ok.md": spec("approved"),
+    "specs/client/M3-old.md": spec("superseded by SPEC-09"),
+    "specs/GLOSSARY.md": "# Glossary\n\n| Term | Meaning |\n|---|---|\n| Run | one agent on one PR |\n",
+    "specs/README.md": "# Specs\n\n## Index\n\n### server\n\n- [M4 \u2014 Done](server/M4-done.md) \u2014 x\n\n### reviewer-core\n\n_No specs yet._\n\n### e2e\n\n_No specs yet._\n",
+}
+SPEC_CASES = [
+    # (expected, tool, input-with-{root})
+    ("allow", "Write", {"file_path": "{root}/specs/server/M6-new-thing.md", "content": spec("draft", "SPEC-13")}),
+    ("allow", "Write", {"file_path": "{root}/specs/mcp/M6-mcp-x.md", "content": spec("draft")}),
+    ("allow", "Write", {"file_path": "specs/server/M6-rel.md", "content": spec("draft")}),
+    ("allow", "Write", {"file_path": "{root}/specs/server/M5-draft.md", "content": spec("draft")}),
+    ("allow", "Edit", edit("{root}/specs/server/M5-draft.md", "## Problem and user", "## Problem and user\nText")),
+    ("allow", "MultiEdit", {"file_path": "{root}/specs/server/M5-draft.md", "edits": [
+        {"old_string": "## Problem", "new_string": "## Problem"}, {"old_string": "Spec ID: SPEC-01", "new_string": "Spec ID: SPEC-14"}]}),
+    ("allow", "Edit", edit("{root}/specs/server/M4-done.md", "Status: implemented", "Status: superseded by SPEC-13")),
+    ("allow", "Edit", edit("{root}/specs/client/M4-ok.md", "Status: approved", "Status: superseded by SPEC-13")),
+    ("allow", "Edit", edit("{root}/specs/README.md", "- [M4 \u2014 Done](server/M4-done.md) \u2014 x",
+                           "- [M4 \u2014 Done](server/M4-done.md) \u2014 x\n- [M6 \u2014 New](server/M6-new-thing.md) \u2014 y")),
+    ("allow", "Edit", edit("{root}/specs/README.md", "### e2e\n\n_No specs yet._", "### e2e\n\n- [M6 \u2014 Flow](e2e/M6-flow.md) \u2014 z")),
+    ("block", "Edit", edit("{root}/specs/README.md", "### e2e\n\n_No specs yet._", "- [M6 \u2014 Flow](e2e/M6-flow.md) \u2014 z")),
+    ("block", "Write", {"file_path": "{root}/server/specs/M6-old-place.md", "content": spec("draft")}),
+    ("allow", "Edit", edit("{root}/specs/GLOSSARY.md", "| Run | one agent on one PR |", "| Run | one agent on one PR |\n| Round | runs of one review request |")),
+    ("block", "Edit", edit("{root}/specs/GLOSSARY.md", "| Run | one agent on one PR |", "| Run | a review |")),
+    ("block", "Write", {"file_path": "{root}/specs/GLOSSARY.md", "content": "x"}),
+    ("block", "Write", {"file_path": "{root}/specs/NOTES.md", "content": "x"}),
+    ("block", "Write", {"file_path": "{root}/specs/M6-no-module.md", "content": spec("draft")}),
+    ("block", "Write", {"file_path": "{root}/specs/docs/M6-x.md", "content": spec("draft")}),
+    ("block", "Write", {"file_path": "{root}/specs/server/M6-approved.md", "content": spec("approved")}),
+    ("block", "Write", {"file_path": "{root}/specs/server/M6-nostatus.md", "content": "# Spec: X\n"}),
+    ("block", "Write", {"file_path": "{root}/specs/server/M4-done.md", "content": spec("draft")}),
+    ("block", "Edit", edit("{root}/specs/server/M5-draft.md", "Status: draft", "Status: approved")),
+    ("block", "Edit", edit("{root}/specs/server/M5-draft.md", "## Problem", "Status: implemented\n## Problem")),
+    ("block", "Edit", edit("{root}/specs/server/M4-done.md", "## Problem and user", "## Problem and user\nx")),
+    ("block", "Edit", edit("{root}/specs/server/M4-done.md", "Status: implemented", "Status: draft")),
+    ("block", "Edit", edit("{root}/specs/server/M4-done.md", "Status: implemented", "Status: superseded by me")),
+    ("block", "MultiEdit", {"file_path": "{root}/specs/client/M4-ok.md", "edits": [
+        {"old_string": "Status: approved", "new_string": "Status: superseded by SPEC-13"},
+        {"old_string": "## Problem and user", "new_string": "## Problem"}]}),
+    ("block", "Edit", edit("{root}/specs/client/M3-old.md", "Status: superseded by SPEC-09", "Status: superseded by SPEC-13")),
+    ("block", "Edit", edit("{root}/specs/server/M7-missing.md", "a", "b")),
+    ("block", "Edit", edit("{root}/specs/README.md", "- [M4 \u2014 Done](server/M4-done.md) \u2014 x", "- [M4]")),
+    ("block", "Write", {"file_path": "{root}/specs/README.md", "content": "x"}),
+    ("block", "Write", {"file_path": "{root}/specs/server/notes.md", "content": spec("draft")}),
+    ("block", "Write", {"file_path": "{root}/specs/server/sub/M6-x.md", "content": spec("draft")}),
+    ("block", "Write", {"file_path": "{root}/specs/server/../src/M6-x.md", "content": spec("draft")}),
+    ("block", "Write", {"file_path": "{root}/docs/design/M6-x.md", "content": spec("draft")}),
+    ("block", "Write", {"file_path": "{root}/docs/plans/2026-12-05-x.md", "content": spec("draft")}),
+    ("block", "Edit", edit("{root}/server/src/app.ts", "a", "b")),
+    ("block", "Edit", edit("{root}/server/INSIGHTS.md", "a", "ab")),
+    ("block", "Write", {"file_path": "{root}/.claude/agents/spec-creator.md", "content": "x"}),
+    ("block", "Write", {"file_path": "/outside/server/specs/M6-x.md", "content": spec("draft")}),
+    ("block", "NotebookEdit", {"notebook_path": "{root}/specs/server/M6-x.md"}),
+    *[("allow", "Bash", bash(c)) for c in [
+        "rg -n '^Spec ID:' specs", "git log --oneline -3", "ls docs/design",
+        "awk '/__bundler\\/manifest/{getline; print; exit}' \"DevDigest Design (standalone).html\" | jq -r 'keys[]'",
+        "awk 'NR==170' d.html | jq -r '.[\"k\"].data' | base64 -d | gunzip | grep -n Blast",
+    ]],
+    *[("block", "Bash", bash(c)) for c in [
+        "echo x > specs/server/M6-x.md", "cat a | tee specs/server/M6-x.md", 'sed -i "" s/draft/approved/ specs/server/M5-draft.md',
+        "git commit -m spec", "pnpm install", "python3 x.py", "curl https://figma.com", "mv a specs/server/M6.md",
+        "node .claude/skills/spec-writing/scripts/lint-spec.mjs > out.txt",
+        "node .claude/skills/spec-writing/scripts/lint-spec.mjs && rm -rf specs",
+        "node .claude/skills/spec-writing/scripts/other.mjs", "node -e 'require(1)'", "node x.mjs",
+        "node .claude/skills/spec-writing/scripts/read-design.mjs grep \"$(rm -rf x)\"",
+        "node .claude/skills/spec-writing/scripts/lint-spec.mjs; node evil.mjs",
+        "npx node .claude/skills/spec-writing/scripts/lint-spec.mjs",
+    ]],
+    *[("allow", "Bash", bash(c)) for c in [
+        "node .claude/skills/spec-writing/scripts/lint-spec.mjs",
+        "node .claude/skills/spec-writing/scripts/lint-spec.mjs --strict specs/server/M6-new-thing.md",
+        "node .claude/skills/spec-writing/scripts/lint-spec.mjs --next-id",
+        "node .claude/skills/spec-writing/scripts/lint-spec.mjs 2>&1 | grep -v impl-detail | head -40",
+        "node .claude/skills/spec-writing/scripts/read-design.mjs list",
+        "node .claude/skills/spec-writing/scripts/read-design.mjs show blast.jsx --lines 1-80",
+        "node .claude/skills/spec-writing/scripts/read-design.mjs grep 'Index incomplete'",
+    ]],
+]
+
+
+def run_spec_cases():
     failed = 0
+    with tempfile.TemporaryDirectory() as root:
+        root = os.path.realpath(root)
+        for rel, text in SPEC_FIXTURES.items():
+            os.makedirs(os.path.join(root, os.path.dirname(rel)), exist_ok=True)
+            with open(os.path.join(root, rel), "w", encoding="utf-8") as f:
+                f.write(text)
+        env = {**os.environ, "CLAUDE_PROJECT_DIR": root}
+        for want, tool, tool_input in SPEC_CASES:
+            inp = json.loads(json.dumps(tool_input).replace("{root}", root))
+            rc, err = run("spec-writer", tool, inp, root, env)
+            got = "block" if rc == 2 else "allow" if rc == 0 else f"error({rc})"
+            if got != want:
+                failed += 1
+                print(f"FAIL [spec-writer] {tool} {json.dumps(inp)[:160]} want={want} got={got} {err}")
+    return failed
+
+
+def main():
+    failed = run_spec_cases()
     for mode, want, tool, tool_input, cwd in CASES:
         rc, err = run(mode, tool, tool_input, cwd)
         got = "block" if rc == 2 else "allow" if rc == 0 else f"error({rc})"
@@ -178,13 +304,13 @@ def main():
             failed += 1
             print(f"FAIL [{mode}] {tool} {json.dumps(tool_input)} want={want} got={got} {err}")
     # Malformed input must fail closed, in every mode.
-    modes = ("readonly", "implementer", "test-writer", "reviewer", "doc-writer")
+    modes = ("readonly", "implementer", "test-writer", "reviewer", "doc-writer", "spec-writer")
     for mode in modes:
         p = subprocess.run([sys.executable, "-I", HOOK, mode], input="not json", text=True, capture_output=True)
         if p.returncode != 2:
             failed += 1
             print(f"FAIL [{mode}] malformed input: want=block got rc={p.returncode}")
-    total = len(CASES) + len(modes)
+    total = len(CASES) + len(SPEC_CASES) + len(modes)
     print(f"{total - failed}/{total} passed")
     sys.exit(1 if failed else 0)
 

@@ -81,6 +81,12 @@ cd server && pnpm exec vitest run --exclude '**/*.it.test.ts'   # unit, no Docke
 cd server && pnpm exec vitest run .it.test                      # integration, needs Docker
 cd server && pnpm test                                          # both
 
+# compact wrapper from the repo root (what the agents run): one line per check,
+# first lines + log path on failure; picks a Node that dependency-cruiser accepts
+scripts/check.sh server fast [files]          # typecheck + vitest related on changed files
+scripts/check.sh client full [--build]        # typecheck + all unit + arch
+scripts/check.sh server full --it             # + integration when Docker is up
+
 # browser e2e (needs the full stack + agent-browser CLI)
 ./scripts/dev.sh
 npm i -g agent-browser && agent-browser install

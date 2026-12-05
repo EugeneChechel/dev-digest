@@ -1,9 +1,10 @@
 # Development Plans
 
-Implementation plans produced by the `planner` agent and executed by the
-`implementer` agent (see [../../.claude/agents/README.md](../../.claude/agents/README.md)).
+Implementation plans produced by the `implementation-planner` agent and executed
+by the `implementer` agent (multi-agent mode) or by the main session itself
+(single-agent mode) (see [../../.claude/agents/README.md](../../.claude/agents/README.md)).
 
-A **spec** (`<module>/specs/M<N>-<feature>.md`) says *what* a feature must do and
+A **spec** (`specs/<module>/M<N>-<feature>.md`) says *what* a feature must do and
 its acceptance criteria. A **plan** here says *how* to build it: steps, files,
 skills, checks. One plan may cover several modules; it links the spec(s) it implements.
 
@@ -19,26 +20,41 @@ The status lives in the plan's header line (`Статус: …`).
 
 | Status | Set by | Meaning |
 |---|---|---|
-| `draft` | planner (always) | Proposed, not yet agreed |
-| `approved` | main session, after the user agrees | implementer may execute it |
+| `draft` | implementation-planner (always) | Proposed, not yet agreed; header has `Режим: ?` |
+| `approved` | main session, after the user agrees and picks the execution mode | implementer (multi-agent) or the main session (single-agent) may execute it |
 | `implemented` | main session, after an implementer report with no `BLOCKED` steps (and a test-writer report, if the plan hands off tests) | Code is in the tree |
-| `verified` | main session, after `plan-verifier` returns `VERIFIED` **and** `architecture-reviewer` returns `PASS` | Every DoD item and spec AC is `PASS` with evidence; no confirmed introduced CRITICAL/HIGH finding |
+| `verified` | main session, after `plan-verifier` (`Прохід: final`) returns `VERIFIED` **and** `architecture-reviewer` returns `PASS` **and** every `/code-review` / `/security-review` / test-writer RED finding is fixed or accepted by the user | Every DoD item and spec AC is `PASS` with evidence; no confirmed introduced CRITICAL/HIGH finding; no open bug the user did not accept |
 
 `implementer` refuses to run a plan that isn't `approved` and never edits the status.
 Reviewers never edit the plan or its status. Their findings are shown to the user first;
-fixes go back through `implementer`.
+fixes go back through `implementer` in `Режим: fix`, and reviewers recheck only the delta.
+
+In `multi-agent` mode the user runs the plan with `/run-plan <plan path>`
+([skill](../../.claude/skills/run-plan/SKILL.md)): it splits the steps into the chunks named
+in the plan's «Режим виконання» section, gates on `plan-verifier` `Прохід: completeness`
+before tests and reviews, keeps reports and a resumable state in `.claude/runs/<slug>/`
+(git-ignored) and makes `wip(<slug>)` checkpoint commits between stages.
 
 ## Who writes what
 
-- **planner** returns the plan as text; it is read-only. If the feature has no spec,
-  step 1 of the plan is a `SPEC` step that carries the full spec text.
-- **main session** saves the plan here, shows it to the user, and sets the status.
-- **implementer** writes code and the spec file from step 1, exactly as given, and
-  reports per step. It does not write new tests or docs. The plan hands those to
+- **implementation-planner** returns the plan as text; it is read-only. It plans
+  from an `approved` spec or, for a technical change without new behaviour, from the
+  task's requirements. It never writes, drafts or plans specs: a feature without an
+  approved spec gets «Потрібні уточнення» back, recommending `spec-creator`. It
+  reviews the requirements first (questions, recommendations) and recommends an
+  execution mode.
+- **main session** saves the plan here, shows it to the user, asks which execution
+  mode to use (`multi-agent` / `single-agent`), and sets the status and `Режим`.
+  In `single-agent` mode it executes the steps and the «Передача іншим агентам» rows
+  itself; reviewers run only if the user asks.
+- **implementer** writes code and reports per step. It does not write new tests or docs. The plan hands those to
   `test-writer` and `doc-writer` in its "Передача іншим агентам" section.
 - **test-writer** writes only test files and reports requirement → test → evidence.
-- **architecture-reviewer / plan-verifier** are read-only, run in parallel on the same
-  diff range, and return their reports as text.
+- **plan-verifier** runs twice: `completeness` right after implementer (steps, DoD,
+  contracts), `final` after test-writer (full matrix with spec AC).
+- **architecture-reviewer / plan-verifier final** are read-only, run in parallel on the same
+  diff range, after `/code-review` (and `/security-review` when needed), and return their
+  reports as text.
 - **doc-writer** runs on a `verified` plan, updates module docs, may tick spec AC and set
   the spec `Status:`, and never edits plans.
 

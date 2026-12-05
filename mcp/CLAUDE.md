@@ -4,7 +4,7 @@ Local **stdio** MCP server that lets coding agents (Claude Code and other MCP
 clients) use DevDigest: list reviewer agents, run one on a PR, read findings,
 fetch repo conventions. It is a **thin HTTP client of the running DevDigest API**
 (`DEVDIGEST_API_URL`, default `http://127.0.0.1:3001`). Spec:
-[specs/M4-devdigest-mcp.md](specs/M4-devdigest-mcp.md). Plan:
+[specs/mcp/M4-devdigest-mcp.md](../specs/mcp/M4-devdigest-mcp.md). Plan:
 [../docs/plans/2026-12-01-mcp-server.md](../docs/plans/2026-12-01-mcp-server.md).
 
 ## Commands (npm, run inside `mcp/`)
@@ -53,7 +53,7 @@ fetch repo conventions. It is a **thin HTTP client of the running DevDigest API*
 
 - Overview, tools, setup → [README.md](README.md)
 - Architecture decisions → [docs/](docs/)
-- Feature specs → [specs/](specs/)
+- Feature specs → [../specs/mcp/](../specs/README.md)
 - API side (routes `GET /runs/:id`, `GET /repos/:id/conventions`) → [../server/CLAUDE.md](../server/CLAUDE.md)
 
 ## Insights

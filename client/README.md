@@ -89,7 +89,7 @@ smart-diff and reviews queries.
 `BlastRadiusCard` in the right column, next to the Intent card. The card shows
 what else the diff can affect, read from the repo-intel index (no model call).
 Server side: [server/README.md](../server/README.md#blast-radius). Spec:
-[specs/M4-blast-radius.md](specs/M4-blast-radius.md).
+[specs/client/M4-blast-radius.md](../specs/client/M4-blast-radius.md).
 
 Hooks live in `src/lib/hooks/blast.ts`:
 

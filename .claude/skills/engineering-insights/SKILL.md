@@ -41,6 +41,6 @@ Per-module, append-only learnings loop. Each module keeps its lessons in
 
 - Trivial sessions: a quick answer, a typo, a rename.
 - Transient issues (network blip, flaky Docker start).
-- Decisions that deserve an ADR in `<module>/docs/` or a spec in `<module>/specs/`.
+- Decisions that deserve an ADR in `<module>/docs/` or a spec in `specs/<module>/`.
 - Open bugs to track — that's the issue tracker, not a lesson.
 - Never write learnings into this skill's own files.

@@ -177,7 +177,7 @@ The `blast` module (`src/modules/blast/`, wired as `container.blast` in
 `src/platform/container.ts`) answers "what else can this diff affect?". It owns
 no table and never calls a model. Why it reads only the persistent index:
 [docs/adr/0003-blast-radius-persistent-index-bfs.md](docs/adr/0003-blast-radius-persistent-index-bfs.md).
-Spec: [specs/M4-blast-radius.md](specs/M4-blast-radius.md).
+Spec: [specs/server/M4-blast-radius.md](../specs/server/M4-blast-radius.md).
 
 | Route | Returns | Errors | Rate limit |
 |---|---|---|---|
@@ -251,7 +251,7 @@ What the reviewer actually sends to the model is assembled in
   `reviewer-core` as the `## Skills / rules` block (`### name` + description +
   body). They are not delimiter-wrapped: trust is decided by whoever enabled the
   skill (imports start disabled). The run log and trace record the skill names and
-  token count. Spec: [specs/M2-skills.md](specs/M2-skills.md).
+  token count. Spec: [specs/server/M2-skills.md](../specs/server/M2-skills.md).
 - **Repo Intel is ON by default.** `REPO_INTEL_ENABLED` defaults to true (set it
   to `false` to opt out); each agent also has a `repo_intel` toggle in the Agent
   editor that gates enrichment per-agent. When on, the prompt gains a repo

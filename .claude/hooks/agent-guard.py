@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """PreToolUse hook for project subagents (wired in .claude/agents/*.md frontmatter).
 
-  agent-guard.py readonly     researcher, planner: no file edits, Bash may only read
+  agent-guard.py readonly     researcher, implementation-planner: no file edits, Bash may only read
   agent-guard.py implementer  implementer: no commits/pushes, no destructive git or
                               docker, no e2e against the dev stack, no edits to
                               ratchet baselines or INSIGHTS.md
@@ -12,10 +12,18 @@
                               exact allowlist of check commands per module
                               (REVIEWER_CMDS: pnpm arch, depcruise, typecheck, unit;
                               optional `nvm exec` prefix; the hook's own table test
-                              from the repo root)
+                              from the repo root; scripts/check.sh <module> fast|full
+                              without --build / --it: CHECK_SCRIPT)
   agent-guard.py doc-writer   doc-writer: Bash as readonly, Edit/Write only on doc
                               paths (DOC_PATHS); never CLAUDE.md, INSIGHTS.md,
                               docs/plans/ or .claude/
+  agent-guard.py spec-writer  spec-creator: Bash as readonly; Write/Edit only on
+                              specs/<module>/M<N>-<slug>.md (SPEC_FILE): create a new
+                              spec as `Status: draft`, edit a draft and keep it draft,
+                              and on a non-draft spec change only its `Status:` line
+                              to `superseded by SPEC-NN`; specs/README.md and
+                              specs/GLOSSARY.md (SPEC_INDEX) only by additive Edit; Bash may also run
+                              the spec-writing skill's read-only scripts (SPEC_SCRIPTS)
 
 Exit 2 blocks the tool call and feeds stderr back to the agent; exit 0 allows it.
 It turns the "don't" lines of the agent prompts into enforced limits. It is a guard
@@ -26,7 +34,7 @@ Tests: python3 .claude/hooks/test_agent_guard.py
 import json, os, re, sys
 
 MODE = sys.argv[1] if len(sys.argv) > 1 else ""
-MODES = ("readonly", "implementer", "test-writer", "reviewer", "doc-writer")
+MODES = ("readonly", "implementer", "test-writer", "reviewer", "doc-writer", "spec-writer")
 
 BASELINES = (".dependency-cruiser-known-violations.json", ".fua-baseline.json")
 
@@ -47,9 +55,19 @@ DOC_PATHS = [
     r"(README|TESTING)\.md",
     r"docs/(?!plans/).+\.md",
     r"(server|client|reviewer-core|e2e|mcp)/README\.md",
-    r"(server|client|reviewer-core|e2e|mcp)/(docs|specs)/.+\.md",
+    r"(server|client|reviewer-core|e2e|mcp)/docs/.+\.md",
+    r"specs/(server|client|reviewer-core|e2e|mcp)/.+\.md",
     r"(server|client|reviewer-core)/src/.+/README\.md",
 ]
+SPEC_MODULES = r"(server|client|reviewer-core|e2e|mcp)"
+SPEC_FILE = r"specs/" + SPEC_MODULES + r"/M\d+-[a-z0-9-]+\.md"
+SPEC_INDEX = r"specs/(README|GLOSSARY)\.md"
+NO_SPECS = "_No specs yet._"
+# spec-writer: the only code it may run — read-only scripts of the spec-writing skill, from the repo root.
+SPEC_ARG = r"""('[^'$`\\]*'|"[^"$`\\]*"|[\w./@:=,+-]+)"""
+SPEC_SCRIPTS = r"node \.claude/skills/spec-writing/scripts/(lint-spec|read-design)\.mjs( " + SPEC_ARG + r")*"
+STATUS_LINE = re.compile(r"^Status:[ \t]*(.*?)[ \t]*$", re.M)
+SUPERSEDED = r"Status: superseded by SPEC-\d{2,}"
 
 # reviewer: the only package-manager / node commands allowed, per module (cwd or last `cd`).
 DEPCRUISE = (r"pnpm exec depcruise src \.\./reviewer-core/src --config \.dependency-cruiser\.cjs "
@@ -67,8 +85,15 @@ REVIEWER_HELP = ("client: pnpm arch | arch:imports | arch:check [--json] | typec
                  "server: pnpm typecheck | exec vitest run --exclude '**/*.it.test.ts' | the depcruise command from server/CLAUDE.md; "
                  "reviewer-core: npm test | npm run typecheck; e2e: npm run typecheck; mcp: npm test | npm run typecheck | npm run arch; "
                  "any of these may be prefixed with `nvm exec` (Node from .nvmrc); "
-                 "repo root: python3 .claude/hooks/test_agent_guard.py")
+                 "repo root: python3 .claude/hooks/test_agent_guard.py; "
+                 "any dir: scripts/check.sh <module> fast [files] | full (no --build / --it)")
 HOOK_TEST = r"python3( -I)? \.claude/hooks/test_agent_guard\.py"
+# scripts/check.sh (compact module checks). Reviewers may run fast|full, never --build / --it.
+CHECK_MODULES = r"(client|server|reviewer-core|mcp|e2e)"
+CHECK_SCRIPT = (r"(\./|\.\./|(\S*/)?dev-digest/)?scripts/check\.sh " + CHECK_MODULES +
+                r" (fast( [\w./@\[\]-]+)*|full)")
+# A script or binary path in command position runs code (./scripts/dev.sh, bin/x, a.py).
+SCRIPT_RUN = re.compile(r"^(\S*/\S+|\S+\.(sh|py|mjs|cjs|js|ts))$")
 # Anything that runs code: in reviewer mode it must match REVIEWER_CMDS exactly.
 RUNNERS = r"\b(pnpm|npm|npx|yarn|pnpx|node|depcruise\S*|vitest|tsc|next)\b"
 
@@ -115,6 +140,10 @@ def readonly_bash(bare):
         block("this git subcommand changes the repository or talks to a remote.")
     if re.search(r"\bnvm\s+(?!(ls|list|current|which|version|--version|use)\b)\S", bare):
         block("this nvm subcommand installs Node or changes nvm state. Read-only agents may only run nvm ls/current/which/use.")
+    for seg in split_segments(bare):
+        first = (tokens_of(seg) or [""])[0]
+        if SCRIPT_RUN.match(first):
+            block(f"{first} runs a script or binary. Read-only agents only read; reviewers may run scripts/check.sh <module> fast|full.")
 
 
 def implementer_bash(bare, cwd):
@@ -192,6 +221,10 @@ def reviewer_bash(cmd, cwd):
         # The hook's own table test: read-only (it only pipes JSON into this hook), and no agent may edit it.
         if at_root and re.fullmatch(HOOK_TEST, core):
             continue
+        if re.fullmatch(CHECK_SCRIPT, core):
+            continue
+        if re.search(r"scripts/check\.sh", core):
+            block("reviewers run scripts/check.sh <module> fast [files] | full only: --build writes build output and --it starts containers.")
         bare = strip_quotes(seg)
         if re.search(RUNNERS, bare):
             if re.search(r"baseline|--output-to|\s(-u|--update)\b|\bbuild\b", bare):
@@ -218,10 +251,76 @@ def rel_path(path, cwd):
     return rel.replace(os.sep, "/")
 
 
+def spec_writer_bash(cmd):
+    """Readonly Bash, plus an exact allowlist of the spec-writing scripts (no redirects, no eval)."""
+    for seg in split_segments(cmd):
+        core = re.sub(r"\s+(\d*>&\d+|\d*>>?\s*/dev/null|&>\s*/dev/null)", "", seg).strip()
+        core = re.sub(r"\s+", " ", core)
+        if re.fullmatch(SPEC_SCRIPTS, core):
+            continue
+        bare = strip_quotes(seg)
+        if re.search(r"\bnode\b", bare):
+            block("the only node commands allowed are the spec-writing scripts, from the repo root: "
+                  "node .claude/skills/spec-writing/scripts/lint-spec.mjs [--strict|--next-id] [specs/<module>/<file>.md] | "
+                  "node .claude/skills/spec-writing/scripts/read-design.mjs list|labels|show <name.jsx> [--lines A-B]|grep <text>.")
+        readonly_bash(bare)
+
+
+def spec_status(text):
+    m = STATUS_LINE.search(text or "")
+    return m.group(1) if m else None
+
+
+def edits_of(tool, inp):
+    if tool == "MultiEdit":
+        return [(e.get("old_string") or "", e.get("new_string") or "") for e in (inp.get("edits") or [])]
+    return [(inp.get("old_string") or "", inp.get("new_string") or "")]
+
+
+def spec_writer_file(tool, inp, path, cwd):
+    """spec-creator: new specs as draft, edits to drafts, the superseded marker, additive index lines."""
+    rel = rel_path(path, cwd)
+    if tool == "NotebookEdit" or rel is None:
+        block(f"spec-creator writes only specs/<module>/*.md ({rel or path}).")
+    full = os.path.join(os.path.realpath(os.environ.get("CLAUDE_PROJECT_DIR") or cwd), rel)
+    exists = os.path.isfile(full)
+    if re.fullmatch(SPEC_INDEX, rel):
+        if tool == "Write" or not exists:
+            block(f"edit {rel} with Edit and only add lines; do not rewrite it.")
+        for old, new in edits_of(tool, inp):
+            kept = [l for l in old.splitlines() if l.strip() and l.strip() != NO_SPECS]
+            if old not in new and not all(l in new.splitlines() for l in kept):
+                block(f"{rel} is append-only for spec-creator: new_string must keep every line of old_string "
+                      f"(only the {NO_SPECS} placeholder may go) and add the index line.")
+        return
+    if not re.fullmatch(SPEC_FILE, rel):
+        block(f"spec-creator writes only specs/<module>/M<N>-<feature>.md and index lines in specs/README.md ({rel}). "
+              "Designs, code, plans and docs are read-only for it.")
+    current = spec_status(open(full, encoding="utf-8").read()) if exists else None
+    if tool == "Write":
+        if exists and current != "draft":
+            block(f"{rel} has `Status: {current}`; only a draft can be rewritten. Write a new spec that supersedes it.")
+        if spec_status(inp.get("content")) != "draft":
+            block("a spec written by spec-creator must have `Status: draft`; approval is set by the main session.")
+        return
+    if not exists:
+        block(f"{rel} does not exist; create it with Write.")
+    for old, new in edits_of(tool, inp):
+        if current == "draft":
+            bad = [st for st in STATUS_LINE.findall(new) if st != "draft"]
+            if bad:
+                block(f"spec-creator keeps a spec in `Status: draft` (got {bad[0]!r}); approval is set by the main session.")
+        elif current in ("approved", "implemented"):
+            if old.strip() != f"Status: {current}" or not re.fullmatch(SUPERSEDED, new.strip()):
+                block(f"{rel} has `Status: {current}`. spec-creator may only replace that line with `Status: superseded by SPEC-NN`.")
+        else:
+            block(f"{rel} has `Status: {current}`; spec-creator does not change it.")
+
+
 def main():
     mode = MODE
     if mode not in MODES:
-        block(f"unknown mode {mode!r}; expected readonly, implementer, test-writer, reviewer or doc-writer.")
+        block(f"unknown mode {mode!r}; expected readonly, implementer, test-writer, reviewer, doc-writer or spec-writer.")
     data = json.load(sys.stdin)
     tool = data.get("tool_name", "")
     inp = data.get("tool_input") or {}
@@ -233,6 +332,9 @@ def main():
         base = os.path.basename(path)
         if mode in ("readonly", "reviewer"):
             block(f"{tool} is not allowed for a read-only agent.")
+        if mode == "spec-writer":
+            spec_writer_file(tool, inp, path, cwd)
+            sys.exit(0)
         if base in BASELINES:
             block(f"{base} is a ratchet baseline. Fix the violation instead of baselining it.")
         if base == "INSIGHTS.md":
@@ -255,6 +357,8 @@ def main():
 
     if mode in ("readonly", "doc-writer"):
         readonly_bash(bare)
+    elif mode == "spec-writer":
+        spec_writer_bash(cmd)
     elif mode == "implementer":
         implementer_bash(bare, cwd)
     elif mode == "test-writer":

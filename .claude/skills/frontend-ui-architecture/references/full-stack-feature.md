@@ -3,7 +3,7 @@
 Use this when a feature touches both sides (the next ones, such as Skills, Memory and Eval, all do). It links this skill with `onion-architecture` (backend), so the contract, the server module and the screen are built in one consistent order. Each step names the rule that governs it.
 
 ## 0. Spec first
-- [ ] Find or write `server/specs/M<N>-<feature>.md` and `client/specs/M<N>-<feature>.md` (template: `server/specs/README.md`). Write down the API shape and the screens.
+- [ ] Find `specs/server/M<N>-<feature>.md` and `specs/client/M<N>-<feature>.md` (rules and template: `specs/README.md`; new specs come from the `spec-creator` agent). Write down the API shape and the screens.
 
 ## 1. Contract: `@devdigest/shared`, the innermost ring
 - [ ] Add or extend the Zod schemas + types in `server/src/vendor/shared/contracts/<area>.ts` (OA-D2).

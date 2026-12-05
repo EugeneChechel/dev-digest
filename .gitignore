@@ -24,3 +24,6 @@ test-results/
 # emdash worktree config (local)
 .emdash.json
 .claude/settings.local.json
+
+# /run-plan and /new-spec run state and agent reports (local)
+.claude/runs/
