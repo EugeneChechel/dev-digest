@@ -1,17 +1,129 @@
 {
   "title": "Onboarding Tour",
-  "sections": "Sections",
-  "sectionCount": "{count} sections",
-  "regenerate": "Regenerate",
-  "regenerating": "Regenerating…",
-  "unknownError": "Unknown error",
-  "generate": {
-    "title": "Generate onboarding tour",
-    "body": "DevDigest indexes the repo and specs, then writes a 5-section guided tour: overview, architecture, key modules, getting started, and conventions & gotchas.",
-    "cta": "Generate onboarding tour",
-    "generating": "Generating…"
+  "breadcrumb": "Onboarding Tour",
+  "pickRepo": {
+    "title": "Pick a repository",
+    "body": "Select a repository to see or generate its onboarding tour."
+  },
+  "notFound": {
+    "title": "Repository not found",
+    "body": "This repository does not exist or was removed."
   },
   "loadError": {
-    "title": "Couldn’t load the onboarding tour"
+    "title": "Couldn’t load the onboarding tour",
+    "body": "Something went wrong while loading the tour."
+  },
+  "empty": {
+    "title": "No onboarding tour yet",
+    "body": "Generate a guided tour built from the repository index: architecture, critical paths, how to run, reading order and first tasks.",
+    "cta": "Generate onboarding tour",
+    "oneCall": "Uses one model call ({model})",
+    "indexWarning": "The index is incomplete, so the tour may be partial.",
+    "indexMissing": "This repository has not been indexed yet. The tour will be a skeleton until it is.",
+    "unsupportedLanguage": "No supported source language was found in this repository."
+  },
+  "generating": "Generating the onboarding tour…",
+  "actions": {
+    "regenerate": "Regenerate",
+    "regenerateLabel": "Regenerate onboarding tour",
+    "retry": "Retry",
+    "resync": "Resync index",
+    "resyncStarted": "Index resync started",
+    "addKey": "Add an API key",
+    "copyMarkdown": "Copy as Markdown",
+    "copied": "Copied",
+    "copyFailed": "Couldn’t copy"
+  },
+  "header": {
+    "generatedAt": "Generated {date}",
+    "indexedSha": "Index {sha}",
+    "files": "{indexed} of {total} files indexed",
+    "modelCalls": "{count, plural, =0 {No model calls} one {# model call} other {# model calls}}",
+    "model": "{model}",
+    "tokens": "{tokensIn} in · {tokensOut} out",
+    "cost": "{cost}"
+  },
+  "status": {
+    "full": "Full",
+    "partial": "Partial",
+    "skeleton": "Skeleton"
+  },
+  "reason": {
+    "flag_off": "Model-written text is turned off.",
+    "no_index": "The repository has no index yet.",
+    "index_failed": "The last indexing run failed.",
+    "unsupported_language": "No supported source language was found.",
+    "no_api_key": "No API key is configured for the model.",
+    "model_failed": "The model call failed.",
+    "model_output_invalid": "The model returned an unusable answer.",
+    "index_partial": "The index covers only part of the repository.",
+    "index_bounded": "The index was cut at its size limit.",
+    "repo_facts_missing": "Repository facts are missing. Resync the index.",
+    "generation_timeout": "Generation took too long and was stopped."
+  },
+  "failed": {
+    "title": "Generation failed"
+  },
+  "stale": {
+    "banner": "This tour may be out of date.",
+    "index_moved": "The repository index has moved since this tour was generated.",
+    "generator_changed": "The tour generator has changed since this tour was generated."
+  },
+  "sections": {
+    "architecture": "Architecture overview",
+    "critical": "Critical paths",
+    "run": "How to run",
+    "reading": "Guided reading",
+    "tasks": "First tasks"
+  },
+  "onThisPage": "On this page",
+  "architecture": {
+    "languages": "Languages",
+    "packageManager": "Package manager",
+    "topLevelDirs": "Top-level directories",
+    "entryPoints": "Entry points",
+    "components": "Components",
+    "connections": "Connections",
+    "diagram": "Architecture diagram",
+    "noDiagram": "Not enough structure to draw a diagram."
+  },
+  "critical": {
+    "open": "Open {path}",
+    "empty": "No critical paths were found.",
+    "reason": {
+      "endpoint": "{endpoints, plural, one {# endpoint} other {# endpoints}} · imported by {importedBy, plural, one {# file} other {# files}}",
+      "cron": "{crons, plural, one {# cron job} other {# cron jobs}} · imported by {importedBy, plural, one {# file} other {# files}}",
+      "entry_point": "Entry point · imports {imports, plural, one {# file} other {# files}} · imported by {importedBy, plural, one {# file} other {# files}}"
+    }
+  },
+  "reading": {
+    "reason": "#{position} by import rank · imported by {importedBy, plural, one {# file} other {# files}}",
+    "rankedByImportGraph": "Ranked by the import graph",
+    "rankedByImportGraphAndHotness": "Ranked by the import graph and recent change hotness",
+    "empty": "No reading path was found."
+  },
+  "run": {
+    "copyCommand": "Copy command",
+    "empty": "No run steps were found in this repository.",
+    "step": {
+      "install": "Install",
+      "environment": "Environment",
+      "services": "Services",
+      "run": "Run"
+    }
+  },
+  "tasks": {
+    "empty": "No first tasks were suggested.",
+    "scope": "Scope",
+    "difficulty": {
+      "Low": "Low",
+      "Medium": "Medium",
+      "High": "High"
+    }
+  },
+  "markdown": {
+    "title": "Onboarding tour",
+    "generatedAt": "Generated {date}",
+    "empty": "None"
   }
 }
