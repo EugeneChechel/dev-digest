@@ -3,7 +3,7 @@ Spec ID: SPEC-16
 Status: approved
 Supersedes: —
 Milestone: M5 · Related: SPEC-15 ([specs/server/M5-onboarding-generator.md](../server/M5-onboarding-generator.md)), SPEC-14 ([specs/client/M5-project-context.md](M5-project-context.md)), SPEC-12 ([specs/client/M4-blast-radius.md](M4-blast-radius.md)) · Design: `screen_tour_context.jsx` (artboards "Onboarding Tour (N5)", "Onboarding Tour · empty"), `chrome.jsx` (nav)
-Revision: R1 · 2026-12-05 · plan review: e2e AC-58 covers Generate → skeleton (0 model calls) on the hermetic stack; no Resync in the empty state for repos without JS/TS (AC-12, AC-63)
+Revision: R2 · 2026-12-06 · code review CR-21: unreadable index snapshot gets its own skeleton/failure reason with a Retry action, not index_failed → Resync
 
 ## Problem and user
 A developer who is new to a codebase connected to DevDigest has no page that walks
@@ -69,7 +69,7 @@ The six clarification categories of the analysis, as they reach the page:
 ## User stories
 - US-1 As a developer new to a codebase, I want an Onboarding Tour item in the nav, so that I find the tour of the active repo in one click or shortcut. (G-1 → AC-1, AC-2, AC-3, AC-4, AC-5)
 - US-2 As a developer new to a codebase, I want to generate the tour and keep working while it is written, so that I do not wait on a spinner. (G-2 → AC-10, AC-11, AC-12, AC-13, AC-14, AC-15, AC-16, AC-17, AC-18, AC-58, AC-63)
-- US-3 As a developer new to a codebase, I want the page to say when loading or generation failed, so that I can retry without losing the tour I had. (G-2 → AC-7, AC-8, AC-9, AC-19, AC-20)
+- US-3 As a developer new to a codebase, I want the page to say when loading or generation failed, so that I can retry without losing the tour I had. (G-2 → AC-7, AC-8, AC-9, AC-19, AC-20, AC-64)
 - US-4 As a developer new to a codebase, I want to see when the tour is out of date or incomplete and what to do about it, so that I trust what I read. (G-2 → AC-21, AC-22, AC-23, AC-24, AC-25, AC-51)
 - US-5 As a developer new to a codebase, I want the architecture narrative, a diagram, the critical paths and copyable run commands, so that I can understand and start the project. (G-3 → AC-36, AC-37, AC-38, AC-39, AC-40, AC-41, AC-42, AC-43, AC-44, AC-45)
 - US-6 As a developer new to a codebase, I want an ordered reading path and a few first tasks, so that I know what to read first and where to contribute. (G-3 → AC-46, AC-47, AC-48, AC-49, AC-50, AC-51, AC-52)
@@ -181,6 +181,9 @@ stateDiagram-v2
 ### P1 — Empty state for repos without JavaScript or TypeScript
 - [ ] AC-63 WHILE the empty state is shown and the repo's repo-intel index is `partial` only because of index reason `no_files`, the Onboarding Tour page shall show, without a Resync button, a warning that the repo's language is unsupported and the tour will be `partial` or `skeleton` with reason `unsupported_language`. (verify: unit)
 
+### P1 — Unreadable index during a generation
+- [ ] AC-64 IF a generation ends in state `failed` with reason `index_unreadable`, THEN the Onboarding Tour page shall show the failure banner with the reason text of the Reference table "Reasons" and a Retry button, without a Resync button. (verify: unit)
+
 ### Reference
 **Reasons** (from SPEC-15; table order decides which recovery action is shown):
 
@@ -194,9 +197,16 @@ stateDiagram-v2
 | `model_failed` | The model call failed. | Retry (Regenerate) |
 | `model_output_invalid` | The model returned an invalid tour. | Retry (Regenerate) |
 | `generation_timeout` | Generation took longer than 120 s. | Retry (Regenerate) |
+| `index_unreadable` | Couldn’t read the repo index. Try again. | Retry (Regenerate) |
 | `flag_off` | Repo intelligence is turned off on this server. | — |
 | `index_bounded` | Based on <N> of <M> source files. | — |
 | `unsupported_language` | No JavaScript or TypeScript files were indexed. | — |
+
+`generation_timeout` and `index_unreadable` are generation-level reasons (SPEC-15, "Generation-level
+reasons"): they appear only in the failure banner of a generation, never on a tour badge, and
+their action is always Retry. `index_failed` (index status `failed` or `degraded`) keeps
+Resync; `index_unreadable` (the index could not be read, for example after a brief database
+error) never offers Resync.
 
 **Markdown export** (Copy as Markdown):
 
@@ -219,6 +229,7 @@ stateDiagram-v2
 - EC-6 Generate clicked twice, or in two tabs → one generation; buttons stay disabled until it ends (→ AC-14, SPEC-15 AC-16).
 - EC-7 Regenerate fails while a tour is shown → the tour stays with a failure banner and Retry (→ AC-19).
 - EC-8 First generation fails → empty state with the reason (→ AC-20).
+- EC-20 Generation fails because the index could not be read (`index_unreadable`), with or without a stored tour → banner "Couldn’t read the repo index. Try again." with Retry and no Resync; a stored tour stays (→ AC-64, AC-19, AC-20).
 - EC-9 Index moved after generation → Out-of-date banner (→ AC-21).
 - EC-10 Several reasons at once (for example `index_bounded` and `no_api_key`) → every reason text shown, one action (→ AC-22, AC-23).
 - EC-11 Price unknown → "cost unknown" (→ AC-30).
