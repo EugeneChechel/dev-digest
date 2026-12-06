@@ -87,6 +87,7 @@ The full section guidance is in the spec-creator agent.
 - [M4 — Blast Radius](server/M4-blast-radius.md) — SPEC-11 · `GET /pulls/:id/blast` (impact map from the repo-intel index, honest degradation, no model) and `GET /pulls/:id/history` (prior PRs from GitHub)
 - [M5 — Project Context](server/M5-project-context.md) — SPEC-13 · list and read the repo's Markdown documents, attach them to agents or skills, add them to the run prompt as untrusted context with skip-and-record in the trace
 - [M5 — Onboarding Generator](server/M5-onboarding-generator.md) — SPEC-15 · repo-level facts in the repo-intel index, five-section onboarding tour with one structured model call, deterministic skeleton with honest status, `GET`/`POST /repos/:id/onboarding` (background job, stale, cost log)
+- [M5 — PR Why + Risk Brief](server/M5-pr-brief.md) — SPEC-17 · `GET`/`POST /pulls/:id/brief`: one `risk_brief` model call over precomputed facts (no diff code, 8,000-token budget), input provenance and status, grounded risks and review focus, cache by head SHA with stale
 
 ### client
 
@@ -98,6 +99,7 @@ The full section guidance is in the spec-creator agent.
 - [M4 — Blast Radius](client/M4-blast-radius.md) — SPEC-12 · Overview block: impact summary, collapsible tree / SVG graph, degraded badge + Resync, prior PRs
 - [M5 — Project Context](client/M5-project-context.md) — SPEC-14 · Project Context page (Markdown tree, read-only preview, tokens, Agents / Skills attach tabs) and trace "Specs read" with skipped reasons
 - [M5 — Onboarding Generator](client/M5-onboarding-generator.md) — SPEC-16 · Onboarding Tour page (nav `g o`, all states, five sections, status badge + recovery action, cost header, Copy as Markdown)
+- [M5 — PR Why + Risk Brief](client/M5-pr-brief.md) — SPEC-18 · Overview PR Brief block (Generate / refresh, summary, risk areas, review focus, "Generated without", stale, errors) and the `?tab=diff&file=&line=` deep link to Files changed
 
 ### mcp
 

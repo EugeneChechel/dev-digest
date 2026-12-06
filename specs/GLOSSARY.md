@@ -18,6 +18,8 @@ alphabetical within its group) in the same change as the spec that needs it.
 | the Onboarding Tour page | The repo-scoped studio page (`/repos/:repoId/tour`) that shows, generates and copies the repo's onboarding tour; not the add-repo wizard at `/onboarding`. |
 | the repo-intel indexer | The server part that builds the repo-intel index from the clone on index and Resync, including repo-level facts. |
 | the tour generator | The server part that builds an onboarding tour from the repo-intel index with at most one model call. |
+| the brief generator | The server part that assembles the brief inputs of a PR, makes exactly one `risk_brief` model call and grounds its output into a PR brief. |
+| the PR Brief block | The block at the top of the PR page Overview tab that generates, shows and regenerates the PR brief. |
 | reviewer | The human who reviews a PR in DevDigest. |
 | workspace user | Any user of the workspace who configures agents, skills and settings. |
 | coding agent | An MCP client (for example Claude Code) that calls the MCP server. |
@@ -50,6 +52,10 @@ alphabetical within its group) in the same change as the spec that needs it.
 | skeleton tour | An onboarding tour built only from deterministic facts, with no model text and no first tasks, shown with its reason when the index, the API key or the model call fails. |
 | reading path | The guided reading section: the top 10 ranked, non-test, non-config files of a repo in rank order, each with a reason. |
 | critical path | A file of the tour's critical paths section: up to 6 ranked files that declare endpoints or crons or are entry points. |
+| PR brief | The latest stored brief of a PR: a summary (what and why), risk areas and review focus items, with the status of each brief input and the head SHA it was built for. |
+| brief input | One fact source of a PR brief (`title`, `description`, `files`, `intent`, `blast`, `linked_issue`, `specs`) with its status `used`, `used_stale`, `truncated` or `missing` and a reason. |
+| risk area | One risk of a PR brief: `kind` (`IntentRiskKind`), title, explanation, `severity` `high` / `medium` / `low` and at least one grounded file. |
+| review focus | The ordered "read these first" list of a PR brief: items of `file:line` and a reason, each on a new-side diff line of a PR file. |
 
 ## Spec vocabulary
 
