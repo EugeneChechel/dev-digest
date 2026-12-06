@@ -7,7 +7,7 @@
  * tables or the shape of the output change: stored tours with another version
  * are reported stale (`generator_changed`).
  */
-export const ONBOARDING_GENERATOR_VERSION = 2; // 2: how-to-run uses the recorded `envFile` (a tour built from facts without `envFile` is stamped version 1, so it stays stale until Refresh rebuilds the facts)
+export const ONBOARDING_GENERATOR_VERSION = 2; // 2: how-to-run uses the recorded `envFile`. Facts recorded before `envFile` existed live only in local dev DBs (unmerged feature); Refresh heals them via `onlyIfMissing`
 
 /** JobRunner kind of the background generation. */
 export const ONBOARDING_JOB_KIND = 'onboarding-generate';

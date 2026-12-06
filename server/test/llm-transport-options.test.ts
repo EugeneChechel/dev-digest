@@ -57,11 +57,4 @@ describe.each(providers)('%s per-request options without transportRetries', (_n,
     await expect(make().completeStructured({ ...req, timeoutMs: 200 })).rejects.toBeTruthy();
     expect(Date.now() - t0).toBeLessThan(5_000);
   }, 20_000);
-
-  // CR-17: a bare timeoutMs pins SDK maxRetries 0 (no orphaned billed HTTP retries).
-  it('bare timeoutMs sends exactly one HTTP request and aborts it', async () => {
-    await expect(make().completeStructured({ ...req, timeoutMs: 200 })).rejects.toBeTruthy();
-    await new Promise((r) => setTimeout(r, 1_500));
-    expect(requests).toBe(1);
-  }, 20_000);
 });

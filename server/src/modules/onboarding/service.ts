@@ -34,7 +34,6 @@ import {
   ownsClaim,
   sourceCounts,
   staleReasons,
-  stampedGeneratorVersion,
 } from './domain/status.js';
 import { currentIndexSha, effectiveModelTimeout, parseStoredTour } from './helpers.js';
 import type { JobQueue, OnboardingStore, RepoLookup, TourIndexReader } from './ports.js';
@@ -315,7 +314,7 @@ export class OnboardingService {
         reasons: final.reasons,
         generated_at: new Date(this.now()).toISOString(),
         indexed_sha: snapshot.state?.lastIndexedSha ?? '',
-        generator_version: stampedGeneratorVersion(snapshot.repoFacts, ONBOARDING_GENERATOR_VERSION),
+        generator_version: ONBOARDING_GENERATOR_VERSION,
         files_indexed: counts.indexed,
         files_total: counts.total,
         rank_signal: rankSignal(snapshot.files),

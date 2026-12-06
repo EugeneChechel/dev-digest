@@ -66,13 +66,14 @@ export class OpenRouterProvider implements LLMProvider {
     let lastRaw = '';
 
     // Per-request transport options only for what the caller set; the client-level
-    // defaults (retries, 90 s timeout) apply to everything else. A bare `timeoutMs` pins
-    // `maxRetries: 0`: the SDK would otherwise re-arm it on each default HTTP retry (extra
-    // billed requests) and there is no outer cap here.
-    const sdkMaxRetries = req.transportRetries ?? (req.timeoutMs !== undefined ? 0 : undefined);
+    // defaults (retries, 90 s timeout) apply to everything else.
     const requestOpts = {
-      ...(sdkMaxRetries !== undefined ? { maxRetries: sdkMaxRetries } : {}),
-      ...(req.timeoutMs !== undefined ? { timeout: req.timeoutMs } : {}),
+      ...(req.transportRetries !== undefined ? { maxRetries: req.transportRetries } : {}),
+      // SDK `timeout` only with a pinned `transportRetries`; otherwise the default HTTP retries
+      // would each get it (up to 3 billed requests, no outer cap here).
+      ...(req.transportRetries !== undefined && req.timeoutMs !== undefined
+        ? { timeout: req.timeoutMs }
+        : {}),
       ...(req.signal ? { signal: req.signal } : {}),
     };
     const requestOptions = Object.keys(requestOpts).length > 0 ? requestOpts : undefined;
