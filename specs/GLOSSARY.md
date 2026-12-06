@@ -15,6 +15,9 @@ alphabetical within its group) in the same change as the spec that needs it.
 | the MCP server | `devdigest-mcp`: the local stdio server that exposes DevDigest to coding agents as tools. |
 | the `<page>` / the `<card>` | A named UI surface of the web client, e.g. the PR page, the Blast radius card, the INTENT card. |
 | the Project Context page | The repo-scoped studio page that lists the repo's Markdown files, previews one read-only and attaches it to agents or skills. |
+| the Onboarding Tour page | The repo-scoped studio page (`/repos/:repoId/tour`) that shows, generates and copies the repo's onboarding tour; not the add-repo wizard at `/onboarding`. |
+| the repo-intel indexer | The server part that builds the repo-intel index from the clone on index and Resync, including repo-level facts. |
+| the tour generator | The server part that builds an onboarding tour from the repo-intel index with at most one model call. |
 | reviewer | The human who reviews a PR in DevDigest. |
 | workspace user | Any user of the workspace who configures agents, skills and settings. |
 | coding agent | An MCP client (for example Claude Code) that calls the MCP server. |
@@ -42,6 +45,11 @@ alphabetical within its group) in the same change as the spec that needs it.
 | context attachment | A stored link from a context document (repo + path) to an agent or a skill; creates no agent or skill version. |
 | project context | The context documents included in one run's prompt (direct attachments and those through linked, enabled skills, PR repo only), inside the untrusted block; a document that cannot be used is skipped with a reason. |
 | conventions | Repo rules a coding agent should follow: index samples, convention files from the clone, enabled skills. |
+| repo-level facts | Facts about a whole repo recorded in the repo-intel index: package manager, root scripts, Docker Compose services, `.env.example` key names, Makefile targets, languages, README excerpt. |
+| onboarding tour | A per-repo guide for a developer new to the codebase with five fixed sections (`architecture_overview`, `critical_paths`, `how_to_run`, `guided_reading`, `first_tasks`) and a status `full`, `partial` or `skeleton`; the latest one is stored per repo. |
+| skeleton tour | An onboarding tour built only from deterministic facts, with no model text and no first tasks, shown with its reason when the index, the API key or the model call fails. |
+| reading path | The guided reading section: the top 10 ranked, non-test, non-config files of a repo in rank order, each with a reason. |
+| critical path | A file of the tour's critical paths section: up to 6 ranked files that declare endpoints or crons or are entry points. |
 
 ## Spec vocabulary
 

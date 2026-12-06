@@ -86,6 +86,7 @@ The full section guidance is in the spec-creator agent.
 - [M4 — Smart Diff](server/M4-smart-diff.md) — SPEC-08 · file-role classifier + `GET /pulls/:id/smart-diff` (groups, finding lines), never calls a model
 - [M4 — Blast Radius](server/M4-blast-radius.md) — SPEC-11 · `GET /pulls/:id/blast` (impact map from the repo-intel index, honest degradation, no model) and `GET /pulls/:id/history` (prior PRs from GitHub)
 - [M5 — Project Context](server/M5-project-context.md) — SPEC-13 · list and read the repo's Markdown documents, attach them to agents or skills, add them to the run prompt as untrusted context with skip-and-record in the trace
+- [M5 — Onboarding Generator](server/M5-onboarding-generator.md) — SPEC-15 · repo-level facts in the repo-intel index, five-section onboarding tour with one structured model call, deterministic skeleton with honest status, `GET`/`POST /repos/:id/onboarding` (background job, stale, cost log)
 
 ### client
 
@@ -96,6 +97,7 @@ The full section guidance is in the spec-creator agent.
 - [M4 — Smart Diff](client/M4-smart-diff.md) — SPEC-09 · Files changed grouped by role, finding markers and inline finding comments
 - [M4 — Blast Radius](client/M4-blast-radius.md) — SPEC-12 · Overview block: impact summary, collapsible tree / SVG graph, degraded badge + Resync, prior PRs
 - [M5 — Project Context](client/M5-project-context.md) — SPEC-14 · Project Context page (Markdown tree, read-only preview, tokens, Agents / Skills attach tabs) and trace "Specs read" with skipped reasons
+- [M5 — Onboarding Generator](client/M5-onboarding-generator.md) — SPEC-16 · Onboarding Tour page (nav `g o`, all states, five sections, status badge + recovery action, cost header, Copy as Markdown)
 
 ### mcp
 
