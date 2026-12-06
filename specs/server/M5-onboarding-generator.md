@@ -3,6 +3,7 @@ Spec ID: SPEC-15
 Status: approved
 Supersedes: —
 Milestone: M5 · Related: SPEC-16 ([specs/client/M5-onboarding-generator.md](../client/M5-onboarding-generator.md)), SPEC-11 ([specs/server/M4-blast-radius.md](M4-blast-radius.md)), SPEC-13 ([specs/server/M5-project-context.md](M5-project-context.md)) · Design: `screen_tour_context.jsx` (artboards "Onboarding Tour (N5)", "Onboarding Tour · empty")
+Revision: R1 · 2026-12-05 · plan review: discarded outcome in the generation log, no index_partial for repos without JS/TS (no_files)
 
 ## Problem and user
 A developer who is new to a codebase connected to DevDigest has no guided way in.
@@ -48,10 +49,10 @@ The six clarification categories of the analysis, each closed by a user decision
 |---|---|---|
 | K-1 What "onboarding" means in DevDigest | A per-repo tour for a developer new to the codebase, five fixed sections in the order of the requirements, separate from the add-repo wizard; up to 3 first tasks with a grounded scope (Q-1, Q-11) | G-1, NG-1, AC-41, AC-49, AC-53, AC-54 |
 | K-2 A very large repo | Generate from the bounded index and call it `partial` ("N of M source files"), index status semantics unchanged; prompt budget 6,000 input / 2,500 output tokens with deterministic truncation by rank (Q-4, Q-3) | AC-10, AC-46, AC-47, AC-48, AC-62, NG-4 |
-| K-3 What to show without a full clone or with a degraded index | Facts only from the repo-intel index, so a missing clone does not matter; a deterministic skeleton tour with reason and one recovery action otherwise (Q-2, Q-5) | AC-30, AC-31, AC-57 … AC-67, Reference "Status and reasons", "Skeleton content" |
+| K-3 What to show without a full clone or with a degraded index | Facts only from the repo-intel index, so a missing clone does not matter; a deterministic skeleton tour with reason and one recovery action otherwise (Q-2, Q-5) | AC-30, AC-31, AC-57 … AC-67, AC-76, Reference "Status and reasons", "Skeleton content" |
 | K-4 Fact sources, determinism, ranking, grounding | Repo-level facts in the index; `rank = PageRank × (1 + hotness)` with hotness 0 in M5; deterministic diagram, reading path top 10, critical paths ≤ 6; model text grounded in the facts; README excerpt as untrusted fact; independent of Project Context (Q-2, Q-3, Q-9, Q-10, Q-12) | AC-1 … AC-9, AC-32 … AC-42, AC-50 … AC-52, AC-69 |
 | K-5 Tour lifecycle | Latest tour stored per repo; GET never calls the model; generation is a background job (202 + `generating`, polling), one per repo at a time; stale on index move or generator change; a failed Regenerate keeps the previous tour; no history; Copy as Markdown instead of Share link is client-only (Q-6, Q-8, Q-13) | AC-13 … AC-29, NG-2, SPEC-16 |
-| K-6 Cost, reliability, observability | At most 1 provider request per generation, no retry or repair; `llm_calls` 0 or 1 in the metadata and the log; one log line per generation with tokens and cost (Q-7, Q-14) | AC-43, AC-44, AC-71 … AC-74, NFR-4, NFR-7 |
+| K-6 Cost, reliability, observability | At most 1 provider request per generation, no retry or repair; `llm_calls` 0 or 1 in the metadata and the log; one log line per generation with tokens and cost (Q-7, Q-14) | AC-43, AC-44, AC-71 … AC-75, NFR-4, NFR-7 |
 
 ## Goals / Non-goals
 **Goals**
@@ -77,11 +78,11 @@ The six clarification categories of the analysis, each closed by a user decision
 - US-1 As a developer new to a codebase, I want the tour to know how to run the project, so that I can start it locally without reading every config file. (G-2 → AC-1, AC-2, AC-3, AC-4, AC-6, AC-7, AC-8, AC-9, AC-12, AC-39, AC-40)
 - US-2 As a developer new to a codebase, I want five fixed sections built from real index facts, so that I can trust the files and order I am told to read. (G-1 → AC-30, AC-32, AC-33, AC-34, AC-35, AC-36, AC-37, AC-38, AC-41, AC-51, AC-69)
 - US-3 As a developer new to a codebase, I want a short narrative, one reason per file and a few first tasks, so that I understand why each file matters and where to start. (G-3 → AC-43, AC-45, AC-49, AC-50, AC-52, AC-53, AC-54, AC-66)
-- US-4 As a developer new to a codebase, I want an honest skeleton tour when the index, key or model is not usable, so that I still get the facts and know what to fix. (G-3 → AC-55, AC-56, AC-57, AC-58, AC-59, AC-60, AC-61, AC-62, AC-63, AC-64, AC-65, AC-67, AC-68)
+- US-4 As a developer new to a codebase, I want an honest skeleton tour when the index, key or model is not usable, so that I still get the facts and know what to fix. (G-3 → AC-55, AC-56, AC-57, AC-58, AC-59, AC-60, AC-61, AC-62, AC-63, AC-64, AC-65, AC-67, AC-68, AC-76)
 - US-5 As a workspace user, I want the tour stored and generated in the background, so that opening the page is free and leaving it does not lose the generation. (G-4 → AC-13, AC-14, AC-15, AC-16, AC-17, AC-18, AC-19, AC-23)
 - US-6 As a workspace user, I want a failed Regenerate to keep my previous tour and say why, so that I never lose a good tour to a bad call. (G-4 → AC-20, AC-21, AC-22)
 - US-7 As a workspace user, I want to know when the tour no longer matches the index, so that I regenerate it only when needed. (G-4 → AC-24, AC-25, AC-26)
-- US-8 As a workspace user running a demo, I want each generation's model calls, tokens and cost in the tour and the log, so that I can prove there is one call and what it cost. (G-5 → AC-71, AC-72, AC-73, AC-74)
+- US-8 As a workspace user running a demo, I want each generation's model calls, tokens and cost in the tour and the log, so that I can prove there is one call and what it cost. (G-5 → AC-71, AC-72, AC-73, AC-74, AC-75)
 
 ## Acceptance criteria (EARS)
 Generation state of one repo (the stored tour is kept across these states):
@@ -167,7 +168,7 @@ stateDiagram-v2
 - [ ] AC-58 IF the repo has no repo-intel index, THEN the tour generator shall produce a skeleton tour with reason `no_index` and make no model call. (verify: unit)
 - [ ] AC-59 IF the repo-intel index status is `failed` or `degraded`, THEN the tour generator shall produce a skeleton tour with reason `index_failed` and make no model call. (verify: unit)
 - [ ] AC-60 IF no API key is set for the provider of the `onboarding` feature model, THEN the tour generator shall produce a skeleton tour with reason `no_api_key` and make no model call. (verify: unit)
-- [ ] AC-61 WHILE the repo-intel index status is `partial`, the tour generator shall mark the tour `partial` with reason `index_partial`. (verify: unit)
+- [ ] AC-61 WHILE the repo-intel index status is `partial` for a reason other than `no_files`, the tour generator shall mark the tour `partial` with reason `index_partial`. (verify: unit)
 - [ ] AC-62 WHILE the index holds fewer source files than the repo's total candidate files, the tour generator shall mark the tour `partial` with reason `index_bounded` and both counts in the metadata. (verify: unit)
 - [ ] AC-63 IF the index holds 0 source files but repo-level facts exist, THEN the tour generator shall mark the tour `partial` with reason `unsupported_language`. (verify: unit)
 - [ ] AC-64 IF the index holds 0 source files and no repo-level facts, THEN the tour generator shall produce a skeleton tour with reason `unsupported_language` and make no model call. (verify: unit)
@@ -182,7 +183,11 @@ stateDiagram-v2
 - [ ] AC-71 The API shall return with every tour the metadata of the Reference table "Tour metadata". (verify: contract)
 - [ ] AC-72 WHEN a generation finishes, the API shall set `llm_calls` to 1 if the generation sent a request to the model provider, and to 0 otherwise. (verify: unit)
 - [ ] AC-73 IF the price of the model is unknown, THEN the API shall set `cost_usd: null`. (verify: unit)
-- [ ] AC-74 WHEN a generation finishes, the API shall write exactly one `info` server log entry `onboarding: generated` with the fields of the Reference table "Generation log fields". (verify: unit)
+- [ ] AC-74 WHEN a generation ends with any `outcome` of the Reference table "Generation log fields", the API shall write exactly one `info` server log entry `onboarding: generated` with the fields of that table. (verify: unit)
+- [ ] AC-75 IF a generation ends without its result being applied (the repo was deleted, the generation ended more than 120 s after it started, or a newer generation of the same repo replaced it), THEN the API shall log it with `outcome: discarded`. (verify: unit, it)
+
+### P1 — Status and reasons: repos without JavaScript or TypeScript
+- [ ] AC-76 IF the repo-intel index is `partial` only because the indexer found no source files (index reason `no_files`), THEN the tour generator shall not add reason `index_partial` to the tour. (verify: unit)
 
 ### Reference
 **Status and reasons** (first matching rows decide; `partial` reasons add up):
@@ -196,13 +201,17 @@ stateDiagram-v2
 | no API key for the feature model provider | 0 | `skeleton` | `no_api_key` | AC-60 |
 | model call error or 60 s timeout | 1 | `skeleton` | `model_failed` | AC-56 |
 | model output invalid | 1 | `skeleton` | `model_output_invalid` | AC-55 |
-| index `partial` | 1 | `partial` | `index_partial` | AC-61 |
+| index `partial` for a reason other than `no_files` | 1 | `partial` | `index_partial` | AC-61, AC-76 |
 | indexed files < total candidate files | 1 | `partial` | `index_bounded` | AC-62 |
 | 0 indexed source files, repo-level facts exist | 1 | `partial` | `unsupported_language` | AC-63 |
 | index built before repo-level facts | 1 | `partial` | `repo_facts_missing` | AC-65 |
 | none of the above | 1 | `full` | — | AC-66 |
 
 Generation-level reason (no tour stored): `generation_timeout` (AC-22).
+
+An index that is `partial` only with index reason `no_files` (a repo without JavaScript
+or TypeScript files) matches the `unsupported_language` rows, never the `index_partial`
+row, so the tour offers no Resync for it (AC-63, AC-64, AC-76).
 
 **Excluded from the reading path**: test files and test folders, mocks and fixtures,
 type declaration files, configuration files (lint, format, test runner and build
@@ -247,16 +256,26 @@ configs), and database migrations folders.
 Response level: `stale`, `stale_reasons[]` (`index_moved` · `generator_changed`) and the
 generation state `{ state: idle · generating · failed, started_at, reasons[] }`.
 
-**Generation log fields**: `repoId`, `status`, `reasons`, `outcome` (`stored` · `kept_previous`),
+**Generation log fields**: `repoId`, `status`, `reasons`, `outcome` (`stored` · `kept_previous` · `discarded`),
 `llmCalls`, `provider`, `model`, `tokensIn`, `tokensOut`, `costUsd`, `durationMs`, `indexedSha`,
 `factsTokens`, `truncated`.
+
+| `outcome` | Meaning | AC |
+|---|---|---|
+| `stored` | The generation's tour replaced the stored tour | AC-18, AC-19 |
+| `kept_previous` | The generation produced a skeleton tour and the stored full or partial tour stays | AC-20, AC-21 |
+| `discarded` | The generation's result was not applied: the repo was deleted, the generation ended more than 120 s after it started, or a newer generation of the same repo replaced it | AC-22, AC-28, AC-75 |
+
+Every generation that ends writes exactly one entry (AC-74). A generation stopped by a
+server restart does not end in the process and writes no entry; its state reports
+`generation_timeout` (AC-22, EC-12).
 
 ## Edge cases
 - EC-1 A repo with 12,450 source files and an index bounded at 5,000 → tour `partial` with `index_bounded` and both counts; index status unchanged (→ AC-10, AC-62).
 - EC-2 Repo intelligence turned off, no index, or a `failed` / `degraded` index → skeleton tour, 0 model calls (→ AC-57, AC-58, AC-59).
 - EC-3 Index present, clone deleted → tour built from the index as usual (→ AC-30, AC-31).
 - EC-4 Index `partial` → `partial` tour with `index_partial`; Refresh does not heal it, only Resync (→ AC-61).
-- EC-5 A Python or Go repo with 0 indexed source files → `partial` with run steps from the manifests, or a skeleton when there are none (→ AC-63, AC-64).
+- EC-5 A Python or Go repo with 0 indexed source files (index `partial` with index reason `no_files`) → `partial` with `unsupported_language` only and run steps from the manifests, or a skeleton when there are none; no `index_partial`, so no Resync is offered (→ AC-63, AC-64, AC-76).
 - EC-6 Index built before this feature → `partial` with `repo_facts_missing` until Resync (→ AC-65, AC-12).
 - EC-7 No lockfile, scripts, Compose or Makefile → how to run has no steps (→ AC-40).
 - EC-8 A script holds a dangerous command such as `curl … | sh` → shown verbatim, never executed (→ AC-39, NG-8).
@@ -264,7 +283,7 @@ generation state `{ state: idle · generating · failed, started_at, reasons[] }
 - EC-10 Monorepo with many `package.json` files → only the root one is read (→ AC-2, NG-5).
 - EC-11 Double-click on Generate, or Generate in two tabs → one generation, both get 202 with it (→ AC-16).
 - EC-12 Server restart during a generation → the generation reports `failed` with `generation_timeout` after 120 s (→ AC-22).
-- EC-13 Repo deleted during a generation → nothing stored, no error (→ AC-28).
+- EC-13 Repo deleted during a generation → nothing stored, no error, one `info` log entry with `outcome: discarded` (→ AC-28, AC-75).
 - EC-14 Resync during a generation → the tour records the SHA it read and becomes stale afterwards (→ AC-24).
 - EC-15 Feature model changed after a generation → tour not stale; the metadata names the model that built it (→ AC-26, AC-71).
 - EC-16 Regenerate fails while a full tour is stored → the full tour stays and the generation reports `failed` (→ AC-20, AC-21).
@@ -285,7 +304,7 @@ generation state `{ state: idle · generating · failed, started_at, reasons[] }
 - NFR-4 cost — 0 model calls per view; at most 1 model provider request per generation; input facts ≤ 6,000 tokens and output ≤ 2,500 tokens (AC-14, AC-43, AC-44, AC-46, AC-48) (verify: unit, it)
 - NFR-5 security — facts reach the model only inside the untrusted data block, `.env` is never read, only `.env.example` key names are kept, and responses and logs carry no absolute path or secret (AC-4, AC-5, AC-45, AC-70) (verify: unit)
 - NFR-6 compatibility — consumers of the index state and blast radius see no change; a stored tour in an old format returns `tour: null`; an index built before this feature yields `repo_facts_missing`; the extended `Onboarding` contract is identical in both copies of `@devdigest/shared` (AC-10, AC-27, AC-65) (verify: contract, it)
-- NFR-7 observability — one `info` log entry `onboarding: generated` per generation with `llmCalls`, tokens, `costUsd` and `durationMs`, and the same values in the tour metadata of `GET`, so the demo reads model calls and cost from the log (AC-71, AC-74) (verify: unit)
+- NFR-7 observability — one `info` log entry `onboarding: generated` per generation that ends, including discarded ones (`outcome: discarded`), with `llmCalls`, tokens, `costUsd` and `durationMs`, and the same values in the tour metadata of `GET`, so the demo reads model calls and cost from the log (AC-71, AC-74, AC-75) (verify: unit)
 - NFR-8 testing — every suite is hermetic: a mock model provider and a fixture index, no real LLM or GitHub call; tests count provider requests (1 on the call path including failures, 0 on every skeleton path without a call) and cover the one-generation-per-repo rule explicitly (AC-16, AC-43, AC-44) (verify: unit, it)
 - NFR-9 rate-limit — at most 1 generation per repo at a time; further `POST` calls join it (AC-16) (verify: it)
 

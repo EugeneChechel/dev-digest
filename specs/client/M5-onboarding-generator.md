@@ -3,6 +3,7 @@ Spec ID: SPEC-16
 Status: approved
 Supersedes: —
 Milestone: M5 · Related: SPEC-15 ([specs/server/M5-onboarding-generator.md](../server/M5-onboarding-generator.md)), SPEC-14 ([specs/client/M5-project-context.md](M5-project-context.md)), SPEC-12 ([specs/client/M4-blast-radius.md](M4-blast-radius.md)) · Design: `screen_tour_context.jsx` (artboards "Onboarding Tour (N5)", "Onboarding Tour · empty"), `chrome.jsx` (nav)
+Revision: R1 · 2026-12-05 · plan review: e2e AC-58 covers Generate → skeleton (0 model calls) on the hermetic stack; no Resync in the empty state for repos without JS/TS (AC-12, AC-63)
 
 ## Problem and user
 A developer who is new to a codebase connected to DevDigest has no page that walks
@@ -43,7 +44,7 @@ The six clarification categories of the analysis, as they reach the page:
 |---|---|---|
 | K-1 What "onboarding" means in DevDigest | A per-repo tour with five fixed sections; the add-repo wizard stays separate and no longer lights the tour nav item; up to 3 first tasks with difficulty as text (Q-1, Q-11, Q-13) | AC-1, AC-4, AC-6, AC-36, AC-49 |
 | K-2 A very large repo | Header shows "<indexed> of <total> source files"; bounded coverage is a `partial` badge with its reason; truncated facts are said (Q-4, P-1) | AC-27, AC-22, AC-23, AC-31 |
-| K-3 What to show without a full clone or with a degraded index | Skeleton and partial tours show a badge, the reason and one recovery action; the empty state warns before generating (Q-5, P-15, P-19) | AC-12, AC-22, AC-23, AC-24, AC-51 |
+| K-3 What to show without a full clone or with a degraded index | Skeleton and partial tours show a badge, the reason and one recovery action; the empty state warns before generating (Q-5, P-15, P-19) | AC-12, AC-22, AC-23, AC-24, AC-51, AC-63 |
 | K-4 Fact sources, determinism, ranking, grounding | The page keeps the API order; "Ranked by import graph only"; the diagram comes from the API, with a text alternative (Q-3, Q-9, Q-10) | AC-38, AC-39, AC-40, AC-46, AC-47 |
 | K-5 Tour lifecycle | Stored tour, background generation with polling that survives reload, stale banner, a failed Regenerate keeps the tour; "Copy as Markdown" replaces Share link; route `/repos/:repoId/tour`, shortcut `g o` (Q-6, Q-8, Q-13) | AC-2, AC-13 … AC-21, AC-33 … AC-35 |
 | K-6 Cost, reliability, observability | Header shows "1 model call · $cost · model", "0 model calls" or "cost unknown"; the empty state names the one model call (Q-7, Q-14, P-3) | AC-11, AC-28, AC-29, AC-30 |
@@ -67,7 +68,7 @@ The six clarification categories of the analysis, as they reach the page:
 
 ## User stories
 - US-1 As a developer new to a codebase, I want an Onboarding Tour item in the nav, so that I find the tour of the active repo in one click or shortcut. (G-1 → AC-1, AC-2, AC-3, AC-4, AC-5)
-- US-2 As a developer new to a codebase, I want to generate the tour and keep working while it is written, so that I do not wait on a spinner. (G-2 → AC-10, AC-11, AC-12, AC-13, AC-14, AC-15, AC-16, AC-17, AC-18, AC-58)
+- US-2 As a developer new to a codebase, I want to generate the tour and keep working while it is written, so that I do not wait on a spinner. (G-2 → AC-10, AC-11, AC-12, AC-13, AC-14, AC-15, AC-16, AC-17, AC-18, AC-58, AC-63)
 - US-3 As a developer new to a codebase, I want the page to say when loading or generation failed, so that I can retry without losing the tour I had. (G-2 → AC-7, AC-8, AC-9, AC-19, AC-20)
 - US-4 As a developer new to a codebase, I want to see when the tour is out of date or incomplete and what to do about it, so that I trust what I read. (G-2 → AC-21, AC-22, AC-23, AC-24, AC-25, AC-51)
 - US-5 As a developer new to a codebase, I want the architecture narrative, a diagram, the critical paths and copyable run commands, so that I can understand and start the project. (G-3 → AC-36, AC-37, AC-38, AC-39, AC-40, AC-41, AC-42, AC-43, AC-44, AC-45)
@@ -117,7 +118,7 @@ stateDiagram-v2
 - [ ] AC-9 IF the API returns 404 for the repo, THEN the Onboarding Tour page shall show "Repo not found" with a link to the repo list. (verify: unit)
 - [ ] AC-10 WHILE no tour is stored and no generation is in progress, the Onboarding Tour page shall show an empty state with a "Generate onboarding tour" button. (verify: unit)
 - [ ] AC-11 WHILE the empty state is shown, the Onboarding Tour page shall show "Uses one model call (<model>)" with the `onboarding` feature model from the workspace settings. (verify: unit)
-- [ ] AC-12 WHILE the empty state is shown and the repo's repo-intel index is missing or not `full`, the Onboarding Tour page shall show a warning that names the index status next to a Resync button. (verify: unit)
+- [ ] AC-12 WHILE the empty state is shown and the repo's repo-intel index is missing or not `full` for a reason other than index reason `no_files`, the Onboarding Tour page shall show a warning that names the index status next to a Resync button. (verify: unit)
 - [ ] AC-13 WHEN the user activates Generate or Regenerate, the Onboarding Tour page shall call `POST /repos/:id/onboarding` and show the generating state. (verify: unit)
 - [ ] AC-14 WHILE a generation is in progress, the Onboarding Tour page shall disable the Generate and Regenerate buttons. (verify: unit)
 - [ ] AC-15 WHILE a generation is in progress, the Onboarding Tour page shall show "Generating the onboarding tour…" above the previously stored tour, if one exists. (verify: unit)
@@ -171,11 +172,14 @@ stateDiagram-v2
 - [ ] AC-55 WHEN the user activates an "On this page" link, the Onboarding Tour page shall scroll to that section and move focus to its heading. (verify: unit)
 - [ ] AC-56 The Onboarding Tour page shall render each section heading as a button with `aria-expanded`, and all sections expanded on page load. (verify: unit)
 - [ ] AC-57 WHEN the user activates a section heading button, the Onboarding Tour page shall collapse or expand that section. (verify: unit)
-- [ ] AC-58 WHEN a user generates a tour against the mock model provider, the Onboarding Tour page shall show the five sections with a status badge. (verify: e2e)
+- [ ] AC-58 WHEN a user activates Generate or Regenerate on the hermetic stack for the seeded repo, which has no repo-intel index, the Onboarding Tour page shall show the skeleton tour with its five sections, the "Skeleton" status badge and "0 model calls". (verify: e2e)
 - [ ] AC-59 The Onboarding Tour page shall give each command copy button the accessible name "Copy command <N>". (verify: unit)
 - [ ] AC-60 The Onboarding Tour page shall convey status, reasons and difficulty in text, never by color alone. (verify: unit, manual)
 - [ ] AC-61 The Onboarding Tour page shall take every visible string from the `onboarding` and `shell` message namespaces, with the previous texts about other sections removed. (verify: unit)
 - [ ] AC-62 The Onboarding Tour page shall format relative time, file counts, cost and the plural of "model call" through the locale formatters. (verify: unit)
+
+### P1 — Empty state for repos without JavaScript or TypeScript
+- [ ] AC-63 WHILE the empty state is shown and the repo's repo-intel index is `partial` only because of index reason `no_files`, the Onboarding Tour page shall show, without a Resync button, a warning that the repo's language is unsupported and the tour will be `partial` or `skeleton` with reason `unsupported_language`. (verify: unit)
 
 ### Reference
 **Reasons** (from SPEC-15; table order decides which recovery action is shown):
@@ -210,6 +214,7 @@ stateDiagram-v2
 - EC-2 No repo selected → prompt to choose a repo (→ AC-5).
 - EC-3 Repo of another workspace or deleted → "Repo not found" (→ AC-9).
 - EC-4 Index missing or partial before the first generation → the warning with Resync appears next to Generate (→ AC-12).
+- EC-19 Python or Go repo (index `partial` only with index reason `no_files`) before the first generation → an "unsupported language" warning next to Generate, no Resync (→ AC-63).
 - EC-5 User leaves the page during a generation and comes back → still generating, then the tour appears (→ AC-17, AC-16).
 - EC-6 Generate clicked twice, or in two tabs → one generation; buttons stay disabled until it ends (→ AC-14, SPEC-15 AC-16).
 - EC-7 Regenerate fails while a tour is shown → the tour stays with a failure banner and Retry (→ AC-19).
@@ -231,7 +236,7 @@ stateDiagram-v2
 - NFR-3 security — the narrative renders without raw HTML, the diagram renders in strict mode, and links lead only to GitHub file URLs built from the repo and tour paths (AC-37, AC-38, AC-42, AC-48) (verify: unit)
 - NFR-4 compatibility — the page reads the `Onboarding` contract from the client copy of `@devdigest/shared`, identical to the server copy; the add-repo wizard behaves as before apart from the nav fix (AC-4) (verify: contract, unit)
 - NFR-5 observability — n/a: the client logs nothing; model calls and cost come from the server metadata and log (SPEC-15 AC-74) and are shown in the header (AC-28)
-- NFR-6 testing — unit tests mock the API; the e2e path "Generate → tour" runs against the hermetic stack with the mock model provider and no real LLM or GitHub call (AC-58) (verify: unit, e2e)
+- NFR-6 testing — unit tests mock the API; the e2e path "Generate → skeleton tour" runs on the hermetic stack for the seeded repo without a repo-intel index, so it makes 0 model calls and no real LLM or GitHub call (AC-58); the path with 1 model call is covered by the server integration tests (SPEC-15 NFR-8) and the page unit tests, not by e2e. This flow is the one allowed exception to the e2e rule "flows target read-only seeded data": it writes only to the ephemeral hermetic database, and it is idempotent on rerun — it starts with Generate when no tour is stored and Regenerate when a skeleton tour from an earlier run is stored, and ends in the same skeleton state (verify: e2e)
 - NFR-7 a11y — WCAG 2.2 AA: every action reachable by keyboard with a visible focus, section headings as buttons with `aria-expanded`, named copy buttons, `aria-current` in "On this page", a text alternative for the diagram, and no meaning carried by color alone (AC-39, AC-53 … AC-60) (verify: unit, manual)
 - NFR-8 i18n — every string, including reason texts and the "model call" plural, lives in the `onboarding` and `shell` namespaces; dates, numbers and cost use the locale formatters (AC-61, AC-62) (verify: unit)
 
@@ -240,7 +245,7 @@ stateDiagram-v2
 |---|---|---|---|
 | Tour, stale flag, generation state | server · `GET /repos/:id/onboarding` (`Onboarding`, SPEC-15) | DevDigest DB | read on open and polled only while generating; no model call |
 | Start a generation | server · `POST /repos/:id/onboarding` → 202 | server | one generation per repo; one model call at most |
-| Index status for the empty-state warning | server · `GET /repos/:id/index-state` | repo-intel index | existing route |
+| Index status and index reason (`no_files`) for the empty-state warning | server · `GET /repos/:id/index-state` | repo-intel index | existing route; AC-12, AC-63 need the index reason `no_files` (see Q-4) |
 | Resync | server · `POST /repos/:id/resync` → 202 | repo-intel | existing route |
 | `onboarding` feature model name | server · Feature Models settings | DevDigest DB | shown in the empty state |
 | Repo full name | server · repo contract (`full_name`) | DevDigest DB | header and GitHub links |
@@ -286,3 +291,4 @@ form `https://github.com/<full_name>/blob/<indexed_sha>/<path>`.
 - Q-1 The 2 s "Copied" duration and the 2 s polling interval were set by the spec-creator — non-blocking — user — keep unless the existing pages use other values; align with the Blast radius Resync polling.
 - Q-2 Should the empty-state warning also block Generate when the result can only be a skeleton? — non-blocking — user — no: the skeleton tour is still useful and costs 0 model calls.
 - Q-3 Exact message keys and the replacement of the old `onboarding` texts — non-blocking — для planner — keep the texts of this spec and the Reference table "Reasons".
+- Q-4 Whether `GET /repos/:id/index-state` already returns the index reason `no_files` to the page (the indexer records it, the route's degraded reasons do not list it) — non-blocking — для planner — if not, expose it through the existing index state contract in both copies of `@devdigest/shared`, or carry it in the `Onboarding` response; the meaning of AC-12 and AC-63 stays the same.
