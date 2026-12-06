@@ -1,6 +1,6 @@
 # Spec: Onboarding Generator (client)
 Spec ID: SPEC-16
-Status: approved
+Status: implemented
 Supersedes: —
 Milestone: M5 · Related: SPEC-15 ([specs/server/M5-onboarding-generator.md](../server/M5-onboarding-generator.md)), SPEC-14 ([specs/client/M5-project-context.md](M5-project-context.md)), SPEC-12 ([specs/client/M4-blast-radius.md](M4-blast-radius.md)) · Design: `screen_tour_context.jsx` (artboards "Onboarding Tour (N5)", "Onboarding Tour · empty"), `chrome.jsx` (nav)
 Revision: R2 · 2026-12-06 · code review CR-21: unreadable index snapshot gets its own skeleton/failure reason with a Retry action, not index_failed → Resync
