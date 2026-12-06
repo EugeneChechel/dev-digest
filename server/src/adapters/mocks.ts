@@ -36,6 +36,7 @@ import type {
 } from '@devdigest/shared';
 import { parseUnifiedDiff } from './git/diff-parser.js';
 import type { TxHandle, UnitOfWork } from '../platform/unit-of-work.js';
+import { StructuredOutputError } from '../platform/structured.js';
 
 /**
  * Deterministic MOCK adapters for tests/dev — NO real network. Each mirrors the
@@ -58,6 +59,10 @@ export interface MockLLMOptions {
   embedding?: number[];
   /** USD reported per call (default 0.001); null simulates an unpriced model. */
   costUsd?: number | null;
+  /** When set, completeStructured records the call and then throws this. */
+  structuredError?: unknown;
+  /** When set, completeStructured awaits it before answering (deterministic concurrency in tests). */
+  gate?: Promise<unknown>;
 }
 
 export class MockLLMProvider implements LLMProvider {
@@ -93,10 +98,15 @@ export class MockLLMProvider implements LLMProvider {
 
   async completeStructured<T>(req: StructuredRequest<T>): Promise<StructuredResult<T>> {
     this.calls.push({ method: 'completeStructured', req });
+    if (this.opts.gate) await this.opts.gate;
+    if (this.opts.structuredError !== undefined) throw this.opts.structuredError;
     const fixture = this.opts.structuredBySchema?.[req.schemaName] ?? this.opts.structured ?? {};
     const parsed = (req.schema as z.ZodType<T>).safeParse(fixture);
     if (!parsed.success) {
-      throw new Error(`MockLLMProvider fixture failed schema: ${parsed.error.message}`);
+      throw new StructuredOutputError(
+        `MockLLMProvider fixture failed schema: ${parsed.error.message}`,
+        JSON.stringify(fixture),
+      );
     }
     return {
       data: parsed.data,

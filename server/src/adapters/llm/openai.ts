@@ -8,9 +8,8 @@ import type {
   StructuredResult,
 } from '@devdigest/shared';
 import { withRetry, withTimeout } from '../../platform/resilience.js';
-import { toJsonSchema, parseWithRepair } from '../../platform/structured.js';
+import { toJsonSchema, parseWithRepair, StructuredOutputError } from '../../platform/structured.js';
 import { estimateCost } from './pricing.js';
-import { ExternalServiceError } from '../../platform/errors.js';
 
 const DEFAULT_TIMEOUT = 60_000;
 const EMBED_MODEL = 'text-embedding-3-small';
@@ -38,6 +37,20 @@ function tuningParams(
   return p;
 }
 
+/** Per-request SDK options; only set when the caller pins `transportRetries`. */
+function transportRequestOptions(req: {
+  transportRetries?: number;
+  timeoutMs?: number;
+  signal?: AbortSignal;
+}): { maxRetries: number; timeout?: number; signal?: AbortSignal } | undefined {
+  if (req.transportRetries === undefined) return undefined;
+  return {
+    maxRetries: req.transportRetries,
+    ...(req.timeoutMs !== undefined ? { timeout: req.timeoutMs } : {}),
+    ...(req.signal ? { signal: req.signal } : {}),
+  };
+}
+
 /**
  * OpenAI LLMProvider.
  * - listModels: dynamic via GET /models (not hardcoded).
@@ -48,8 +61,9 @@ export class OpenAIProvider implements LLMProvider {
   readonly id = 'openai' as const;
   private client: OpenAI;
 
-  constructor(apiKey: string) {
-    this.client = new OpenAI({ apiKey });
+  /** `baseURL` is a test seam (local HTTP stub); production uses the SDK default. */
+  constructor(apiKey: string, opts: { baseURL?: string } = {}) {
+    this.client = new OpenAI({ apiKey, ...(opts.baseURL ? { baseURL: opts.baseURL } : {}) });
   }
 
   async listModels(): Promise<ModelInfo[]> {
@@ -92,21 +106,32 @@ export class OpenAIProvider implements LLMProvider {
     let tokensIn = 0;
     let tokensOut = 0;
     let lastRaw = '';
+    // When the caller pins `transportRetries`, both the SDK's own HTTP retries
+    // and our withRetry wrapper use it (0 = exactly one request). Otherwise the
+    // existing defaults apply.
+    const requestOptions = transportRequestOptions(req);
+    const retryOptions =
+      req.transportRetries !== undefined ? { retries: req.transportRetries } : undefined;
 
     for (let attempt = 1; attempt <= maxRetries + 1; attempt++) {
-      const res = await withRetry(() =>
-        withTimeout(
-          this.client.chat.completions.create({
-            model: req.model,
-            messages,
-            ...tuningParams(req.model, req.temperature, req.maxTokens),
-            response_format: {
-              type: 'json_schema',
-              json_schema: { name: req.schemaName, schema: jsonSchema.schema, strict: true },
-            },
-          }),
-          req.timeoutMs ?? DEFAULT_TIMEOUT,
-        ),
+      const res = await withRetry(
+        () =>
+          withTimeout(
+            this.client.chat.completions.create(
+              {
+                model: req.model,
+                messages,
+                ...tuningParams(req.model, req.temperature, req.maxTokens),
+                response_format: {
+                  type: 'json_schema',
+                  json_schema: { name: req.schemaName, schema: jsonSchema.schema, strict: true },
+                },
+              },
+              requestOptions,
+            ),
+            req.timeoutMs ?? DEFAULT_TIMEOUT,
+          ),
+        retryOptions,
       );
       lastRaw = res.choices?.[0]?.message?.content ?? '';
       tokensIn += res.usage?.prompt_tokens ?? 0;
@@ -129,9 +154,7 @@ export class OpenAIProvider implements LLMProvider {
       messages.push({ role: 'user', content: parsed.repromptMessage });
     }
 
-    throw new ExternalServiceError('OpenAI structured output failed schema validation', {
-      raw: lastRaw,
-    });
+    throw new StructuredOutputError('OpenAI structured output failed schema validation', lastRaw);
   }
 
   async embed(texts: string[]): Promise<number[][]> {

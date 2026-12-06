@@ -9,7 +9,7 @@ import type {
   ChatMessage,
 } from '@devdigest/shared';
 import { withRetry, withTimeout } from '../../platform/resilience.js';
-import { toJsonSchema, parseWithRepair } from '../../platform/structured.js';
+import { toJsonSchema, parseWithRepair, StructuredOutputError } from '../../platform/structured.js';
 import { estimateCost } from './pricing.js';
 import { ExternalServiceError } from '../../platform/errors.js';
 
@@ -42,8 +42,9 @@ export class AnthropicProvider implements LLMProvider {
   readonly id = 'anthropic' as const;
   private client: Anthropic;
 
-  constructor(apiKey: string) {
-    this.client = new Anthropic({ apiKey });
+  /** `baseURL` is a test seam (local HTTP stub); production uses the SDK default. */
+  constructor(apiKey: string, opts: { baseURL?: string } = {}) {
+    this.client = new Anthropic({ apiKey, ...(opts.baseURL ? { baseURL: opts.baseURL } : {}) });
   }
 
   async listModels(): Promise<ModelInfo[]> {
@@ -95,27 +96,44 @@ export class AnthropicProvider implements LLMProvider {
     let tokensIn = 0;
     let tokensOut = 0;
     let lastRaw = '';
+    // When the caller pins `transportRetries`, both the SDK's own HTTP retries
+    // and our withRetry wrapper use it (0 = exactly one request).
+    const requestOptions =
+      req.transportRetries !== undefined
+        ? {
+            maxRetries: req.transportRetries,
+            ...(req.timeoutMs !== undefined ? { timeout: req.timeoutMs } : {}),
+            ...(req.signal ? { signal: req.signal } : {}),
+          }
+        : undefined;
+    const retryOptions =
+      req.transportRetries !== undefined ? { retries: req.transportRetries } : undefined;
 
     for (let attempt = 1; attempt <= maxRetries + 1; attempt++) {
-      const res = await withRetry(() =>
-        withTimeout(
-          this.client.messages.create({
-            model: req.model,
-            system: system || undefined,
-            messages,
-            max_tokens: req.maxTokens ?? DEFAULT_MAX_TOKENS,
-            temperature: req.temperature ?? 0,
-            tools: [
+      const res = await withRetry(
+        () =>
+          withTimeout(
+            this.client.messages.create(
               {
-                name: toolName,
-                description: `Return the result as ${req.schemaName}.`,
-                input_schema: jsonSchema.schema as Anthropic.Tool.InputSchema,
+                model: req.model,
+                system: system || undefined,
+                messages,
+                max_tokens: req.maxTokens ?? DEFAULT_MAX_TOKENS,
+                temperature: req.temperature ?? 0,
+                tools: [
+                  {
+                    name: toolName,
+                    description: `Return the result as ${req.schemaName}.`,
+                    input_schema: jsonSchema.schema as Anthropic.Tool.InputSchema,
+                  },
+                ],
+                tool_choice: { type: 'tool', name: toolName },
               },
-            ],
-            tool_choice: { type: 'tool', name: toolName },
-          }),
-          req.timeoutMs ?? DEFAULT_TIMEOUT,
-        ),
+              requestOptions,
+            ),
+            req.timeoutMs ?? DEFAULT_TIMEOUT,
+          ),
+        retryOptions,
       );
       tokensIn += res.usage.input_tokens;
       tokensOut += res.usage.output_tokens;
@@ -144,9 +162,10 @@ export class AnthropicProvider implements LLMProvider {
       });
     }
 
-    throw new ExternalServiceError('Anthropic structured output failed schema validation', {
-      raw: lastRaw,
-    });
+    throw new StructuredOutputError(
+      'Anthropic structured output failed schema validation',
+      lastRaw,
+    );
   }
 
   async embed(): Promise<number[][]> {

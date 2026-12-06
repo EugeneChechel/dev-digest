@@ -15,6 +15,7 @@
 export {
   assemblePrompt,
   wrapUntrusted,
+  INJECTION_GUARD,
   type PromptParts,
   type AssembledPrompt,
 } from './prompt.js';
@@ -27,6 +28,8 @@ export {
   toJsonSchema,
   extractJson,
   parseWithRepair,
+  StructuredOutputError,
+  isStructuredOutputError,
   type JsonSchema,
   type ParseResult,
 } from './llm/structured.js';

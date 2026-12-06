@@ -128,7 +128,34 @@ describe('AI contracts parse fixtures', () => {
     ).not.toThrow();
     expect(() =>
       Onboarding.parse({
-        sections: [{ kind: 'architecture', title: 'T', body: 'b', links: [] }],
+        architecture_overview: {
+          narrative: null,
+          facts: { languages: [], package_manager: null, top_level_dirs: [], entry_points: [] },
+          diagram: 'graph TD',
+          components: [],
+          connections: [],
+        },
+        critical_paths: [],
+        how_to_run: [],
+        guided_reading: [],
+        first_tasks: [],
+        metadata: {
+          status: 'skeleton',
+          reasons: ['no_index'],
+          generated_at: '2026-12-05T00:00:00.000Z',
+          indexed_sha: 'abc1234',
+          generator_version: 1,
+          files_indexed: 0,
+          files_total: 0,
+          rank_signal: 'import_graph',
+          truncated: false,
+          provider: 'openrouter',
+          model: 'none',
+          llm_calls: 0,
+          tokens_in: 0,
+          tokens_out: 0,
+          cost_usd: null,
+        },
       }),
     ).not.toThrow();
     expect(() =>

@@ -61,6 +61,14 @@ export interface StructuredRequest<T> {
   maxTokens?: number;
   timeoutMs?: number;
   maxRetries?: number;
+  /**
+   * HTTP-level retries (429/5xx/network/timeout). `undefined` = the provider's
+   * default; `0` = exactly one HTTP request. Independent of `maxRetries`, which
+   * controls the schema repair loop.
+   */
+  transportRetries?: number;
+  /** Cancels the in-flight request. */
+  signal?: AbortSignal;
 }
 
 export interface StructuredResult<T> {

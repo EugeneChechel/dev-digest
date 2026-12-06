@@ -7,6 +7,8 @@ export {
   toJsonSchema,
   extractJson,
   parseWithRepair,
+  StructuredOutputError,
+  isStructuredOutputError,
   type JsonSchema,
   type ParseResult,
 } from '@devdigest/reviewer-core';

@@ -82,3 +82,21 @@ export function parseWithRepair<T>(schema: z.ZodType<T>, raw: string): ParseResu
     repromptMessage: `Your JSON did not match the required schema. Fix these and return ONLY valid JSON:\n${issues}`,
   };
 }
+
+/**
+ * Thrown when the model answered but its output never matched the schema (after
+ * the repair loop). Lets callers tell "model output invalid" from transport or
+ * auth failures without parsing messages.
+ */
+export class StructuredOutputError extends Error {
+  readonly raw: string;
+  constructor(message: string, raw = '') {
+    super(message);
+    this.name = 'StructuredOutputError';
+    this.raw = raw;
+  }
+}
+
+export function isStructuredOutputError(err: unknown): err is StructuredOutputError {
+  return err instanceof StructuredOutputError || (err as { name?: string })?.name === 'StructuredOutputError';
+}
