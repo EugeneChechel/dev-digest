@@ -130,7 +130,7 @@ export async function recordRepoFacts(
 
 /**
  * Walk the clone and record facts (used by incremental paths that have no walk
- * result yet). With `onlyIfMissing`, an existing row is left alone — a plain
+ * result yet). With `onlyIfMissing`, an existing row that already has `envFile` is left alone — a plain
  * refresh on an unchanged SHA writes nothing; Resync forces a rewrite.
  * Never throws.
  */
@@ -141,7 +141,11 @@ export async function recordFactsFromClone(
   opts: { onlyIfMissing?: boolean } = {},
 ): Promise<void> {
   try {
-    if (opts.onlyIfMissing && (await repository.getRepoFacts(repoId)) !== null) return;
+    if (opts.onlyIfMissing) {
+      const existing = await repository.getRepoFacts(repoId);
+      // Rows recorded before `envFile` existed lack the key: rebuild them once.
+      if (existing !== null && existing.envFile !== undefined) return;
+    }
     const walk = await walkClone(clonePath);
     await recordRepoFacts(repository, repoId, clonePath, walk);
   } catch {

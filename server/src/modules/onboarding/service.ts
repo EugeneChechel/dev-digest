@@ -13,6 +13,7 @@ import { ConfigError } from '../../platform/errors.js';
 import { withTimeout } from '../../platform/resilience.js';
 import {
   GENERATION_TIMEOUT_MS,
+  JOB_HANDLER_TIMEOUT_MS,
   MAX_OUTPUT_TOKENS,
   ONBOARDING_GENERATOR_VERSION,
   ONBOARDING_JOB_KIND,
@@ -87,9 +88,13 @@ export class OnboardingService {
 
   /** Register the background handler (called once by the routes plugin). */
   registerJobHandler(): void {
-    this.deps.jobs.register(ONBOARDING_JOB_KIND, async (payload) => {
-      await this.runGeneration(payload as GenerationPayload);
-    });
+    this.deps.jobs.register(
+      ONBOARDING_JOB_KIND,
+      async (payload) => {
+        await this.runGeneration(payload as GenerationPayload);
+      },
+      { timeoutMs: JOB_HANDLER_TIMEOUT_MS },
+    );
   }
 
   /** GET: the stored tour, stale flags and generation state. No model call, no write. */
@@ -185,12 +190,27 @@ export class OnboardingService {
       repoId,
       generationId,
       new Date(startedAtMs),
-      new Date(startedAtMs - GENERATION_TIMEOUT_MS),
+      GENERATION_TIMEOUT_MS,
     );
     if (!restarted) return;
 
     // 2. Facts, model choice, gate.
-    const snapshot = await this.deps.index.getTourSnapshot(repoId);
+    let snapshot: Awaited<ReturnType<TourIndexReader['getTourSnapshot']>>;
+    try {
+      snapshot = await this.deps.index.getTourSnapshot(repoId);
+    } catch {
+      // An unreadable index is not a missing one: fail with a cause the client can render,
+      // and keep the previous tour (no model call).
+      const applied = await this.deps.store.finish(
+        repoId,
+        generationId,
+        new Date(this.now() - GENERATION_TIMEOUT_MS),
+        { state: 'failed', reasons: ['index_failed'] },
+      );
+      log.reasons = ['index_failed'];
+      log.outcome = applied ? 'failed' : 'discarded';
+      return;
+    }
     const choice = await this.deps.resolveModel(workspaceId);
     log.provider = choice.provider;
     log.model = choice.model;
@@ -230,10 +250,14 @@ export class OnboardingService {
       const timeoutMs = effectiveModelTimeout(startedAtMs, this.now());
       if (!ownsClaim(recheck, generationId, this.now())) return;
       if (timeoutMs === null) {
-        await this.deps.store.finish(repoId, generationId, new Date(this.now() - GENERATION_TIMEOUT_MS), {
-          state: 'failed',
-          reasons: ['generation_timeout'],
-        });
+        const applied = await this.deps.store.finish(
+          repoId,
+          generationId,
+          new Date(this.now() - GENERATION_TIMEOUT_MS),
+          { state: 'failed', reasons: ['generation_timeout'] },
+        );
+        log.reasons = ['generation_timeout'];
+        log.outcome = applied ? 'failed' : 'discarded';
         return;
       }
 

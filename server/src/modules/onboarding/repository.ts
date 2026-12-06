@@ -66,7 +66,7 @@ export class OnboardingRepository implements OnboardingStore {
   }
 
   /** One conditional UPDATE: records the job's real start (the deadline base); `generation_started_at` stays the claim time. */
-  async restart(repoId: string, generationId: string, now: Date, notBefore: Date): Promise<boolean> {
+  async restart(repoId: string, generationId: string, now: Date, windowMs: number): Promise<boolean> {
     const rows = await this.db
       .update(t.onboarding)
       .set({ generationJobStartedAt: now })
@@ -75,7 +75,7 @@ export class OnboardingRepository implements OnboardingStore {
           eq(t.onboarding.repoId, repoId),
           eq(t.onboarding.generationId, generationId),
           eq(t.onboarding.generationState, 'generating'),
-          sql`${deadlineBase} >= ${notBefore.toISOString()}::timestamptz`,
+          sql`${deadlineBase} > now() - (${windowMs}::int * interval '1 millisecond')`,
         ),
       )
       .returning({ repoId: t.onboarding.repoId });

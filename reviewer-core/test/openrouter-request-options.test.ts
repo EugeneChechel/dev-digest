@@ -1,6 +1,6 @@
 /**
- * CR-7 — OpenRouterProvider forwards `signal` / `timeoutMs` per request even without
- * `transportRetries`; without it the client's own retry policy is untouched.
+ * CR-7 / CR-11 — OpenRouterProvider forwards `signal` per request even without `transportRetries`;
+ * `timeoutMs` becomes an SDK timeout only together with `transportRetries`; the client retry policy is untouched.
  */
 import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'vitest';
 import http from 'node:http';
@@ -42,9 +42,11 @@ describe('OpenRouterProvider per-request options without transportRetries', () =
     expect(requests).toBe(1);
   });
 
-  it('timeoutMs ends the call early; the client retry policy (maxRetries 1 → 2 requests) is unchanged', async () => {
+  // CR-11: a bare `timeoutMs` must NOT become an SDK timeout (it would re-arm on every default
+  // HTTP retry); the SDK timeout is applied only together with a pinned `transportRetries`.
+  it('timeoutMs with transportRetries: 0 ends the call early after exactly one request', async () => {
     const p = new OpenRouterProvider('k', { baseURL, maxRetries: 1 });
-    await expect(p.completeStructured({ ...req, timeoutMs: 200 })).rejects.toBeTruthy();
-    expect(requests).toBe(2);
+    await expect(p.completeStructured({ ...req, timeoutMs: 200, transportRetries: 0 })).rejects.toBeTruthy();
+    expect(requests).toBe(1);
   }, 20_000);
 });

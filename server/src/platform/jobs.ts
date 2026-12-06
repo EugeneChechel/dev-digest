@@ -29,7 +29,7 @@ export interface EnqueuedJob {
 
 export class JobRunner {
   private queue: PQueue;
-  private handlers = new Map<string, JobHandler>();
+  private handlers = new Map<string, { handler: JobHandler; timeoutMs?: number }>();
   private timeoutMs: number;
   private retries: number;
 
@@ -42,19 +42,22 @@ export class JobRunner {
     this.retries = opts.retries ?? 2;
   }
 
-  register(kind: string, handler: JobHandler): void {
-    this.handlers.set(kind, handler);
+  /** `opts.timeoutMs` overrides the runner-wide handler timeout for this kind. */
+  register(kind: string, handler: JobHandler, opts: { timeoutMs?: number } = {}): void {
+    this.handlers.set(kind, { handler, timeoutMs: opts.timeoutMs });
   }
 
   async enqueue(workspaceId: string, kind: string, payload: unknown): Promise<EnqueuedJob> {
-    const handler = this.handlers.get(kind);
-    if (!handler) throw new Error(`No job handler registered for kind '${kind}'`);
+    const entry = this.handlers.get(kind);
+    if (!entry) throw new Error(`No job handler registered for kind '${kind}'`);
 
     const [row] = await this.db
       .insert(t.jobs)
       .values({ workspaceId, kind, payload: payload as object, status: 'queued' })
       .returning({ id: t.jobs.id });
     const jobId = row!.id;
+    const { handler } = entry;
+    const timeoutMs = entry.timeoutMs ?? this.timeoutMs;
 
     const done = this.queue.add(async () => {
       await this.db
@@ -64,7 +67,7 @@ export class JobRunner {
       try {
         await withRetry(
           () =>
-            withTimeout(handler(payload, { jobId }), this.timeoutMs).then(async () => {
+            withTimeout(handler(payload, { jobId }), timeoutMs).then(async () => {
               await this.db
                 .update(t.jobs)
                 .set({ attempts: 1 })

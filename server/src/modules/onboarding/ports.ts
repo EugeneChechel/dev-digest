@@ -12,9 +12,11 @@ export interface OnboardingStore {
   /**
    * Restart the 120 s deadline when the job actually starts (the queue is shared):
    * sets `generation_job_started_at = now` (never `generation_started_at`) only while
-   * `generationId` still owns a generating row whose deadline base is at or after `notBefore`. False when it no longer owns it.
+   * `generationId` still owns a generating row whose deadline base is younger than `windowMs`, measured
+   * against the database clock (the same moment the UPDATE runs, so GET and restart agree on expiry).
+   * False when it no longer owns it.
    */
-  restart(repoId: string, generationId: string, now: Date, notBefore: Date): Promise<boolean>;
+  restart(repoId: string, generationId: string, now: Date, windowMs: number): Promise<boolean>;
   /**
    * Apply a result only while `generationId` still owns the row and whose deadline base (job start,
    * else claim) is at or after `notBefore`. Returns false when the result was not applied.
@@ -35,6 +37,6 @@ export interface TourIndexReader {
 
 /** Background job queue (JobRunner, structurally). */
 export interface JobQueue {
-  register(kind: string, handler: (payload: unknown) => Promise<void>): void;
+  register(kind: string, handler: (payload: unknown) => Promise<void>, opts?: { timeoutMs?: number }): void;
   enqueue(workspaceId: string, kind: string, payload: GenerationPayload): Promise<unknown>;
 }

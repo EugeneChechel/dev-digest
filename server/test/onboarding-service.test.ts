@@ -41,11 +41,11 @@ class MemStore implements OnboardingStore {
     };
     return { claimed: true, current: this.row };
   }
-  async restart(_repoId: string, genId: string, now: Date, notBefore: Date): Promise<boolean> {
+  async restart(_repoId: string, genId: string, now: Date, windowMs: number): Promise<boolean> {
     const r = this.row;
     if (!r || r.generationState !== 'generating' || r.generationId !== genId) return false;
     const base = r.generationJobStartedAt ?? r.generationStartedAt;
-    if (!base || base < notBefore) return false;
+    if (!base || base.getTime() <= now.getTime() - windowMs) return false;
     this.row = { ...r, generationJobStartedAt: now };
     return true;
   }
@@ -284,7 +284,7 @@ describe('OnboardingService', () => {
     h.setSnapshot(() => { throw new Error('db exploded'); });
     await expect(h.svc.runGeneration(h.enqueued[0] as never)).resolves.toBeUndefined();
     expect(h.logs).toHaveLength(1);
-    expect(h.logs[0]!.obj).toMatchObject({ outcome: 'discarded', llmCalls: 0 });
+    expect(h.logs[0]!.obj).toMatchObject({ outcome: 'failed', reasons: ['index_failed'], llmCalls: 0 }); // CR-14
     expect(JSON.stringify(h.logs[0]!.obj)).not.toMatch(/\/Users|\/tmp|clone/i);
   });
 

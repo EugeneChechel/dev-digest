@@ -25,11 +25,11 @@ class MemStore implements OnboardingStore {
     this.row = { repoId, json: r?.json ?? null, generationState: 'generating', generationId: genId, generationStartedAt: now, generationJobStartedAt: null, generationReasons: [] };
     return { claimed: true, current: this.row };
   }
-  async restart(_r: string, genId: string, now: Date, notBefore: Date) {
+  async restart(_r: string, genId: string, now: Date, windowMs: number) {
     const r = this.row;
     if (!r || r.generationState !== 'generating' || r.generationId !== genId) return false;
     const base = r.generationJobStartedAt ?? r.generationStartedAt;
-    if (!base || base < notBefore) return false;
+    if (!base || base.getTime() <= now.getTime() - windowMs) return false;
     this.row = { ...r, generationJobStartedAt: now };
     return true;
   }
@@ -174,8 +174,8 @@ describe('a failed regenerate keeps the stored tour', () => {
     await h.run();
     const res = await h.svc.getTour(WS, REPO);
     expect(res.tour).toEqual(full);
-    expect(res.generation.state).toBe('failed');
+    expect(res.generation).toMatchObject({ state: 'failed', reasons: ['index_failed'] }); // CR-14
     expect(h.llm.calls).toHaveLength(0);
-    expect(h.logs.at(-1)).toMatchObject({ outcome: 'discarded', llmCalls: 0 });
+    expect(h.logs.at(-1)).toMatchObject({ outcome: 'failed', reasons: ['index_failed'], llmCalls: 0 });
   });
 });

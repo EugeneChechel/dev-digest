@@ -7,7 +7,7 @@
  * tables or the shape of the output change: stored tours with another version
  * are reported stale (`generator_changed`).
  */
-export const ONBOARDING_GENERATOR_VERSION = 1;
+export const ONBOARDING_GENERATOR_VERSION = 2; // 2: how-to-run uses the recorded `envFile` (tours built from older facts are stale)
 
 /** JobRunner kind of the background generation. */
 export const ONBOARDING_JOB_KIND = 'onboarding-generate';
@@ -20,6 +20,13 @@ export const MODEL_TIMEOUT_MS = 60_000;
 export const MIN_MODEL_WINDOW_MS = 5_000;
 /** Time kept in reserve after the model call for persisting the result. */
 export const FINISH_RESERVE_MS = 2_000;
+
+/**
+ * JobRunner handler timeout for the onboarding job. It must outlast the in-handler 120 s
+ * deadline plus the finish reserve, or a generation that runs to its limit gets its `jobs` row
+ * marked failed (and retried) although the tour was stored. The slack covers the last DB round trips.
+ */
+export const JOB_HANDLER_TIMEOUT_MS = GENERATION_TIMEOUT_MS + FINISH_RESERVE_MS + 10_000;
 
 /** Output budget of the model call. */
 export const MAX_OUTPUT_TOKENS = 2_500;

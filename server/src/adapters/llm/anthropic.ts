@@ -100,7 +100,11 @@ export class AnthropicProvider implements LLMProvider {
     // and our withRetry wrapper use it (0 = exactly one request).
     const requestOpts = {
       ...(req.transportRetries !== undefined ? { maxRetries: req.transportRetries } : {}),
-      ...(req.timeoutMs !== undefined ? { timeout: req.timeoutMs } : {}),
+      // SDK `timeout` only with a pinned `transportRetries`; otherwise the SDK's default HTTP
+      // retries would each get it (extra billed requests). The outer withTimeout still caps.
+      ...(req.transportRetries !== undefined && req.timeoutMs !== undefined
+        ? { timeout: req.timeoutMs }
+        : {}),
       ...(req.signal ? { signal: req.signal } : {}),
     };
     const requestOptions = Object.keys(requestOpts).length > 0 ? requestOpts : undefined;
