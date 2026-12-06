@@ -1,5 +1,5 @@
 # Development Plan: Onboarding Generator (M5)
-Статус: approved · Дата: 2026-12-05 · Модулі: server, client, reviewer-core (мінімально), обидві копії `@devdigest/shared`, e2e (лише передача) · Spec: `specs/server/M5-onboarding-generator.md` (SPEC-15, approved, Revision R1), `specs/client/M5-onboarding-generator.md` (SPEC-16, approved, Revision R1) · Режим: multi-agent
+Статус: implemented · Дата: 2026-12-05 · Модулі: server, client, reviewer-core (мінімально), обидві копії `@devdigest/shared`, e2e (лише передача) · Spec: `specs/server/M5-onboarding-generator.md` (SPEC-15, approved, Revision R1), `specs/client/M5-onboarding-generator.md` (SPEC-16, approved, Revision R1) · Режим: multi-agent
 
 Позначення: `S15 AC-n` — SPEC-15 (76 AC), `S16 AC-n` — SPEC-16 (63 AC). Шляхи відносні до кореня репо, команди запускаються з кореня.
 

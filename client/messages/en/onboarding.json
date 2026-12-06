@@ -7,7 +7,8 @@
   },
   "notFound": {
     "title": "Repository not found",
-    "body": "This repository does not exist or was removed."
+    "body": "This repository does not exist or was removed.",
+    "cta": "Back to the repository list"
   },
   "loadError": {
     "title": "Couldn’t load the onboarding tour",
@@ -18,9 +19,9 @@
     "body": "Generate a guided tour built from the repository index: architecture, critical paths, how to run, reading order and first tasks.",
     "cta": "Generate onboarding tour",
     "oneCall": "Uses one model call ({model})",
-    "indexWarning": "The index is incomplete, so the tour may be partial.",
-    "indexMissing": "This repository has not been indexed yet. The tour will be a skeleton until it is.",
-    "unsupportedLanguage": "No supported source language was found in this repository."
+    "indexWarning": "The repo index is {status}, so the tour may be incomplete.",
+    "indexMissing": "This repo has no index yet, so the tour may be incomplete.",
+    "unsupportedLanguage": "This repo's language is not supported, so the tour will be partial or skeleton (no JavaScript or TypeScript files were indexed)."
   },
   "generating": "Generating the onboarding tour…",
   "actions": {
@@ -28,20 +29,19 @@
     "regenerateLabel": "Regenerate onboarding tour",
     "retry": "Retry",
     "resync": "Resync index",
-    "resyncStarted": "Index resync started",
-    "addKey": "Add an API key",
+    "resyncStarted": "Resync started",
+    "addKey": "Add a key in Settings → API Keys",
     "copyMarkdown": "Copy as Markdown",
     "copied": "Copied",
-    "copyFailed": "Couldn’t copy"
+    "copyFailed": "Couldn’t copy",
+    "open": "Open"
   },
   "header": {
-    "generatedAt": "Generated {date}",
-    "indexedSha": "Index {sha}",
-    "files": "{indexed} of {total} files indexed",
-    "modelCalls": "{count, plural, =0 {No model calls} one {# model call} other {# model calls}}",
-    "model": "{model}",
-    "tokens": "{tokensIn} in · {tokensOut} out",
-    "cost": "{cost}"
+    "title": "Onboarding for {repo}",
+    "meta": "Generated {relative} · {indexed} of {total} source files · index at {sha}",
+    "modelCalls": "{count, plural, =0 {0 model calls} one {# model call} other {# model calls}}",
+    "costUnknown": "cost unknown",
+    "truncated": "Some facts were left out to fit the prompt budget"
   },
   "status": {
     "full": "Full",
@@ -49,31 +49,31 @@
     "skeleton": "Skeleton"
   },
   "reason": {
-    "flag_off": "Model-written text is turned off.",
-    "no_index": "The repository has no index yet.",
-    "index_failed": "The last indexing run failed.",
-    "unsupported_language": "No supported source language was found.",
-    "no_api_key": "No API key is configured for the model.",
+    "no_api_key": "No API key for {provider}.",
+    "no_index": "This repo has no index yet.",
+    "index_failed": "The repo index failed or is degraded.",
+    "index_partial": "The repo index is partial.",
+    "repo_facts_missing": "The index predates run-command detection.",
     "model_failed": "The model call failed.",
-    "model_output_invalid": "The model returned an unusable answer.",
-    "index_partial": "The index covers only part of the repository.",
-    "index_bounded": "The index was cut at its size limit.",
-    "repo_facts_missing": "Repository facts are missing. Resync the index.",
-    "generation_timeout": "Generation took too long and was stopped."
+    "model_output_invalid": "The model returned an invalid tour.",
+    "generation_timeout": "Generation took longer than 120 s.",
+    "flag_off": "Repo intelligence is turned off on this server.",
+    "index_bounded": "Based on {indexed} of {total} source files.",
+    "unsupported_language": "No JavaScript or TypeScript files were indexed."
   },
   "failed": {
-    "title": "Generation failed"
+    "title": "Generation failed",
+    "body": "The last generation failed."
   },
   "stale": {
-    "banner": "This tour may be out of date.",
-    "index_moved": "The repository index has moved since this tour was generated.",
-    "generator_changed": "The tour generator has changed since this tour was generated."
+    "indexMoved": "Out of date: index moved to {sha}",
+    "generatorChanged": "Out of date: the tour generator changed"
   },
   "sections": {
     "architecture": "Architecture overview",
     "critical": "Critical paths",
-    "run": "How to run",
-    "reading": "Guided reading",
+    "run": "How to run locally",
+    "reading": "Guided reading path",
     "tasks": "First tasks"
   },
   "onThisPage": "On this page",
@@ -98,13 +98,13 @@
   },
   "reading": {
     "reason": "#{position} by import rank · imported by {importedBy, plural, one {# file} other {# files}}",
-    "rankedByImportGraph": "Ranked by the import graph",
+    "rankedByImportGraph": "Ranked by import graph only",
     "rankedByImportGraphAndHotness": "Ranked by the import graph and recent change hotness",
     "empty": "No reading path was found."
   },
   "run": {
-    "copyCommand": "Copy command",
-    "empty": "No run steps were found in this repository.",
+    "copyCommand": "Copy command {n}",
+    "empty": "No run commands detected",
     "step": {
       "install": "Install",
       "environment": "Environment",
@@ -113,17 +113,20 @@
     }
   },
   "tasks": {
-    "empty": "No first tasks were suggested.",
+    "empty": "No first tasks suggested",
     "scope": "Scope",
     "difficulty": {
       "Low": "Low",
       "Medium": "Medium",
       "High": "High"
-    }
+    },
+    "skeleton": "First tasks need a model call"
   },
   "markdown": {
-    "title": "Onboarding tour",
-    "generatedAt": "Generated {date}",
-    "empty": "None"
+    "title": "Onboarding for {repo}",
+    "meta": "{status} · {indexed} of {total} source files · index at {sha}",
+    "connections": "Connections",
+    "components": "Components",
+    "none": "None"
   }
 }

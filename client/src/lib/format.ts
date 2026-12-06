@@ -29,3 +29,15 @@ export function formatTokenPair(tokensIn: number, tokensOut: number): string {
 function trimZero(s: string): string {
   return s.endsWith(".0") ? s.slice(0, s.length - 2) : s;
 }
+
+/**
+ * Shorten `text` to at most `max` characters by replacing its middle with "…",
+ * keeping both the start and the end (file names stay readable). Short text is returned as is.
+ */
+export function truncateMiddle(text: string, max: number): string {
+  if (max < 2 || text.length <= max) return text;
+  const keep = max - 1;
+  const head = Math.ceil(keep / 2);
+  const tail = keep - head;
+  return `${text.slice(0, head)}…${tail > 0 ? text.slice(text.length - tail) : ""}`;
+}
