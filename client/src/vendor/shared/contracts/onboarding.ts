@@ -22,6 +22,7 @@ export const OnboardingReason = z.enum([
   'index_bounded',
   'repo_facts_missing',
   'generation_timeout',
+  'index_unreadable',
 ]);
 export type OnboardingReason = z.infer<typeof OnboardingReason>;
 

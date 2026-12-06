@@ -284,7 +284,7 @@ describe('OnboardingService', () => {
     h.setSnapshot(() => { throw new Error('db exploded'); });
     await expect(h.svc.runGeneration(h.enqueued[0] as never)).resolves.toBeUndefined();
     expect(h.logs).toHaveLength(1);
-    expect(h.logs[0]!.obj).toMatchObject({ outcome: 'discarded', reasons: ['index_failed'], llmCalls: 0 }); // CR-14
+    expect(h.logs[0]!.obj).toMatchObject({ outcome: 'discarded', reasons: ['index_unreadable'], llmCalls: 0 }); // AC-77, AC-78
     expect(JSON.stringify(h.logs[0]!.obj)).not.toMatch(/\/Users|\/tmp|clone/i);
   });
 

@@ -17,6 +17,7 @@ export const REASON_ORDER: readonly OnboardingReason[] = [
   "model_failed",
   "model_output_invalid",
   "generation_timeout",
+  "index_unreadable",
   "flag_off",
   "index_bounded",
   "unsupported_language",
@@ -34,6 +35,7 @@ export const REASON_RECOVERY: Partial<Record<OnboardingReason, RecoveryAction>> 
   model_failed: "retry",
   model_output_invalid: "retry",
   generation_timeout: "retry",
+  index_unreadable: "retry",
 };
 
 /** How long a copy button shows "Copied" / "Couldn’t copy" before it resets. */

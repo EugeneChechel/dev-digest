@@ -206,9 +206,9 @@ export class OnboardingService {
         repoId,
         generationId,
         new Date(this.now() - GENERATION_TIMEOUT_MS),
-        { state: 'failed', reasons: ['index_failed'] },
+        { state: 'failed', reasons: ['index_unreadable'] },
       );
-      log.reasons = ['index_failed'];
+      log.reasons = ['index_unreadable'];
       log.outcome = 'discarded'; // the cause stays in `reasons` (SPEC-15 log outcomes: stored | kept_previous | discarded)
       return;
     }

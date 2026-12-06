@@ -174,8 +174,8 @@ describe('a failed regenerate keeps the stored tour', () => {
     await h.run();
     const res = await h.svc.getTour(WS, REPO);
     expect(res.tour).toEqual(full);
-    expect(res.generation).toMatchObject({ state: 'failed', reasons: ['index_failed'] }); // CR-14
+    expect(res.generation).toMatchObject({ state: 'failed', reasons: ['index_unreadable'] }); // AC-77
     expect(h.llm.calls).toHaveLength(0);
-    expect(h.logs.at(-1)).toMatchObject({ outcome: 'discarded', reasons: ['index_failed'], llmCalls: 0 });
+    expect(h.logs.at(-1)).toMatchObject({ outcome: 'discarded', reasons: ['index_unreadable'], llmCalls: 0 });
   });
 });

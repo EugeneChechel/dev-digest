@@ -57,6 +57,7 @@
     "model_failed": "The model call failed.",
     "model_output_invalid": "The model returned an invalid tour.",
     "generation_timeout": "Generation took longer than 120 s.",
+    "index_unreadable": "Couldn’t read the repo index. Try again.",
     "flag_off": "Repo intelligence is turned off on this server.",
     "index_bounded": "Based on {indexed} of {total} source files.",
     "unsupported_language": "No JavaScript or TypeScript files were indexed."

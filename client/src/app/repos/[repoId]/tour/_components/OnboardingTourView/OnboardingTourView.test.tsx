@@ -202,6 +202,18 @@ describe("OnboardingTourView — stored tour", () => {
     expect(screen.getByRole("heading", { level: 2, name: "Architecture overview" })).toBeInTheDocument();
   });
 
+  it("an unreadable index shows the reason with Retry and no Resync (AC-64)", async () => {
+    mockApi({
+      ...baseRoutes(),
+      [GET]: { body: responseFixture({ tour: tourFixture(), generation: { state: "failed", started_at: "x", reasons: ["index_unreadable"] } }) },
+    });
+    renderTour(<OnboardingTourView repoId="r1" />);
+    const alert = await screen.findByRole("alert");
+    expect(within(alert).getByText("Couldn’t read the repo index. Try again.")).toBeInTheDocument();
+    expect(within(alert).getByRole("button", { name: "Retry" })).toBeInTheDocument();
+    expect(within(alert).queryByRole("button", { name: /Resync/ })).toBeNull();
+  });
+
   it("while generating, the previous tour stays under the banner and Regenerate is disabled (AC-14, AC-15)", async () => {
     mockApi({
       ...baseRoutes(),
