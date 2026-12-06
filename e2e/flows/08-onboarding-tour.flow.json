@@ -1,0 +1,19 @@
+{
+  "name": "Onboarding Tour: Generate produces the skeleton tour with 0 model calls",
+  "description": "From the seeded repo's PR list, open the Onboarding Tour page via the nav, click Generate and confirm the skeleton tour renders with its five sections, the Skeleton badge and '0 model calls'. Allowed exception to the read-only rule: it writes only to the ephemeral hermetic DB. Depends on the seed having NO repo-intel index for acme/payments-api (no repo_index_state row), so the generation ends as skeleton/no_index without any model call. Uses the exact button name 'Generate onboarding tour' (not verified whether agent-browser --name matches by substring, Q-1), so it relies on a freshly seeded DB per run (./scripts/e2e.sh or CI); rerunning on the same DB would find 'Regenerate' instead.",
+  "steps": [
+    { "cmd": ["open", "{BASE}/"], "label": "load the app root" },
+    { "cmd": ["wait", "--url", "/pulls"], "label": "land on the PR list" },
+    { "cmd": ["find", "role", "link", "click", "--name", "Onboarding Tour"], "label": "open the Onboarding Tour via the nav" },
+    { "cmd": ["wait", "--url", "/tour"], "label": "navigate to the tour route" },
+    { "cmd": ["wait", "--text", "Generate onboarding tour"], "label": "empty state shows the Generate button" },
+    { "cmd": ["find", "role", "button", "click", "--name", "Generate onboarding tour"], "label": "start the generation" },
+    { "cmd": ["wait", "--text", "Architecture overview"], "label": "architecture section renders" },
+    { "cmd": ["wait", "--text", "Critical paths"], "label": "critical paths section renders" },
+    { "cmd": ["wait", "--text", "How to run locally"], "label": "how to run section renders" },
+    { "cmd": ["wait", "--text", "Guided reading path"], "label": "guided reading section renders" },
+    { "cmd": ["wait", "--text", "First tasks"], "label": "first tasks section renders" },
+    { "cmd": ["wait", "--text", "Skeleton"], "label": "skeleton status badge" },
+    { "cmd": ["wait", "--text", "0 model calls"], "label": "no model call was made" }
+  ]
+}
