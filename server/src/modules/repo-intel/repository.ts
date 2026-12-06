@@ -17,7 +17,7 @@ import { and, asc, desc, eq, inArray, isNotNull, sql } from 'drizzle-orm';
 import type { Db } from '../../db/client.js';
 import * as t from '../../db/schema.js';
 import { clampIndexedName } from '../../db/schema/context.js';
-import type { DegradedReason, FileRankRow, IndexState, IndexStatus } from './types.js';
+import type { DegradedReason, FileRankRow, IndexState, IndexStatus, RepoFacts } from './types.js';
 
 /** Chunk size for batched inserts — same value blast already uses. */
 const INSERT_CHUNK_SIZE = 500;
@@ -241,6 +241,31 @@ export class RepoIntelRepository {
   }
 
   // -------------------------------------------------------------------------
+  // Repo-level facts (onboarding tour). Postgres is the only source.
+  // -------------------------------------------------------------------------
+
+  /** Replace the repo's single facts row (index, Resync and re-index all overwrite). */
+  async replaceRepoFacts(repoId: string, facts: RepoFacts): Promise<void> {
+    await this.db
+      .insert(t.repoFacts)
+      .values({ repoId, facts })
+      .onConflictDoUpdate({
+        target: t.repoFacts.repoId,
+        set: { facts, recordedAt: sql`now()` },
+      });
+  }
+
+  /** The recorded facts, or null when none exist (or the stored shape is unknown). */
+  async getRepoFacts(repoId: string): Promise<RepoFacts | null> {
+    const [row] = await this.db
+      .select({ facts: t.repoFacts.facts })
+      .from(t.repoFacts)
+      .where(eq(t.repoFacts.repoId, repoId));
+    const facts = row?.facts as RepoFacts | undefined;
+    return facts && facts.version === 1 ? facts : null;
+  }
+
+  // -------------------------------------------------------------------------
   // T2 indexer-pipeline writes.
   // -------------------------------------------------------------------------
 
@@ -436,6 +461,35 @@ export class RepoIntelRepository {
       .select({ fromFile: t.fileEdges.fromFile, toFile: t.fileEdges.toFile })
       .from(t.fileEdges)
       .where(eq(t.fileEdges.repoId, repoId));
+  }
+
+  /** Every `file_rank` row: rank DESC, path ASC (stable tour ordering). */
+  async getRankRows(
+    repoId: string,
+  ): Promise<Array<{ path: string; rank: number; hotness: number }>> {
+    return this.db
+      .select({ path: t.fileRank.filePath, rank: t.fileRank.rank, hotness: t.fileRank.hotness })
+      .from(t.fileRank)
+      .where(eq(t.fileRank.repoId, repoId))
+      .orderBy(desc(t.fileRank.rank), asc(t.fileRank.filePath));
+  }
+
+  /** Every `file_facts` row (files that have endpoints or crons). */
+  async getAllFileFacts(repoId: string): Promise<IndexerFileFactsRow[]> {
+    const rows = await this.db
+      .select({
+        filePath: t.fileFacts.filePath,
+        endpoints: t.fileFacts.endpoints,
+        crons: t.fileFacts.crons,
+      })
+      .from(t.fileFacts)
+      .where(eq(t.fileFacts.repoId, repoId))
+      .orderBy(asc(t.fileFacts.filePath));
+    return rows.map((r) => ({
+      filePath: r.filePath,
+      endpoints: r.endpoints as string[],
+      crons: r.crons as string[],
+    }));
   }
 
   /** `{path, percentile}` for the given paths (smart-diff / run-executor). */

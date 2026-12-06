@@ -142,3 +142,17 @@ export const repoMapCache = pgTable(
     pk: primaryKey({ columns: [t.repoId, t.commitSha, t.tokenBudget] }),
   }),
 );
+
+/**
+ * Repo-level facts (package manager, scripts, compose services, env key names,
+ * languages, README excerpt) recorded by the indexer for the onboarding tour.
+ * One row per repo; replaced on every index. Postgres is the only source, so
+ * facts survive restarts.
+ */
+export const repoFacts = pgTable('repo_facts', {
+  repoId: uuid('repo_id')
+    .primaryKey()
+    .references(() => repos.id, { onDelete: 'cascade' }),
+  facts: jsonb('facts').notNull(),
+  recordedAt: timestamp('recorded_at', { withTimezone: true }).defaultNow().notNull(),
+});

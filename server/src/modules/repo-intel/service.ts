@@ -39,6 +39,7 @@ import type {
   RepoMapResult,
   SignatureRow,
   SymbolRow,
+  TourSnapshot,
 } from './types.js';
 import {
   BFS_DEPTH,
@@ -612,6 +613,62 @@ export class RepoIntelService implements RepoIntel {
     }
 
     return out;
+  }
+
+  /**
+   * Everything the onboarding tour reads, in one pass over the persistent index.
+   * `state` comes from `tryGetIndexState` so a missing row is `null` (not the
+   * synthesised degraded state). Never reads the clone and never throws: any
+   * read failure degrades to an empty snapshot.
+   */
+  async getTourSnapshot(repoId: string): Promise<TourSnapshot> {
+    const empty = (enabled: boolean): TourSnapshot => ({
+      enabled,
+      state: null,
+      repoFacts: null,
+      files: [],
+      edges: [],
+      fileFacts: [],
+      repoMap: '',
+    });
+    if (!this.container.config.repoIntelEnabled) return empty(false);
+    try {
+      const state = await this.repo.tryGetIndexState(repoId);
+      const [repoFacts, rankRows, edgeRows, factRows, map] = await Promise.all([
+        this.repo.getRepoFacts(repoId),
+        this.repo.getRankRows(repoId),
+        this.repo.getEdges(repoId),
+        this.repo.getAllFileFacts(repoId),
+        this.getRepoMap(repoId),
+      ]);
+      const importedBy = new Map<string, number>();
+      const imports = new Map<string, number>();
+      for (const e of edgeRows) {
+        importedBy.set(e.toFile, (importedBy.get(e.toFile) ?? 0) + 1);
+        imports.set(e.fromFile, (imports.get(e.fromFile) ?? 0) + 1);
+      }
+      return {
+        enabled: true,
+        state,
+        repoFacts,
+        files: rankRows.map((r) => ({
+          path: r.path,
+          rank: r.rank,
+          hotness: r.hotness,
+          importedBy: importedBy.get(r.path) ?? 0,
+          imports: imports.get(r.path) ?? 0,
+        })),
+        edges: edgeRows.map((e) => ({ from: e.fromFile, to: e.toFile })),
+        fileFacts: factRows.map((f) => ({
+          path: f.filePath,
+          endpoints: f.endpoints,
+          crons: f.crons,
+        })),
+        repoMap: map.text,
+      };
+    } catch {
+      return empty(true);
+    }
   }
 
   /** Top-N files by rank, minus tests/configs/migrations — conventions sample. */

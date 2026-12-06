@@ -41,7 +41,8 @@ import type {
 } from '../repository.js';
 import type { IndexResult, IndexStatus } from '../types.js';
 import { runFullIndex, type IndexPayload } from './full.js';
-import { walkClone } from './walk.js';
+import { walkClone, type WalkResult } from './walk.js';
+import { recordFactsFromClone, recordRepoFacts } from './repo-facts.js';
 import { computeFileRank } from './rank.js';
 import { renderRepoMap } from './repo-map.js';
 
@@ -109,6 +110,10 @@ export async function runIncremental(
   // (2) Sha unchanged → just touch updated_at so observers see liveness.
   if (currentSha === state.lastIndexedSha) {
     await repository.touchIndexState(repoId);
+    // Resync always rewrites the facts (AC-12); a plain refresh only fills a gap.
+    await recordFactsFromClone(repository, repoId, repo.clonePath, {
+      onlyIfMissing: opts.healIncomplete !== true,
+    });
     return {
       status: state.status,
       filesIndexed: state.filesIndexed,
@@ -134,6 +139,7 @@ export async function runIncremental(
     // Code didn't move in a parsed extension — just bump the sha so the next
     // diff baseline is current.
     await repository.advanceSha(repoId, currentSha);
+    await recordFactsFromClone(repository, repoId, repo.clonePath);
     return {
       status: state.status,
       filesIndexed: state.filesIndexed,
@@ -232,8 +238,10 @@ export async function runIncremental(
   // v1 favours simple correctness.
   let graphFailed: string | undefined;
   let edgeRows: IndexerEdgeRow[] = [];
+  let walk: WalkResult | undefined;
   try {
-    const allFiles = (await walkClone(repo.clonePath)).files;
+    walk = await walkClone(repo.clonePath);
+    const allFiles = walk.files;
     const edges = await container.depgraph.buildEdges(repo.clonePath, allFiles);
     edgeRows = edges.map((e) => ({ fromFile: e.from, toFile: e.to }));
     await repository.replaceEdges(repoId, edgeRows);
@@ -288,6 +296,8 @@ export async function runIncremental(
     filesSkipped: newFilesSkipped,
     stats,
   });
+
+  if (walk) await recordRepoFacts(repository, repoId, repo.clonePath, walk);
 
   return {
     status,

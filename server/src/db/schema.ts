@@ -44,6 +44,7 @@ import {
   fileFacts,
   fileRank,
   repoMapCache,
+  repoFacts,
 } from './schema/repo-intel';
 
 /** Convenience: the full schema object for drizzle() client typing. */
@@ -89,4 +90,5 @@ export const schema = {
   fileFacts,
   fileRank,
   repoMapCache,
+  repoFacts,
 };

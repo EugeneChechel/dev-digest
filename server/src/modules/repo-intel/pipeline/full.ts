@@ -42,6 +42,7 @@ import type {
 } from '../repository.js';
 import type { IndexResult, IndexStatus } from '../types.js';
 import { walkClone } from './walk.js';
+import { recordRepoFacts } from './repo-facts.js';
 import { computeFileRank } from './rank.js';
 import { renderRepoMap } from './repo-map.js';
 
@@ -103,6 +104,7 @@ export async function runFullIndex(
       reason: 'no_files',
       durationMs: Date.now() - startedAt,
     });
+    await recordRepoFacts(repository, repoId, repo.clonePath, walk);
     return {
       status: 'partial',
       filesIndexed: 0,
@@ -276,6 +278,8 @@ export async function runFullIndex(
     filesSkipped,
     stats,
   });
+
+  await recordRepoFacts(repository, repoId, repo.clonePath, walk);
 
   return {
     status,

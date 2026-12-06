@@ -50,6 +50,31 @@ export interface IndexState extends IndexResult {
 }
 
 // ---------------------------------------------------------------------------
+// Repo-level facts (recorded by the indexer into `repo_facts`; read by the
+// onboarding tour through the facade). Names and counts only: file contents
+// (README excerpt aside) and `.env` values are never stored.
+// ---------------------------------------------------------------------------
+
+export type RepoPackageManager = 'pnpm' | 'npm' | 'yarn' | 'bun' | 'none';
+
+export interface RepoFacts {
+  version: 1;
+  packageManager: RepoPackageManager;
+  /** Lockfile name found in the repo root, or null. */
+  lockfile: string | null;
+  scripts: { name: string; command: string }[];
+  composeFile: string | null;
+  composeServices: string[];
+  /** Variable NAMES from `.env.example` (never values). */
+  envKeys: string[];
+  makeTargets: string[];
+  languages: { language: string; files: number }[];
+  /** First README bytes; null when there is no README or it is over 2 MB. */
+  readmeExcerpt: string | null;
+  sourceFiles: { indexed: number; total: number };
+}
+
+// ---------------------------------------------------------------------------
 // Blast radius (facade method `getBlastRadius`). Read by modules/blast via
 // container.repoIntel; served only from the persistent index.
 // ---------------------------------------------------------------------------
@@ -136,6 +161,33 @@ export interface RepoMapResult {
 }
 
 /**
+ * One consistent read of everything the onboarding tour needs (facade method
+ * `getTourSnapshot`). Served only from the persistent index; never reads the
+ * clone. `state` is the persisted index row (null when none exists), NOT the
+ * synthesised degraded one, so "no index" stays distinguishable.
+ */
+export interface TourSnapshot {
+  /** repo-intel feature flag. When false every other field is empty. */
+  enabled: boolean;
+  state: IndexState | null;
+  repoFacts: RepoFacts | null;
+  /** Ranked files, rank DESC then path ASC. */
+  files: {
+    path: string;
+    rank: number;
+    hotness: number;
+    /** Number of files that import this one. */
+    importedBy: number;
+    /** Number of files this one imports. */
+    imports: number;
+  }[];
+  edges: { from: string; to: string }[];
+  fileFacts: { path: string; endpoints: string[]; crons: string[] }[];
+  /** Cached repo map text for the last indexed SHA ('' when absent). */
+  repoMap: string;
+}
+
+/**
  * The facade. Studio (T2+) serves reads purely from the Postgres cache; T1 and
  * CI may parse diff-scoped on the hot path. Indexing runs through
  * JobRunner handlers in studio, inline in the CI runner.
@@ -175,4 +227,7 @@ export interface RepoIntel {
     opts?: { exclude?: string[] },
   ): Promise<string[]>;
   getCriticalPaths(repoId: string): Promise<string[][]>;
+
+  // --- Onboarding tour snapshot (one consistent read) ---------------------
+  getTourSnapshot(repoId: string): Promise<TourSnapshot>;
 }

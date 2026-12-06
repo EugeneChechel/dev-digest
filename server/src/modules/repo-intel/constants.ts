@@ -51,3 +51,65 @@ export const HOTNESS_WINDOW_DAYS = 180;
 export const DEFAULT_REPO_MAP_TOKEN_BUDGET = 1500;
 /** Signatures are trimmed to this many chars in the parse phase (cache stability). */
 export const MAX_SIGNATURE_CHARS = 120;
+
+// --- Repo facts (onboarding tour) -------------------------------------------
+/** Max bytes of README kept in `repo_facts.readmeExcerpt`. */
+export const README_EXCERPT_BYTES = 4096;
+
+/** Caps that keep the persisted facts jsonb small and prompt-safe. */
+export const MAX_FACT_SCRIPTS = 30;
+export const MAX_FACT_ITEMS = 50;
+
+/**
+ * Root files the facts step may read. Allowlist only: every other root file
+ * (and every `.env`) is never opened. Candidates are tried in order.
+ */
+export const ROOT_FACT_FILES = {
+  packageJson: ['package.json'],
+  compose: ['docker-compose.yml', 'docker-compose.yaml', 'compose.yml', 'compose.yaml'],
+  envExample: ['.env.example', '.env.sample'],
+  makefile: ['Makefile'],
+  readme: ['README.md', 'README', 'README.rst', 'README.txt'],
+} as const;
+
+/** Basename that must never be read, even when reached through a symlink. */
+export const ENV_FILE_BASENAME = '.env';
+
+/** Lockfile name → package manager (checked in this order). */
+export const LOCKFILE_PACKAGE_MANAGER = [
+  ['pnpm-lock.yaml', 'pnpm'],
+  ['package-lock.json', 'npm'],
+  ['yarn.lock', 'yarn'],
+  ['bun.lockb', 'bun'],
+  ['bun.lock', 'bun'],
+] as const;
+
+/** File extension (lowercase, with dot) → language shown in the tour facts. */
+export const LANGUAGE_BY_EXT: Readonly<Record<string, string>> = {
+  '.ts': 'TypeScript',
+  '.tsx': 'TypeScript',
+  '.mts': 'TypeScript',
+  '.cts': 'TypeScript',
+  '.js': 'JavaScript',
+  '.jsx': 'JavaScript',
+  '.mjs': 'JavaScript',
+  '.cjs': 'JavaScript',
+  '.py': 'Python',
+  '.go': 'Go',
+  '.rs': 'Rust',
+  '.java': 'Java',
+  '.kt': 'Kotlin',
+  '.kts': 'Kotlin',
+  '.rb': 'Ruby',
+  '.php': 'PHP',
+  '.cs': 'C#',
+  '.swift': 'Swift',
+  '.c': 'C',
+  '.h': 'C',
+  '.cc': 'C++',
+  '.cpp': 'C++',
+  '.cxx': 'C++',
+  '.hpp': 'C++',
+  '.scala': 'Scala',
+  '.sh': 'Shell',
+};

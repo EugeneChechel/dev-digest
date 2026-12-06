@@ -46,6 +46,10 @@ export interface WalkResult {
   /** Paths relative to `root`, separator-normalized to forward slashes. */
   files: string[];
   stats: WalkStats;
+  /** Lowercase extension (with dot) → file count, over ALL walked files (not only SUPPORTED_EXT). */
+  extCounts: Record<string, number>;
+  /** Names of regular files directly in `root` (symlinks excluded), sorted. */
+  rootFiles: string[];
 }
 
 /**
@@ -56,7 +60,11 @@ export async function walkClone(root: string): Promise<WalkResult> {
   const out: string[] = [];
   const stats: WalkStats = { totalCandidates: 0, skippedTooLarge: 0, bounded: 0 };
 
-  await walkDir(root, root, out, stats);
+  const extCounts: Record<string, number> = {};
+  const rootFiles: string[] = [];
+
+  await walkDir(root, root, out, stats, extCounts, rootFiles);
+  rootFiles.sort();
 
   // Stable order: alphabetical relpath. Keeps "first N when bounded" reproducible
   // across runs (until T3 replaces it with rank-driven selection).
@@ -67,7 +75,7 @@ export async function walkClone(root: string): Promise<WalkResult> {
     out.length = MAX_INDEXED_FILES;
   }
 
-  return { files: out, stats };
+  return { files: out, stats, extCounts, rootFiles };
 }
 
 async function walkDir(
@@ -75,6 +83,8 @@ async function walkDir(
   dir: string,
   out: string[],
   stats: WalkStats,
+  extCounts: Record<string, number>,
+  rootFiles: string[],
 ): Promise<void> {
   let entries: Dirent[];
   try {
@@ -91,13 +101,16 @@ async function walkDir(
 
     if (entry.isDirectory()) {
       if (EXCLUDED_SET.has(name)) continue;
-      await walkDir(root, join(dir, name), out, stats);
+      await walkDir(root, join(dir, name), out, stats, extCounts, rootFiles);
       continue;
     }
 
     if (!entry.isFile()) continue;
 
+    if (dir === root) rootFiles.push(name);
+
     const ext = extname(name).toLowerCase();
+    if (ext) extCounts[ext] = (extCounts[ext] ?? 0) + 1;
     if (!SUPPORTED_SET.has(ext)) continue;
 
     stats.totalCandidates += 1;

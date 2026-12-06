@@ -121,6 +121,17 @@ export const onboarding = pgTable('onboarding', {
   repoId: uuid('repo_id')
     .primaryKey()
     .references(() => repos.id, { onDelete: 'cascade' }),
-  json: jsonb('json').notNull(),
+  /** Last stored tour; null until the first generation finishes. */
+  json: jsonb('json'),
   generatedAt: timestamp('generated_at', { withTimezone: true }).defaultNow().notNull(),
+  /** Generation lifecycle: idle | generating | failed. */
+  generationState: text('generation_state', {
+    enum: ['idle', 'generating', 'failed'],
+  })
+    .notNull()
+    .default('idle'),
+  /** Claim token of the generation that currently owns the row. */
+  generationId: uuid('generation_id'),
+  generationStartedAt: timestamp('generation_started_at', { withTimezone: true }),
+  generationReasons: jsonb('generation_reasons').notNull().default([]),
 });
