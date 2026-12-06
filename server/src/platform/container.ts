@@ -37,6 +37,10 @@ import { BlastService } from '../modules/blast/service.js';
 import { BFS_DEPTH, MAX_CALLERS_PER_SYMBOL } from '../modules/repo-intel/constants.js';
 import { OnboardingRepository } from '../modules/onboarding/repository.js';
 import { OnboardingService } from '../modules/onboarding/service.js';
+import { BriefRepository } from '../modules/brief/repository.js';
+import { BriefService } from '../modules/brief/service.js';
+import { extractClosingRefs, stripNonProse } from '../modules/intent/domain/refs.js';
+import { classifyFile } from '../modules/smart-diff/helpers.js';
 // onion:module-imports (new-module.mjs inserts above this line)
 
 /** Minimal logger the container hands to services (Fastify's pino satisfies it). */
@@ -110,6 +114,7 @@ export class Container {
   private _conventions?: ConventionsService;
   private _blast?: BlastService;
   private _onboarding?: OnboardingService;
+  private _brief?: BriefService;
   // onion:module-fields (new-module.mjs inserts above this line)
 
   constructor(
@@ -213,6 +218,25 @@ export class Container {
       countTokens: (s) => this.tokenizer.count(s),
       systemPrompt: () => loadPromptTemplate('onboarding.system.md'),
       jobs: this.jobs,
+      log: this.log,
+    }));
+  }
+
+  /** PR brief use cases, wired in the composition root (OA-C1). Other modules' rules arrive only here. */
+  get brief(): BriefService {
+    return (this._brief ??= new BriefService({
+      store: new BriefRepository(this.db),
+      prs: this.pulls,
+      intent: this.intent,
+      blast: this.blast,
+      github: () => this.github(),
+      closingRefs: (prose, repo) => extractClosingRefs(stripNonProse(prose), repo),
+      classifyRole: classifyFile,
+      contextDocs: null,
+      llm: (p) => this.llm(p),
+      resolveModel: (ws) => resolveFeatureModel(this, ws, 'risk_brief'),
+      countTokens: (s) => this.tokenizer.count(s),
+      systemPrompt: () => loadPromptTemplate('brief.system.md'),
       log: this.log,
     }));
   }

@@ -21,3 +21,11 @@ export async function getContext(
   ]);
   return { workspaceId: workspace.id, userId: user.id };
 }
+
+/**
+ * Rate-limit key per workspace (`ws:<id>`), for route-level `@fastify/rate-limit`
+ * so a cap counts a workspace, not an IP.
+ */
+export function workspaceRateLimitKey(container: Container): (req: FastifyRequest) => Promise<string> {
+  return async (req) => `ws:${(await getContext(container, req)).workspaceId}`;
+}
