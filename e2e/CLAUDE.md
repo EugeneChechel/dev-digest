@@ -19,7 +19,9 @@ Playwright, no LLM, no API key. How flows work, env knobs and coverage table:
 - Locators are deterministic only: `--url`, `--text`, `find role|text|label`.
   Never use the AI `chat` command.
 - Flows target read-only seeded data (`acme/payments-api`, PR #482, the built-in
-  agents). Don't submit forms or trigger reviews.
+  agents). Don't submit forms or trigger reviews. The one documented exception is
+  `08-onboarding-tour` (Generate → skeleton, 0 model calls): it writes only to the
+  ephemeral hermetic DB and needs a freshly seeded DB.
 - A new flow means a new row in the README coverage table.
 
 ## Documentation (read before changing)
