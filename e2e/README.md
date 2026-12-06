@@ -68,6 +68,13 @@ npm i -g agent-browser && agent-browser install
 # or: cd e2e && npm install && npm run e2e:hermetic
 ```
 
+The script also isolates secrets. It sets `DEVDIGEST_SECRETS_PATH` to an empty
+`secrets.json` in a temp directory (removed on exit) and sets `OPENAI_API_KEY`,
+`ANTHROPIC_API_KEY`, `OPENROUTER_API_KEY`, `GITHUB_TOKEN` and `GITHUB_PAT` to
+empty strings (`scripts/e2e.sh`). Your `~/.devdigest/secrets.json` and
+`server/.env` keys therefore never reach the flows, which is what flow `09`
+relies on to see the no-API-key state.
+
 The isolated Postgres is ephemeral (no persistent volume), so it's empty every
 run and the seeded demo repo `acme/payments-api` is the only one — which is
 exactly what flows 02/04/05 need.

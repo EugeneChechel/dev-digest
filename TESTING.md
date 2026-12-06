@@ -66,7 +66,9 @@ of `@devdigest/shared`) and the workflow file. See [`mcp/README.md`](mcp/README.
 
 **e2e web** — see `e2e/README.md`. Deterministic agent-browser flows over the
 main journeys (boot → PR list → PR detail; agents) against a real seeded stack.
-No `chat`, no model key.
+No `chat`, no model key. `./scripts/e2e.sh` also isolates secrets: an empty
+temp `DEVDIGEST_SECRETS_PATH` file and empty provider and GitHub keys, so no
+real key can reach a flow.
 
 ## Running locally
 

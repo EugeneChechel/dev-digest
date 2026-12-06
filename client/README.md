@@ -32,7 +32,7 @@ flowchart TD
   SETTINGS["/settings/:section<br/>API keys · models"]
 
   PULLS -->|"GET /repos/:id/pulls · /repos/:id/index-state"| API
-  PR -->|"GET /pulls/:id · /reviews · /pulls/:id/comments · /pulls/:id/smart-diff · /pulls/:id/blast · /pulls/:id/history<br/>POST /repos/:id/resync · POST /pulls/:id/review · /findings/:id/(accept|dismiss)"| API
+  PR -->|"GET /pulls/:id · /reviews · /pulls/:id/comments · /pulls/:id/smart-diff · /pulls/:id/blast · /pulls/:id/history · GET · POST /pulls/:id/brief<br/>POST /repos/:id/resync · POST /pulls/:id/review · /findings/:id/(accept|dismiss)"| API
   AGENTS -->|"/agents · /agents/:id"| API
   SETTINGS -->|"/settings · /providers"| API
 ```
@@ -105,6 +105,28 @@ place. Without `findings`, the viewer renders as before.
 run or review, and a run that finishes while the tab is open
 (`useReviewResultsSync` in `src/lib/hooks/reviews.ts`) invalidate the
 smart-diff and reviews queries.
+
+## Overview tab: PR Brief
+
+`PrBrief` renders `BriefCard` (`.../PrBrief/_components/BriefCard/BriefCard.tsx`)
+above the Intent and Blast radius cards. It reads the stored brief with
+`usePrBrief` and generates or regenerates with `useGenerateBrief`
+(`src/lib/hooks/brief.ts`), which call `GET` and `POST /pulls/:id/brief`. The
+card shows the summary, risk areas, review focus items, the inputs that were
+missing, and a stale badge with Regenerate. Copy is in `messages/en/brief.json`.
+Server side: [server/README.md](../server/README.md#pr-brief). Spec:
+[SPEC-18](../specs/client/M5-pr-brief.md).
+
+**Deep link into Files changed.** Activating a review focus item or a risk file
+that belongs to the PR opens `?tab=diff&file=<path>&line=<line>` (`line` is
+optional). The helpers are in `src/lib/pr-deep-link.ts`: `buildDiffDeepLink`,
+`parseDiffDeepLink` (accepts `line` only as a positive integer) and
+`tabSwitchSearch` (drops `file` and `line` when you switch tabs). The PR page
+(`page.tsx`) parses the target and `DiffTab` expands the file's group and card,
+scrolls to it, and highlights the line. A file or line that is not in the diff
+shows a notice instead.
+
+Known debt: the "blocker" rule is duplicated in `ReviewRunAccordion`.
 
 ## Overview tab: Blast radius card
 

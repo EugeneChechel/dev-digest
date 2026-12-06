@@ -26,7 +26,8 @@ swapped for mocks in tests.
   `0600`, written when you enter a key in Settings) with `process.env` as a
   fallback — never in git or the database. The one read chokepoint is
   `LocalSecretsProvider` (`src/adapters/secrets/local.ts`); `GITHUB_TOKEN` is
-  canonical and `GITHUB_PAT` is accepted as a fallback.
+  canonical and `GITHUB_PAT` is accepted as a fallback. Set
+  `DEVDIGEST_SECRETS_PATH` to read and write a different file.
 
 ## Request & DI flow
 
@@ -83,6 +84,9 @@ flowchart TB
   end
   subgraph BlastG["Blast radius"]
     blast["blast<br/>/pulls/:id/blast · /pulls/:id/history"]
+  end
+  subgraph BriefG["PR brief"]
+    brief["brief<br/>/pulls/:id/brief"]
   end
   subgraph OnboardingG["Onboarding"]
     onboarding["onboarding<br/>/repos/:id/onboarding"]
@@ -219,6 +223,49 @@ flowchart LR
 
 Diagram checked by hand against the Mermaid syntax, not rendered.
 
+## PR brief
+
+The `brief` module (`src/modules/brief/`, wired as `container.brief`) writes a
+short "why + risk" brief for a PR with **one** model request (feature
+`risk_brief`, model resolved by `resolveFeatureModel` in
+`src/platform/container.ts`). Specs:
+[SPEC-17](../specs/server/M5-pr-brief.md), client side
+[SPEC-18](../specs/client/M5-pr-brief.md).
+
+| Route | Returns | Errors | Rate limit |
+|---|---|---|---|
+| `GET /pulls/:id/brief` | `PrBriefResponse`: the stored brief with its stale flags, or `brief: null`. No model or GitHub call. | 404 for an unknown PR or one in another workspace; 422 for a non-uuid id | global limit |
+| `POST /pulls/:id/brief` | Generates synchronously, replaces the stored brief and returns it. A failed generation keeps the stored brief. | 422 `brief_no_files`; 409 `brief_generating` (one generation per PR at a time); 400 `no_api_key`; 502 `brief_model_failed` / `brief_model_output_invalid` or a classified model error; 404; 422 | 10/min per workspace (429 above it) |
+
+- **Inputs.** `BriefService.generate` (`service.ts`) assembles PR title and
+  description, linked issue (fetched from GitHub at generation time), stored
+  intent, blast radius, changed files and project specs. Each input is reported
+  as `used`, `used_stale`, `truncated` or `missing` with a reason. A missing
+  input does not fail the generation. Total input is capped at `INPUT_TOKEN_BUDGET`
+  (`constants.ts`); `CUT_ORDER` says what is cut first.
+- **Grounding.** Model output is untrusted. `domain/grounding.ts` checks every
+  risk path and review-focus `file:line` against the PR's files and new-side
+  patch ranges before anything is stored; items that fail are dropped and
+  counted in the brief metadata. Caps: `MAX_RISKS` (6), `MAX_FOCUS` (8).
+- **Cache and stale.** One brief per PR is stored in `pr_brief`
+  (`src/db/schema/reviews.ts`) with the PR head SHA and `BRIEF_GENERATOR_VERSION`
+  it was built from. `staleReasons` (`helpers.ts`) marks it stale with
+  `head_moved` or `generator_changed`; a model change is not a reason.
+- **Logging.** One `brief: generated` line per generation (`BRIEF_LOG_MESSAGE`),
+  with counts and cost but no PR text or paths.
+- **Migration `0014`.** Adds the nullable `pr_files.status` column (GitHub file
+  status). Rows synced before the migration keep `null` until the PR is synced
+  again. Run `pnpm db:migrate`.
+
+Known debt, not fixed:
+
+- `OctokitGitHubClient` calls `pulls.listFiles` with `per_page: 100` and no
+  pagination (`src/adapters/github/octokit.ts`), so a PR with more than 100
+  files is stored and briefed with only the first 100.
+- An empty-string `GITHUB_TOKEN` is not treated as unset:
+  `LocalSecretsProvider.get` uses `??` (`src/adapters/secrets/local.ts`), so it
+  blocks the fallback to `GITHUB_PAT`.
+
 ## Onboarding tour
 
 The `onboarding` module (`src/modules/onboarding/`, wired as `container.onboarding`
@@ -267,6 +314,7 @@ Diagram checked by hand against the Mermaid syntax, not rendered.
 | `EMBEDDINGS_ENABLED` | `false` | memory/RAG embeddings (OpenAI); off → **zero** OpenAI calls |
 | `REPO_INTEL_ENABLED` | `true` | repo skeleton + callers in the prompt; `false` → ripgrep-only |
 | `DEVDIGEST_CLONE_DIR` | `./clones` | imported-repo checkouts (git-ignored) |
+| `DEVDIGEST_SECRETS_PATH` | `~/.devdigest/secrets.json` | secrets file used by `LocalSecretsProvider` (`AppConfig.secretsPath`); `scripts/e2e.sh` points it at an empty temp file |
 | `LOG_LEVEL` | `info` (`silent` in test) | pino level |
 | `NODE_ENV` | `development` | `test` → silent logs + global rate-limit disabled |
 
