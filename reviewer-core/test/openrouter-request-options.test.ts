@@ -1,6 +1,8 @@
 /**
  * CR-7 / CR-11 — OpenRouterProvider forwards `signal` per request even without `transportRetries`;
- * `timeoutMs` becomes an SDK timeout only together with `transportRetries`; the client retry policy is untouched.
+ * `timeoutMs` becomes an SDK timeout only together with `transportRetries`. Without it the client
+ * behaves as before the feature (client-level 90 s timeout, maxRetries 2, no per-request timeout);
+ * bare-`timeoutMs` handling is known debt (CR-17/CR-25/CR-30/CR-31), out of scope here.
  */
 import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'vitest';
 import http from 'node:http';
