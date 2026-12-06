@@ -11,6 +11,7 @@ import intent from './intent/routes.js';
 import smartDiff from './smart-diff/routes.js';
 import conventions from './conventions/routes.js';
 import blast from './blast/routes.js';
+import onboarding from './onboarding/routes.js';
 // onion:module-imports (new-module.mjs inserts above this line)
 
 /**
@@ -39,5 +40,6 @@ export const modules: Record<string, FastifyPluginAsync> = {
   smartDiff,
   conventions,
   blast,
+  onboarding,
   // onion:module-entries (new-module.mjs inserts above this line)
 };

@@ -35,6 +35,8 @@ import { SmartDiffService } from '../modules/smart-diff/service.js';
 import { ConventionsService } from '../modules/conventions/service.js';
 import { BlastService } from '../modules/blast/service.js';
 import { BFS_DEPTH, MAX_CALLERS_PER_SYMBOL } from '../modules/repo-intel/constants.js';
+import { OnboardingRepository } from '../modules/onboarding/repository.js';
+import { OnboardingService } from '../modules/onboarding/service.js';
 // onion:module-imports (new-module.mjs inserts above this line)
 
 /** Minimal logger the container hands to services (Fastify's pino satisfies it). */
@@ -44,6 +46,7 @@ export interface ContainerLogger {
 }
 const silentLogger: ContainerLogger = { warn: () => {}, info: () => {} };
 import { ConfigError } from './errors.js';
+import { loadPromptTemplate } from './prompts.js';
 import { AgentsRepository } from '../modules/agents/repository.js';
 import { ReviewRepository } from '../modules/reviews/repository.js';
 import type { RepoIntel } from '../modules/repo-intel/types.js';
@@ -106,6 +109,7 @@ export class Container {
   private _smartDiff?: SmartDiffService;
   private _conventions?: ConventionsService;
   private _blast?: BlastService;
+  private _onboarding?: OnboardingService;
   // onion:module-fields (new-module.mjs inserts above this line)
 
   constructor(
@@ -194,6 +198,21 @@ export class Container {
       index: this.repoIntel,
       github: () => this.github(),
       limits: { maxCallersPerSymbol: MAX_CALLERS_PER_SYMBOL, maxDepth: BFS_DEPTH },
+      log: this.log,
+    }));
+  }
+
+  /** onboarding use cases, wired in the composition root (OA-C1). */
+  get onboarding(): OnboardingService {
+    return (this._onboarding ??= new OnboardingService({
+      store: new OnboardingRepository(this.db),
+      repos: this.pulls,
+      index: this.repoIntel,
+      llm: (p) => this.llm(p),
+      resolveModel: (ws) => resolveFeatureModel(this, ws, 'onboarding'),
+      countTokens: (s) => this.tokenizer.count(s),
+      systemPrompt: () => loadPromptTemplate('onboarding.system.md'),
+      jobs: this.jobs,
       log: this.log,
     }));
   }
