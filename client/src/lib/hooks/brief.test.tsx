@@ -45,7 +45,7 @@ describe("brief hooks", () => {
     await act(async () => {
       await result.current.g.mutateAsync().catch(() => {});
     });
-    expect(result.current.g.isError).toBe(true);
+    await waitFor(() => expect(result.current.g.isError).toBe(true));
     expect(result.current.q.data?.brief?.summary).toBe("Adds rate limiting to public endpoints.");
   });
 });
