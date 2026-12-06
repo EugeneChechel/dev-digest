@@ -38,8 +38,18 @@ extra slots are omitted, so `assemblePrompt` simply leaves those sections out.
 
 Exported from `src/index.ts`: `assemblePrompt` / `wrapUntrusted` (prompt),
 `groundFindings` / `groundingSummary` (grounding), `toJsonSchema` / `extractJson`
-/ `parseWithRepair` (structured output), plus the `run` entrypoint and
-`reduce`. Contracts (`Review`, `Finding`, `Verdict`, …) come from
+/ `parseWithRepair` / `StructuredOutputError` / `isStructuredOutputError`
+(structured output), `INJECTION_GUARD` (prompt), plus the `run` entrypoint and
+`reduce`.
+
+`StructuredOutputError` is thrown when the model answered but its output never
+matched the schema; use `isStructuredOutputError` to tell it from transport or
+auth failures. `StructuredRequest` (in `@devdigest/shared`) has two optional
+fields the OpenRouter client honours: `transportRetries` (HTTP retries; `0` means
+exactly one HTTP request, independent of `maxRetries`, which is the schema repair
+loop) and `signal` (cancels the in-flight request). The SDK `timeout` is passed
+per request only together with a pinned `transportRetries`; without it the
+client keeps its defaults. Contracts (`Review`, `Finding`, `Verdict`, …) come from
 `@devdigest/shared`.
 
 ## Testing

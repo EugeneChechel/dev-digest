@@ -41,6 +41,7 @@ touch the pipeline internals:
 - `getBlastRadius(repoId, files)` → impacted symbols / callers (read by `modules/blast`, see [Blast radius](#blast-radius-getblastradius)).
 - `getUnresolvedReferences(repoId, …)` → phantom-symbol detection (used by L06).
 - `getConventionSamples(repoId)` → top-ranked files for convention extraction (L02).
+- `getTourSnapshot(repoId)` → everything the onboarding tour reads in one pass: index state (`null` when there is no row), recorded repo facts, ranked files with `importedBy`/`imports` counts, edges, endpoint/cron facts and the repo map (read by `modules/onboarding`, see [Repo facts](#repo-facts-and-the-tour-snapshot)). It never reads the clone. With `REPO_INTEL_ENABLED=false` it returns `enabled: false` and empty data. A database read failure propagates, so a failed read is not mistaken for a missing index.
 
 In the starter, only `getRepoMap` / `getFileRank` / `getCallerSignatures` are
 wired — into `modules/reviews/run-executor.ts`, which adds the repo map and a
@@ -96,6 +97,30 @@ count, so precision wins over recall. Rules:
   it, so a manual **Resync** heals the index even on an unchanged SHA. `refreshIndex`
   does not pass it: Refresh stays cheap and does not start a second full pass next
   to the clone-then-index job, so a non-full index stays non-full there.
+
+## Repo facts and the tour snapshot
+
+After each index pass, `recordRepoFacts` (`pipeline/repo-facts.ts`) writes one row
+per repo to `repo_facts` (replaced every time, deleted with the repo). The facts are:
+package manager (from the root lockfile name only), root `package.json` scripts,
+Docker Compose service names, key names of `.env.example` (no values) and the
+file name, Makefile targets, a README excerpt (4,096 bytes), language counts and
+indexed/total source file counts.
+
+- Only names in the `ROOT_FACT_FILES` allowlist (`constants.ts`) that appear in
+  the walk's `rootFiles` are read. A candidate whose real path is named `.env`, or
+  that resolves outside the clone, is skipped before any read. `.env` is never read.
+- Recording never fails an index run: errors are swallowed and the index status is
+  unaffected.
+- Full indexing records facts on both exits (including `no_files`). Incremental
+  indexing records them after a changed pass. On an unchanged SHA, a plain refresh
+  writes facts only when the row is missing or predates `envFile`; **Resync**
+  (`healIncomplete: true`) always rewrites them (`recordFactsFromClone`).
+
+The facts feed the onboarding tour through `getTourSnapshot`. The existing
+`getTopFilesByRank` and `getCriticalPaths` are unchanged; the tour needs
+`imports`/`importedBy` counts and endpoint/cron files, which they do not return
+([ADR 0004](../../../docs/adr/0004-onboarding-generation-lifecycle.md)).
 
 ## Routes
 

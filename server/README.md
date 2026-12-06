@@ -84,6 +84,9 @@ flowchart TB
   subgraph BlastG["Blast radius"]
     blast["blast<br/>/pulls/:id/blast · /pulls/:id/history"]
   end
+  subgraph OnboardingG["Onboarding"]
+    onboarding["onboarding<br/>/repos/:id/onboarding"]
+  end
   subgraph Agents["Agents & skills"]
     agents["agents<br/>/agents · /agents/:id · /agents/:id/skills"]
     skills["skills<br/>/skills · /skills/:id · /skills/:id/versions<br/>/skills/import/preview"]
@@ -212,6 +215,41 @@ flowchart LR
   S --> H["helpers.ts<br/>toBlastRadius"]
   R2["routes.ts<br/>GET /pulls/:id/history"] --> S2["service.ts<br/>BlastService.priorPrs"]
   S2 -->|listMergedPullsTouching| G["adapters/github/octokit.ts<br/>OctokitGitHubClient"]
+```
+
+Diagram checked by hand against the Mermaid syntax, not rendered.
+
+## Onboarding tour
+
+The `onboarding` module (`src/modules/onboarding/`, wired as `container.onboarding`
+in `src/platform/container.ts`) stores one tour per repo in the `onboarding` table
+(`generation_*` columns hold the lifecycle). It reads the repo only through
+`repoIntel.getTourSnapshot` and never touches the clone. Why the lifecycle is built
+this way: [docs/adr/0004-onboarding-generation-lifecycle.md](docs/adr/0004-onboarding-generation-lifecycle.md).
+Specs: [server](../specs/server/M5-onboarding-generator.md), [client](../specs/client/M5-onboarding-generator.md).
+
+| Route | Returns | Errors | Rate limit |
+|---|---|---|---|
+| `GET /repos/:id/onboarding` | `OnboardingResponse`: `tour` (or `null`), `stale` and `stale_reasons` (`index_moved`, `generator_changed`), `index_sha`, `generation` (`idle`, `generating` or `failed`, `started_at`, `reasons`). Never calls a model and writes nothing. | 404 `not_found` for an unknown repo or one in another workspace; 422 for a non-uuid id | global limit |
+| `POST /repos/:id/onboarding` | 202 `OnboardingGenerateResponse`: the `generation` state. Starts the background job, or joins a live generation for the same repo. | 404; 422 | 10/min |
+
+How a generation runs:
+
+1. `POST` takes the claim (one conditional upsert) and enqueues the `onboarding-generate` job.
+2. The job re-checks the claim, reads the snapshot, picks the model with the `onboarding` feature model, and builds the deterministic sections (reading path, critical paths, diagram, how to run).
+3. It sends at most one model request for the text. A missing key, an unusable index, a model error or invalid output gives a deterministic `skeleton` tour with 0 model calls where possible. The deadline is 120 s.
+4. `finish` stores the tour. A skeleton does not replace a stored `full` or `partial` tour; the generation then ends `failed` with the reason.
+
+Reasons (`OnboardingReason` in `src/vendor/shared/contracts/onboarding.ts`) include `no_api_key`, `no_index`, `index_failed`, `index_unreadable`, `index_partial`, `index_bounded`, `repo_facts_missing`, `model_failed`, `model_output_invalid`, `generation_timeout`, `flag_off` and `unsupported_language`. Each completed generation writes one `info` log line, `onboarding: generated`, with `outcome` (`stored`, `kept_previous`, `discarded`), `llmCalls`, tokens, cost and duration. `REPO_INTEL_ENABLED=false` gives a skeleton with `flag_off`.
+
+```mermaid
+flowchart LR
+  R["routes.ts<br/>GET · POST /repos/:id/onboarding"] --> S["service.ts<br/>OnboardingService"]
+  S -->|claim · restart · finish| P["repository.ts<br/>OnboardingRepository"]
+  S -->|enqueue| J["platform/jobs.ts<br/>JobRunner"]
+  J -->|runGeneration| S
+  S -->|getTourSnapshot| I["repo-intel/service.ts<br/>RepoIntelService"]
+  S -->|completeStructured| L["adapters/llm<br/>LLMProvider"]
 ```
 
 Diagram checked by hand against the Mermaid syntax, not rendered.

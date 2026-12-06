@@ -1,0 +1,33 @@
+# ADR 0004: Onboarding tour generation: background job, conditional claim, one model request
+
+**Status:** accepted · **Date:** 2026-12-06 · **Scope:** `server/` (`src/modules/onboarding/`, `src/modules/repo-intel/`, `src/platform/jobs.ts`, `src/adapters/llm/`), `reviewer-core/` (`src/llm/openrouter.ts`)
+
+## Context
+
+The onboarding tour (`GET`/`POST /repos/:id/onboarding`) needs one model call that can take a minute. The requirements are: `GET` never calls a model, at most one provider request per generation (no HTTP retry, no schema repair), one live generation per repo, a failed generation never destroys a stored tour, and a stuck generation frees its slot on its own. The `JobRunner` (`platform/jobs.ts`) retries a failing handler and its timeout only rejects the handler's promise; it does not cancel the handler.
+
+## Decision
+
+1. **Job, not request.** `POST` returns 202 with the generation state (`OnboardingService.startGeneration`) and enqueues the `onboarding-generate` job. The client polls `GET`. `GET` reads the row and the index state and writes nothing (`getTour`).
+2. **Claim and finish are single conditional statements.** `OnboardingRepository.claim` is one `INSERT … ON CONFLICT DO UPDATE … WHERE`: the slot is taken unless a `generating` row is younger than the deadline. A second `POST` during a live generation joins it (same `generation_id`, same `started_at`). `finish` is one `UPDATE … WHERE generation_id = $1 AND generation_state = 'generating' AND <deadline base> >= $notBefore`. It returns `false` when the claim was replaced or expired, and then the result is dropped (log outcome `discarded`). The model call runs outside any transaction.
+3. **Deadline of 120 s, counted by the application clock.** The base is `coalesce(generation_job_started_at, generation_started_at)`: the job's real start, or the claim time until the job starts (the queue is shared, so a long wait must not eat the window). The handler records `generation_job_started_at` through `restart`. Every bound (`staleBefore`, `notBefore`, the `restart` window) is a timestamp computed by the service from its own `now()` and passed to SQL as a parameter. The database `now()` is never compared with it (CR-18), so the service's fake clock drives both the unit tests and the integration tests. `GET` shows a `generating` row older than the deadline as `failed` with `generation_timeout` (`generationView`).
+4. **Re-check before the call.** `runGeneration` checks the claim at the start and again right before the provider call (`ownsClaim`). A job with another `generation_id`, or one past the deadline, makes 0 calls and logs `discarded`. The model timeout is `min(60 s, remaining window − 2 s)`; under 5 s the call is not started (`effectiveModelTimeout`).
+5. **JobRunner timeout 132 s for this kind.** `JOB_HANDLER_TIMEOUT_MS` = 120 s deadline + 2 s finish reserve + 10 s slack, registered per kind through `JobRunner.register(kind, handler, { timeoutMs })`. A `TimeoutError` has no `status` or `code`, so `withRetry` does not retry it. The handler is not cancelled by the runner; the 132 s bound makes a generation that runs to its limit still finish before the `jobs` row is marked failed. `runGeneration` never throws, so the runner never retries it.
+6. **Exactly one request to the provider.** The call passes `maxRetries: 0` (no schema repair), `transportRetries: 0` (no HTTP retry) and `timeoutMs`, wrapped in `withTimeout` with an `AbortSignal` that is aborted on failure. `transportRetries` is a new optional field of `StructuredRequest` (`vendor/shared/adapters.ts`); the OpenRouter client (`reviewer-core`) and the OpenAI and Anthropic adapters pass it, together with the SDK `timeout`, to the SDK per request. `undefined` keeps the old behaviour.
+7. **Two different index failures.** A snapshot that cannot be read (a DB error from `getTourSnapshot`) finishes the generation as `failed` with `index_unreadable`, keeps the previous tour, makes 0 calls, and the client offers **Retry**. An index that exists but is `failed` or `degraded` gives `index_failed` and **Resync**. A missing row gives `no_index` (a skeleton) and **Resync**.
+8. **A skeleton never replaces a full or partial tour** (`decideOutcome`). A kept tour records only the first failure reason in the generation state.
+9. **One log line per generation.** `onboarding: generated` is written in `finally` with `outcome` = `stored` | `kept_previous` | `discarded`, `llmCalls` 0 or 1, tokens, cost and duration. A failed `enqueue` also logs `discarded` after `finish(failed)`.
+10. **`getTourSnapshot`, not the existing rank methods.** `getTopFilesByRank` returns paths only and filters by junk patterns, not by the tour's exclusion table, and gives no `imports`/`importedBy`. `getCriticalPaths` returns import chains, not files with endpoints, crons and entry points. One snapshot gives one consistent read and one entry point of the facade. Both methods are unchanged.
+11. **The price book is not a model call.** On OpenRouter without `usage.cost`, `priceBook.estimate` can start a lazy `GET /models` refresh (`platform/price-book.ts`). The one-request rule counts completion requests only, so this refresh does not count.
+
+## Consequences
+
+- A restart during a generation leaves a `generating` row. It reads as `failed` / `generation_timeout` after 120 s, and the next `POST` takes the slot over; there is no sweeper.
+- The deadline and the `jobs` timeout are two clocks. A job that waits in the queue keeps its 120 s from its start, but a claim that waits longer than 120 s without a job start is expired by the base `generation_started_at`.
+- The instance clock decides expiry, so several API instances with skewed clocks would disagree about it. The product runs one local instance.
+- `generation_job_started_at` (migration `0013`) and the other lifecycle columns (migration `0012`) are on the `onboarding` row. A stored tour has `json` null until the first generation finishes.
+- Tests: `test/onboarding-service.test.ts`, `test/onboarding-service-lifecycle.test.ts`, `test/onboarding.it.test.ts`, `test/onboarding-lifecycle.it.test.ts`, `test/llm-transport.test.ts`, `test/llm-transport-options.test.ts`, and `reviewer-core/test/openrouter-transport.test.ts`.
+
+## Follow-up
+
+Known debt outside this feature, not solved here (CR-17, CR-25, CR-30, CR-31): a bare `timeoutMs` without `transportRetries` behaves as before the feature. On OpenRouter the SDK ignores it, and on OpenAI and Anthropic the request keeps running after `withTimeout` rejects. Only callers that pin `transportRetries` (the onboarding generation) get a per-request SDK timeout and a single HTTP request.

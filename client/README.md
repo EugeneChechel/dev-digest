@@ -26,6 +26,7 @@ flowchart TD
   ROOT["/"] -->|"useRepos → GET /repos"| PULLS["/repos/:repoId/pulls<br/>PR list"]
   ONB["/onboarding<br/>add repo"] -->|"POST /repos"| API[("Fastify API")]
   PULLS --> PR["/pulls/:number<br/>review detail<br/>(overview · diff · findings)"]
+  TOUR["/repos/:repoId/tour<br/>onboarding tour"] -->|"GET · POST /repos/:id/onboarding"| API
 
   AGENTS["/agents"] --> AGENT["/agents/:id<br/>editor (config)"]
   SETTINGS["/settings/:section<br/>API keys · models"]
@@ -39,6 +40,28 @@ flowchart TD
 Cross-cutting chrome lives in `src/components/app-shell` (nav, breadcrumbs,
 `g`-then-key shortcuts). Pages are thin; feature logic sits in colocated
 `_components/<Name>/` folders, each with its own `*.test.tsx`.
+
+## Onboarding tour
+
+`/repos/:repoId/tour` (`src/app/repos/[repoId]/tour/page.tsx`) renders
+`OnboardingTourView`. Nav item "Onboarding Tour" sits after Pull Requests, with
+the `g o` shortcut (`src/vendor/ui/nav.ts`). Spec:
+[SPEC-16](../specs/client/M5-onboarding-generator.md).
+
+- Data comes only from `src/lib/hooks/onboarding.ts`: `useOnboardingTour` polls
+  `GET /repos/:id/onboarding` every 2 s while `generation.state` is `generating`,
+  and `useGenerateOnboarding` sends the only `POST`.
+- `repoId` `_` shows the pick-a-repo state without a request; an unknown repo id
+  shows not-found.
+- Reasons map to one recovery action (`REASON_RECOVERY` in
+  `OnboardingTourView/constants.ts`): add a key, Resync (`no_index`,
+  `index_failed`, `index_partial`, `repo_facts_missing`) or Retry
+  (`model_failed`, `model_output_invalid`, `generation_timeout`,
+  `index_unreadable`).
+- A stale tour shows a banner with Regenerate. Mermaid diagrams render with
+  `securityLevel: "strict"`; "Copy as Markdown" replaces a share link.
+- Copy is in `messages/en/onboarding.json`; the displayed model comes from
+  `src/lib/feature-models.ts` unless settings override it.
 
 ## Files changed tab (Smart Diff)
 
