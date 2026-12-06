@@ -10,6 +10,8 @@ Never edit or delete entries in a session; supersede with a new dated entry. Pru
 ## What Doesn't Work
 - **2026-11-29 · Building a service + repository inside routes.ts** → fails depcruise oa-routes-thin (routes may not import a repository) → ALWAYS wire services as a Container getter (container.pulls); Container takes app.log as its 4th constructor arg for that. _(evidence: src/platform/container.ts `get pulls`, src/app.ts)_
 - **2026-12-03 · Refresh does not heal a partial repo-intel index; only Resync does** → incremental keeps 'full' only if the prior state was full and a same-SHA run just touches updated_at, so partial was sticky; runIncremental now rebuilds a non-full index only with opts.healIncomplete, which only resyncRepo passes (Refresh already runs clone→full index and must stay cheap) → ALWAYS use POST /repos/:id/resync to repair a partial/degraded index, NEVER pass healIncomplete from refresh/poll paths. _(evidence: src/modules/repo-intel/pipeline/incremental.ts `runIncremental`, src/modules/repo-intel/service.ts `resyncRepo`)_
+- **2026-12-06 · Feature-local fixes to the bare-`timeoutMs` path of the LLM adapters break other callers** → intent/review rely on that path (OpenRouter has no outer cap and only SDK retries; OpenAI/Anthropic `withTimeout` caps the wait, not the HTTP request), so each change for onboarding reopened review for 4 rounds → NEVER change adapter behaviour without `transportRetries` inside a feature; scope new rules to the `transportRetries` branch and fix the bare path as its own task. _(evidence: reviewer-core/src/llm/openrouter.ts, server/src/adapters/llm/anthropic.ts)_
+- **2026-12-06 · Mixing DB `now()` and the app clock in one deadline check** → a claim judged live by GET (app clock) can be judged expired by SQL `now()` when the clocks drift (Docker on macOS), so the generation sticks in `generating` → ALWAYS compute deadline bounds in the app from the passed `now` and bind them as `::timestamptz`. _(evidence: server/src/modules/onboarding/repository.ts `restart`)_
 
 ## Codebase Patterns
 - **`@devdigest/shared` exists twice** (`server/src/vendor/shared` and `client/src/vendor/shared`) and the copies have drifted → reviewer-core reads the **server** copy → when you change a contract used by both sides, update both and diff them.
@@ -37,6 +39,7 @@ Never edit or delete entries in a session; supersede with a new dated entry. Pru
 
 ## Recurring Errors & Fixes
 - **API errors on first run (`relation ... does not exist`)** → migrations don't run on boot → run `pnpm db:migrate`.
+- **2026-12-06 · reviews.it.test.ts "M1 run cost" flakes under full `--it` load** → run-executor sets `status: 'done'` before `saveRunTrace`, so the test's GET trace can 404 (`trace.stats` undefined); it passes alone → rerun the file alone before blaming your change; the race itself is open debt. _(evidence: server/src/modules/reviews/run-executor.ts `execute`)_
 
 ## Session Notes
 - **2026-11-29** · Whole-repo analysis with skills → docs/improvement-plan.md (phased plan: shared drift, transactions, route→service→repo, FK indexes, client architecture).
@@ -46,5 +49,6 @@ Never edit or delete entries in a session; supersede with a new dated entry. Pru
 - **2026-11-29** · Agent dry-runs (plan review-test-doc-agents step 11): added root .nvmrc + nvm exec path for depcruise.
 - **2026-12-03** · M4 Blast Radius: blast module (GET /pulls/:id/blast, /history), repo-intel BFS to BFS_DEPTH with per-symbol cap, no clone fallback, incremental indexer fixes (deleted files, Resync-only healing); full planner→implementer(A/B/14)→test-writer→reviewers pipeline.
 - 2026-12-05 · SDD pipeline audit: added scripts/check.sh (fast/full), /run-plan, /new-spec; noted that typecheck does not cover test/.
+- **2026-12-06** · Onboarding Generator fix rounds 3–4: adapter timeout changes reverted to base, clock-consistent restart, index_unreadable reason; 3 insights.
 
 ## Open Questions
