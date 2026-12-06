@@ -41,6 +41,7 @@ d('onboarding lifecycle (Testcontainers pg)', () => {
   let repoId: string;
   let snap: TourSnapshot;
   let llm: MockLLMProvider;
+  let indexUnreadable = false;
 
   const makeApp = () =>
     buildApp({
@@ -49,7 +50,7 @@ d('onboarding lifecycle (Testcontainers pg)', () => {
       overrides: {
         embedder: new MockEmbedder(),
         git: new MockGitClient(),
-        repoIntel: { getIndexState: async () => ({ lastIndexedSha: 'sha1' }), getTourSnapshot: async () => snap } as unknown as RepoIntel,
+        repoIntel: { getIndexState: async () => ({ lastIndexedSha: 'sha1' }), getTourSnapshot: async () => { if (indexUnreadable) throw new Error('index read failed'); return snap; } } as unknown as RepoIntel,
         llm: { openrouter: llm },
       },
     });
@@ -74,6 +75,7 @@ d('onboarding lifecycle (Testcontainers pg)', () => {
   });
   beforeEach(async () => {
     snap = snapshot();
+    indexUnreadable = false;
     llm = new MockLLMProvider('openai', { structured: text });
     const name = `ob2-${Math.random().toString(36).slice(2, 8)}`;
     const [r] = await pg.handle.db.insert(t.repos).values({ workspaceId, owner: 'acme', name, fullName: `acme/${name}` }).returning();
@@ -117,6 +119,28 @@ d('onboarding lifecycle (Testcontainers pg)', () => {
     const res = (await app.inject({ method: 'GET', url: `/repos/${repoId}/onboarding` })).json();
     expect(res).toMatchObject({ stale: false, stale_reasons: [] });
     expect(res.tour.metadata.model).toBe('someone/else-model');
+  });
+
+  // CR-28: the "index could not be read" branch (AC-77, AC-75) on real Postgres.
+  it('unreadable index on Generate: failed/index_unreadable, stored tour untouched, no model call (AC-77, AC-75)', async () => {
+    const app = await makeApp();
+    await app.inject({ method: 'POST', url: `/repos/${repoId}/onboarding` });
+    const done = await waitNotGenerating(app);
+    expect(done.generation.state).not.toBe('failed');
+    expect(done.tour).toBeTruthy();
+    const modelCalls = () => llm.calls.filter((c) => c.method === 'completeStructured').length;
+    const callsBefore = modelCalls();
+    const [rowBefore] = await pg.handle.db.select().from(t.onboarding).where(eq(t.onboarding.repoId, repoId));
+
+    indexUnreadable = true;
+    await app.inject({ method: 'POST', url: `/repos/${repoId}/onboarding` });
+    const res = await waitNotGenerating(app);
+
+    expect(res.generation).toMatchObject({ state: 'failed', reasons: ['index_unreadable'] });
+    expect(res.tour).toEqual(done.tour);
+    expect(modelCalls()).toBe(callsBefore);
+    const [rowAfter] = await pg.handle.db.select().from(t.onboarding).where(eq(t.onboarding.repoId, repoId));
+    expect(rowAfter!.json).toEqual(rowBefore!.json);
   });
 
   // CR-18: the restart window is measured against the passed `now` (app clock), not the DB clock.
