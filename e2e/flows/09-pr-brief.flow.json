@@ -1,0 +1,17 @@
+{
+  "name": "PR Brief: Overview offers Generate brief and a missing API key is explained",
+  "description": "From the seeded repo's PR list, open PR #482, find the PR Brief block above INTENT and Blast radius, click 'Generate brief' and confirm the missing-key message (no model call, nothing stored). Allowed exception to the read-only rule, like 08-onboarding-tour: the click only hits the ephemeral hermetic DB and fails with no_api_key before any model call - it assumes NO API key is configured (hermetic CI; if ~/.devdigest/secrets.json or the environment holds a key, the click would start a real generation, so run it only via ./scripts/e2e.sh on a machine without keys). Q-1 closed with the plan's fallback: a deep link needs the repoId, which a flow cannot read from the URL, so AC-12/13/21/25 (focus click, expand, line highlight, Back) are proved by unit tests (BriefCard.test.tsx, DiffTab.deeplink.test.tsx), not here.",
+  "steps": [
+    { "cmd": ["open", "{BASE}/"], "label": "load the app root" },
+    { "cmd": ["wait", "--url", "/pulls"], "label": "land on the PR list" },
+    { "cmd": ["find", "text", "Add rate limiting to public API endpoints", "click"], "label": "open the PR row" },
+    { "cmd": ["wait", "--url", "/pulls/482"], "label": "navigate to the PR detail route" },
+    { "cmd": ["wait", "--load", "networkidle"], "label": "PR detail data settles" },
+    { "cmd": ["wait", "--text", "A short summary of what this PR changes"], "label": "PR Brief block shows its description (no brief stored)" },
+    { "cmd": ["wait", "--text", "Intent"], "label": "INTENT card stays next to the brief block" },
+    { "cmd": ["find", "role", "button", "click", "--name", "Generate brief"], "label": "start the generation" },
+    { "cmd": ["wait", "--text", "API key in Settings"], "label": "missing-key message names the fix" },
+    { "cmd": ["find", "role", "link", "click", "--name", "Open Settings"], "label": "the message links to Settings" },
+    { "cmd": ["wait", "--url", "/settings"], "label": "Settings page opens" }
+  ]
+}
