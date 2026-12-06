@@ -50,6 +50,7 @@ export function DiffTab({ prId, pr, repoFullName, canComment, focus }: DiffTabPr
     () => (smart.data ? buildRenderGroups(smart.data, files, allFindings) : null),
     [smart.data, files, allFindings],
   );
+  const focusMissing = !!focus && !files.some((f) => f.path === focus.file);
   const toggleCount = (comments?.length ?? 0) + allFindings.length;
 
   const commenting: DiffCommentApi = {
@@ -115,6 +116,11 @@ export function DiffTab({ prId, pr, repoFullName, canComment, focus }: DiffTabPr
       >
         {t("diffTab.title", { count: filesCount })}
       </SectionLabel>
+      {focusMissing && (
+        <p role="status" className="mb-2 text-xs text-text-secondary">
+          {t("diffTab.fileNotInPr")}
+        </p>
+      )}
       {order === "original" || !groups ? (
         <>
           {order === "smart" && smart.isError && (

@@ -53,3 +53,8 @@ export function droppedTotal(meta: Pick<BriefMetadata, "dropped">): number {
 export function staleKeys(reasons: BriefStaleReason[]): string[] {
   return reasons.map((r) => `stale.${r}`);
 }
+
+/** True when `path` is one of the PR's changed files (exact, case-sensitive). */
+export function isPrFile(files: ReadonlyArray<{ path: string }>, path: string): boolean {
+  return files.some((f) => f.path === path);
+}

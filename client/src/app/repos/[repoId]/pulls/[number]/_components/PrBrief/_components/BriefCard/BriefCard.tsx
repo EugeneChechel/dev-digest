@@ -7,21 +7,23 @@ import { useTranslations } from "next-intl";
 import { Badge, Button, Icon, Skeleton } from "@devdigest/ui";
 import type { PrBriefRecord } from "@devdigest/shared";
 import { useGenerateBrief, usePrBrief } from "@/lib/hooks/brief";
+import { usePullDetail } from "@/lib/hooks/core";
 import { buildDiffDeepLink } from "@/lib/pr-deep-link";
-import { generationErrorKey, staleKeys } from "./helpers";
+import { generationErrorKey, isPrFile, staleKeys } from "./helpers";
 import { BriefStatus } from "./_components/BriefStatus";
 import { RiskRow } from "./_components/RiskRow";
 
 const CARD = "bg-bg-elevated border border-border rounded-lg p-4 flex flex-col gap-3";
 const SECTION_LABEL = "text-xs font-semibold uppercase tracking-wide text-text-muted mb-1.5";
 
-function BriefBody({ brief }: { brief: PrBriefRecord }) {
+function BriefBody({ brief, prId }: { brief: PrBriefRecord; prId: string }) {
   const t = useTranslations("brief.card");
   const router = useRouter();
   const pathname = usePathname();
   const search = useSearchParams();
+  const files = usePullDetail(prId).data?.files ?? [];
 
-  const openFocus = (file: string, line: number) =>
+  const openFile = (file: string, line?: number) =>
     router.push(buildDiffDeepLink(pathname, new URLSearchParams(search?.toString() ?? ""), file, line));
 
   return (
@@ -35,7 +37,7 @@ function BriefBody({ brief }: { brief: PrBriefRecord }) {
         ) : (
           <ul className="m-0 p-0 list-none flex flex-col gap-1.5">
             {brief.risks.map((r, i) => (
-              <RiskRow key={`${r.title}:${i}`} risk={r} />
+              <RiskRow key={`${r.title}:${i}`} risk={r} isPrFile={(p) => isPrFile(files, p)} onOpenFile={(p) => openFile(p)} />
             ))}
           </ul>
         )}
@@ -51,7 +53,7 @@ function BriefBody({ brief }: { brief: PrBriefRecord }) {
               <li key={`${f.file}:${f.line}:${i}`}>
                 <button
                   type="button"
-                  onClick={() => openFocus(f.file, f.line)}
+                  onClick={() => openFile(f.file, f.line)}
                   className="text-left break-all rounded cursor-pointer bg-transparent border-0 p-0 text-inherit focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent"
                 >
                   <span className="font-mono text-text-primary">
@@ -145,7 +147,7 @@ export function BriefCard({ prId }: { prId: string }) {
           </Button>
         </div>
       ) : brief ? (
-        <BriefBody brief={brief} />
+        <BriefBody brief={brief} prId={prId} />
       ) : (
         <div className="flex flex-col items-start gap-3 text-sm text-text-secondary">
           <span>{t("description")}</span>
