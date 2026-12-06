@@ -133,5 +133,7 @@ export const onboarding = pgTable('onboarding', {
   /** Claim token of the generation that currently owns the row. */
   generationId: uuid('generation_id'),
   generationStartedAt: timestamp('generation_started_at', { withTimezone: true }),
+  /** When the job actually started; the 120 s deadline counts from here (from generation_started_at until then). */
+  generationJobStartedAt: timestamp('generation_job_started_at', { withTimezone: true }),
   generationReasons: jsonb('generation_reasons').notNull().default([]),
 });

@@ -28,7 +28,7 @@ class MemStore implements OnboardingStore {
   }
   async claim(repoId: string, genId: string, now: Date, staleBefore: Date): Promise<ClaimResult> {
     const r = this.row;
-    const live = r && r.generationState === 'generating' && r.generationStartedAt && r.generationStartedAt >= staleBefore;
+    const live = r && r.generationState === 'generating' && r.generationStartedAt && (r.generationJobStartedAt ?? r.generationStartedAt)! >= staleBefore;
     if (live) return { claimed: false, current: r };
     this.row = {
       repoId,
@@ -36,6 +36,7 @@ class MemStore implements OnboardingStore {
       generationState: 'generating',
       generationId: genId,
       generationStartedAt: now,
+      generationJobStartedAt: null,
       generationReasons: [],
     };
     return { claimed: true, current: this.row };
@@ -43,14 +44,16 @@ class MemStore implements OnboardingStore {
   async restart(_repoId: string, genId: string, now: Date, notBefore: Date): Promise<boolean> {
     const r = this.row;
     if (!r || r.generationState !== 'generating' || r.generationId !== genId) return false;
-    if (!r.generationStartedAt || r.generationStartedAt < notBefore) return false;
-    this.row = { ...r, generationStartedAt: now };
+    const base = r.generationJobStartedAt ?? r.generationStartedAt;
+    if (!base || base < notBefore) return false;
+    this.row = { ...r, generationJobStartedAt: now };
     return true;
   }
   async finish(_repoId: string, genId: string, notBefore: Date, input: FinishInput): Promise<boolean> {
     const r = this.row;
     if (!r || r.generationState !== 'generating' || r.generationId !== genId) return false;
-    if (!r.generationStartedAt || r.generationStartedAt < notBefore) return false;
+    const base = r.generationJobStartedAt ?? r.generationStartedAt;
+    if (!base || base < notBefore) return false;
     this.row = {
       ...r,
       json: 'tourJson' in input ? input.tourJson : r.json,

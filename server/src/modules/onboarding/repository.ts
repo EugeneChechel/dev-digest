@@ -1,4 +1,4 @@
-import { and, eq, gte, lt, ne, or } from 'drizzle-orm';
+import { and, eq, ne, or, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { OnboardingReason } from '@devdigest/shared';
 import type { Db } from '../../db/client.js';
@@ -19,9 +19,13 @@ function toStoredRow(row: OnboardingRow): StoredOnboardingRow {
     generationState: row.generationState,
     generationId: row.generationId,
     generationStartedAt: row.generationStartedAt,
+    generationJobStartedAt: row.generationJobStartedAt,
     generationReasons: reasons.success ? reasons.data : [],
   };
 }
+
+/** The deadline base: the job start, or the claim time until the job starts. */
+const deadlineBase = sql`coalesce(${t.onboarding.generationJobStartedAt}, ${t.onboarding.generationStartedAt})`;
 
 /** onboarding — data access for `onboarding` (owned by this module). One row per repo. */
 export class OnboardingRepository implements OnboardingStore {
@@ -42,6 +46,7 @@ export class OnboardingRepository implements OnboardingStore {
       generationState: 'generating' as const,
       generationId,
       generationStartedAt: now,
+      generationJobStartedAt: null,
       generationReasons: [],
     };
     const [row] = await this.db
@@ -52,7 +57,7 @@ export class OnboardingRepository implements OnboardingStore {
         set: taken,
         setWhere: or(
           ne(t.onboarding.generationState, 'generating'),
-          lt(t.onboarding.generationStartedAt, staleBefore),
+          sql`${deadlineBase} < ${staleBefore.toISOString()}::timestamptz`,
         ),
       })
       .returning();
@@ -60,17 +65,17 @@ export class OnboardingRepository implements OnboardingStore {
     return { claimed: false, current: (await this.find(repoId)) ?? null };
   }
 
-  /** One conditional UPDATE: the deadline counts from the job's real start, never from a lost claim. */
+  /** One conditional UPDATE: records the job's real start (the deadline base); `generation_started_at` stays the claim time. */
   async restart(repoId: string, generationId: string, now: Date, notBefore: Date): Promise<boolean> {
     const rows = await this.db
       .update(t.onboarding)
-      .set({ generationStartedAt: now })
+      .set({ generationJobStartedAt: now })
       .where(
         and(
           eq(t.onboarding.repoId, repoId),
           eq(t.onboarding.generationId, generationId),
           eq(t.onboarding.generationState, 'generating'),
-          gte(t.onboarding.generationStartedAt, notBefore),
+          sql`${deadlineBase} >= ${notBefore.toISOString()}::timestamptz`,
         ),
       )
       .returning({ repoId: t.onboarding.repoId });
@@ -95,7 +100,7 @@ export class OnboardingRepository implements OnboardingStore {
           eq(t.onboarding.repoId, repoId),
           eq(t.onboarding.generationId, generationId),
           eq(t.onboarding.generationState, 'generating'),
-          gte(t.onboarding.generationStartedAt, notBefore),
+          sql`${deadlineBase} >= ${notBefore.toISOString()}::timestamptz`,
         ),
       )
       .returning({ repoId: t.onboarding.repoId });

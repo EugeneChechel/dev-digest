@@ -64,7 +64,10 @@ export interface StoredOnboardingRow {
   json: unknown;
   generationState: OnboardingGenerationState;
   generationId: string | null;
+  /** Claim time (POST); served to the client as `started_at`, never changes until finish. */
   generationStartedAt: Date | null;
+  /** Job start; the deadline counts from here, or from `generationStartedAt` until the job starts. */
+  generationJobStartedAt: Date | null;
   generationReasons: OnboardingReason[];
 }
 

@@ -20,22 +20,24 @@ class MemStore implements OnboardingStore {
   }
   async claim(repoId: string, genId: string, now: Date, staleBefore: Date): Promise<ClaimResult> {
     const r = this.row;
-    const live = r && r.generationState === 'generating' && r.generationStartedAt && r.generationStartedAt >= staleBefore;
+    const live = r && r.generationState === 'generating' && r.generationStartedAt && (r.generationJobStartedAt ?? r.generationStartedAt)! >= staleBefore;
     if (live) return { claimed: false, current: r };
-    this.row = { repoId, json: r?.json ?? null, generationState: 'generating', generationId: genId, generationStartedAt: now, generationReasons: [] };
+    this.row = { repoId, json: r?.json ?? null, generationState: 'generating', generationId: genId, generationStartedAt: now, generationJobStartedAt: null, generationReasons: [] };
     return { claimed: true, current: this.row };
   }
   async restart(_r: string, genId: string, now: Date, notBefore: Date) {
     const r = this.row;
     if (!r || r.generationState !== 'generating' || r.generationId !== genId) return false;
-    if (!r.generationStartedAt || r.generationStartedAt < notBefore) return false;
-    this.row = { ...r, generationStartedAt: now };
+    const base = r.generationJobStartedAt ?? r.generationStartedAt;
+    if (!base || base < notBefore) return false;
+    this.row = { ...r, generationJobStartedAt: now };
     return true;
   }
   async finish(_r: string, genId: string, notBefore: Date, input: FinishInput) {
     const r = this.row;
     if (!r || r.generationState !== 'generating' || r.generationId !== genId) return false;
-    if (!r.generationStartedAt || r.generationStartedAt < notBefore) return false;
+    const base = r.generationJobStartedAt ?? r.generationStartedAt;
+    if (!base || base < notBefore) return false;
     this.row = { ...r, json: 'tourJson' in input ? input.tourJson : r.json, generationState: input.state, generationReasons: input.reasons };
     return true;
   }
@@ -115,7 +117,7 @@ describe('deadline counts from the job start (CR-1)', () => {
     await h.svc.runGeneration(h.enqueued[0] as never);
     expect(calls(h.llm)).toHaveLength(1);
     expect((calls(h.llm)[0]!.req as { timeoutMs: number }).timeoutMs).toBe(MODEL_TIMEOUT_MS);
-    expect(h.store.row!.generationStartedAt!.getTime()).toBe(jobStart);
+    expect(h.store.row!.generationJobStartedAt!.getTime()).toBe(jobStart);
     expect(h.logs.at(-1)).toMatchObject({ outcome: 'stored' });
   });
 

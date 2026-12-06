@@ -1,0 +1,1 @@
+ALTER TABLE "onboarding" ADD COLUMN "generation_job_started_at" timestamp with time zone;

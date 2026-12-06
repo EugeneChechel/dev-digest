@@ -90,11 +90,17 @@ export function staleReasons(
   return reasons;
 }
 
+/** The instant the 120 s deadline counts from: the job start, or the claim until the job starts. */
+function deadlineBase(row: StoredOnboardingRow): Date | null {
+  return row.generationJobStartedAt ?? row.generationStartedAt;
+}
+
 /** True when `row` is the live generation `generationId` at time `nowMs`. */
 export function ownsClaim(row: StoredOnboardingRow | undefined | null, generationId: string, nowMs: number): boolean {
   if (!row || row.generationState !== 'generating' || row.generationId !== generationId) return false;
-  if (!row.generationStartedAt) return false;
-  return nowMs - row.generationStartedAt.getTime() < GENERATION_TIMEOUT_MS;
+  const base = deadlineBase(row);
+  if (!base) return false;
+  return nowMs - base.getTime() < GENERATION_TIMEOUT_MS;
 }
 
 /** The generation state as served by GET. A generating row older than 120 s reads as failed (AC-22). */
@@ -102,7 +108,8 @@ export function generationView(row: StoredOnboardingRow | undefined | null, nowM
   if (!row || row.generationState === 'idle') return { state: 'idle', started_at: null, reasons: [] };
   const startedAt = row.generationStartedAt ? row.generationStartedAt.toISOString() : null;
   if (row.generationState === 'generating') {
-    const expired = !row.generationStartedAt || nowMs - row.generationStartedAt.getTime() >= GENERATION_TIMEOUT_MS;
+    const base = deadlineBase(row);
+    const expired = !base || nowMs - base.getTime() >= GENERATION_TIMEOUT_MS;
     return expired
       ? { state: 'failed', started_at: startedAt, reasons: ['generation_timeout'] }
       : { state: 'generating', started_at: startedAt, reasons: [] };

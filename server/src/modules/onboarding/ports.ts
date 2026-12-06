@@ -11,13 +11,13 @@ export interface OnboardingStore {
   claim(repoId: string, generationId: string, now: Date, staleBefore: Date): Promise<ClaimResult>;
   /**
    * Restart the 120 s deadline when the job actually starts (the queue is shared):
-   * sets `generation_started_at = now` only while `generationId` still owns a
-   * generating row that started at or after `notBefore`. False when it no longer owns it.
+   * sets `generation_job_started_at = now` (never `generation_started_at`) only while
+   * `generationId` still owns a generating row whose deadline base is at or after `notBefore`. False when it no longer owns it.
    */
   restart(repoId: string, generationId: string, now: Date, notBefore: Date): Promise<boolean>;
   /**
-   * Apply a result only while `generationId` still owns the row and started at or
-   * after `notBefore`. Returns false when the result was not applied.
+   * Apply a result only while `generationId` still owns the row and whose deadline base (job start,
+   * else claim) is at or after `notBefore`. Returns false when the result was not applied.
    */
   finish(repoId: string, generationId: string, notBefore: Date, input: FinishInput): Promise<boolean>;
 }
