@@ -33,3 +33,6 @@ export const SEVERITY_TEXT_CLASS: Record<Severity, string> = {
 
 /** Dot colour when there is nothing to flag (muted). */
 export const NO_FINDINGS_DOT_CLASS = "bg-text-muted";
+
+/** Highlight of the deep-link target line (token classes; focus ring is the outline). */
+export const TARGET_LINE_CLASS = "bg-accent-bg outline outline-2 -outline-offset-2 outline-accent";

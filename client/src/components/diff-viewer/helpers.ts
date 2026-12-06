@@ -81,3 +81,8 @@ export function partitionFindings(
   offPatch.sort(bySeverityDesc);
   return { matched, offPatch };
 }
+
+/** Index in `lines` of the new-side line `line` (added or context), or -1 when the diff does not contain it. */
+export function findNewSideLine(lines: Line[], line: number): number {
+  return lines.findIndex((ln) => (ln.kind === "add" || ln.kind === "ctx") && ln.newNo === line);
+}

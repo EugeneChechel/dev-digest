@@ -7,7 +7,7 @@ import { useTranslations } from "next-intl";
 import type { FindingRecord } from "@devdigest/shared";
 import { commentTargetFor, type CommentThread, type DiffCommentApi, cs } from "../comments";
 import { type Line, highestSeverity } from "../helpers";
-import { SEVERITY_STRIPE_CLASS, SEVERITY_TEXT_CLASS } from "../constants";
+import { SEVERITY_STRIPE_CLASS, SEVERITY_TEXT_CLASS, TARGET_LINE_CLASS } from "../constants";
 import type { DiffFindingApi } from "../findings";
 import { s, lineRowFor, lineSignFor } from "../styles";
 import { CommentThreadView } from "../CommentThreadView";
@@ -20,6 +20,8 @@ export function CodeLine({
   commenting,
   lineFindings,
   findings,
+  isTarget = false,
+  rowRef,
 }: {
   ln: Line;
   path: string;
@@ -27,6 +29,9 @@ export function CodeLine({
   commenting?: DiffCommentApi;
   lineFindings?: FindingRecord[];
   findings?: DiffFindingApi;
+  /** Deep-link target line: highlighted and focusable. */
+  isTarget?: boolean;
+  rowRef?: React.Ref<HTMLDivElement>;
 }) {
   const t = useTranslations("shell");
   const [hover, setHover] = React.useState(false);
@@ -51,7 +56,12 @@ export function CodeLine({
       onMouseEnter={() => setHover(true)}
       onMouseLeave={() => setHover(false)}
     >
-      <div style={lineRowFor(ln.kind)} className={sev ? SEVERITY_STRIPE_CLASS[sev] : undefined}>
+      <div
+        ref={rowRef}
+        style={lineRowFor(ln.kind)}
+        className={[sev ? SEVERITY_STRIPE_CLASS[sev] : "", isTarget ? TARGET_LINE_CLASS : ""].filter(Boolean).join(" ") || undefined}
+        {...(isTarget ? { tabIndex: -1, role: "group", "aria-label": t("diffViewer.targetLine") } : {})}
+      >
         <span className="mono tnum" style={{ ...s.lineNo, position: "relative" }}>
           {showAdd && target && (
             <button

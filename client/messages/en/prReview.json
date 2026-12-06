@@ -127,6 +127,7 @@
     "title": "Files changed · {count} files",
     "showComments": "Show comments ({count})",
     "hideComments": "Hide comments ({count})",
-    "postFailed": "Couldn't post the comment to GitHub."
+    "postFailed": "Couldn't post the comment to GitHub.",
+    "fileNotInPr": "File not in this PR's diff"
   }
 }

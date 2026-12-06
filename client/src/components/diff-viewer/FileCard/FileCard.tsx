@@ -8,7 +8,7 @@ import { Icon } from "@devdigest/ui";
 import type { FindingRecord } from "@devdigest/shared";
 import type { PrFile } from "@/lib/types";
 import { AUTO_EXPAND_MAX_LINES, SEVERITY_DOT_CLASS } from "../constants";
-import { findingsForPath, highestSeverity, parsePatch, partitionFindings, type Line } from "../helpers";
+import { findNewSideLine, findingsForPath, highestSeverity, parsePatch, partitionFindings, type Line } from "../helpers";
 import type { DiffFindingApi } from "../findings";
 import {
   buildThreads,
@@ -49,16 +49,46 @@ export function FileCard({
   file,
   commenting,
   findings,
+  isTarget = false,
+  targetLine = null,
 }: {
   file: PrFile;
   commenting?: DiffCommentApi;
   findings?: DiffFindingApi;
+  /** This file is the deep-link target: open it and scroll to it. */
+  isTarget?: boolean;
+  /** New-side line to highlight and focus (deep link). */
+  targetLine?: number | null;
 }) {
   const t = useTranslations("shell");
   const [open, setOpen] = React.useState(
     (file.additions ?? 0) + (file.deletions ?? 0) <= AUTO_EXPAND_MAX_LINES
   );
   const lines = React.useMemo(() => parsePatch(file.patch), [file.patch]);
+
+  // Deep link (?file=&line=): open the card, then scroll/focus once per target.
+  const headerRef = React.useRef<HTMLDivElement>(null);
+  const lineRef = React.useRef<HTMLDivElement>(null);
+  const handledRef = React.useRef<string | null>(null);
+  const targetIdx = isTarget && targetLine != null ? findNewSideLine(lines, targetLine) : -1;
+  const targetKey = isTarget ? `${file.path}:${targetLine ?? ""}` : null;
+  React.useEffect(() => {
+    if (isTarget) setOpen(true);
+  }, [isTarget]);
+  React.useEffect(() => {
+    if (!targetKey) {
+      handledRef.current = null;
+      return;
+    }
+    if (!open || handledRef.current === targetKey) return;
+    handledRef.current = targetKey;
+    if (targetIdx >= 0 && lineRef.current) {
+      lineRef.current.scrollIntoView?.({ block: "center" });
+      lineRef.current.focus();
+    } else {
+      headerRef.current?.scrollIntoView?.({ block: "start" });
+    }
+  }, [targetKey, targetIdx, open]);
 
   // Group this file's comments into threads, then split into ones we can anchor
   // to a rendered line vs. "outdated" (GitHub dropped the line / it's not here).
@@ -91,7 +121,7 @@ export function FileCard({
 
   return (
     <div style={s.fileCard}>
-      <div onClick={() => setOpen((o) => !o)} style={s.fileHeader}>
+      <div ref={headerRef} onClick={() => setOpen((o) => !o)} style={s.fileHeader}>
         <Icon.ChevronRight size={13} style={chevronFor(open)} />
         <Icon.FileText size={14} style={s.fileIcon} />
         {fileSev && (
@@ -117,6 +147,11 @@ export function FileCard({
           </span>
         )}
       </div>
+      {isTarget && targetLine != null && targetIdx < 0 && (
+        <div role="status" className="px-3.5 py-1.5 text-xs text-text-secondary">
+          {t("diffViewer.lineNotInDiff", { line: targetLine })}
+        </div>
+      )}
       {open && (
         <div style={s.fileBody}>
           {lines.length === 0 ? (
@@ -126,6 +161,8 @@ export function FileCard({
               <CodeLine
                 key={i}
                 ln={ln}
+                isTarget={i === targetIdx}
+                rowRef={i === targetIdx ? lineRef : undefined}
                 path={file.path}
                 threads={threadsForLine(ln, matched)}
                 commenting={commenting}

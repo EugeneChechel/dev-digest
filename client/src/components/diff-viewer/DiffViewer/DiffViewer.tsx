@@ -12,14 +12,22 @@ import type { DiffFindingApi } from "../findings";
 import { s } from "../styles";
 import { FileCard } from "../FileCard";
 
+/** Deep-link target: the file to open and, optionally, the new-side line to highlight. */
+export interface DiffFocus {
+  file: string;
+  line: number | null;
+}
+
 export function DiffViewer({
   files,
   commenting,
   findings,
+  focus,
 }: {
   files: PrFile[];
   commenting?: DiffCommentApi;
   findings?: DiffFindingApi;
+  focus?: DiffFocus | null;
 }) {
   const t = useTranslations("shell");
   if (!files || files.length === 0) {
@@ -28,7 +36,14 @@ export function DiffViewer({
   return (
     <div style={s.list}>
       {files.map((f, i) => (
-        <FileCard key={i} file={f} commenting={commenting} findings={findings} />
+        <FileCard
+          key={i}
+          file={f}
+          commenting={commenting}
+          findings={findings}
+          isTarget={!!focus && focus.file === f.path}
+          targetLine={focus && focus.file === f.path ? focus.line : null}
+        />
       ))}
     </div>
   );

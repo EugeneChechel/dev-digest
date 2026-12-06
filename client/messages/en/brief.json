@@ -60,5 +60,77 @@
     "loadError": "Couldn't load the intent.",
     "deriveError": "Couldn't derive the intent: {message}",
     "retry": "Retry"
+  },
+  "card": {
+    "title": "PR Brief",
+    "description": "A short summary of what this PR changes and why, the risk areas, and where to start reading. One model call; the result is stored.",
+    "generate": "Generate brief",
+    "generating": "Generating…",
+    "regenerate": "Regenerate brief",
+    "summary": "Summary",
+    "risks": "Risk areas",
+    "noRisks": "No notable risks flagged.",
+    "focus": "Review focus",
+    "noFocus": "No review focus items.",
+    "generatedWithout": "Generated without:",
+    "missing": {
+      "intent": {
+        "not_derived": "Intent (not derived)"
+      },
+      "blast": {
+        "flag_off": "Blast radius (repo-intel is off)",
+        "index_failed": "Blast radius (repo not indexed)",
+        "no_data": "Blast radius (repo not indexed)"
+      },
+      "linked_issue": {
+        "none_found": "Linked issue (none found)",
+        "github_unavailable": "Linked issue (GitHub unavailable)"
+      },
+      "specs": {
+        "not_available": "Specs (Project Context not connected)",
+        "none_attached": "Specs (none attached)"
+      },
+      "description": {
+        "empty": "PR description (empty)"
+      },
+      "fallback": "{input} ({reason})"
+    },
+    "hint": {
+      "derive": "Derive intent in the INTENT card, then regenerate.",
+      "resync": "Resync the repo, then regenerate.",
+      "settings": "Add a GitHub token in Settings.",
+      "attach": "Attach documents in Project Context."
+    },
+    "errors": {
+      "no_api_key": "Add a {provider} API key in Settings.",
+      "brief_generating": "A brief is already being generated for this PR.",
+      "brief_no_files": "This PR has no changed files to brief.",
+      "brief_model_failed": "The model did not answer. Try again.",
+      "brief_model_output_invalid": "The model returned an invalid brief. Try again.",
+      "rateLimited": "Too many requests. Wait a minute and try again.",
+      "other": "Couldn't generate the brief: {message}",
+      "settingsLink": "Open Settings"
+    },
+    "stale": {
+      "head_moved": "Out of date — new commits since this brief",
+      "generator_changed": "Out of date — the brief format changed"
+    },
+    "meta": "Generated with {model} · {cost} · {time}",
+    "costUnknown": "cost unknown",
+    "trimmed": "Input trimmed to fit the budget.",
+    "removed": "{count} items removed: not in this PR.",
+    "loadError": "Couldn't load the brief.",
+    "retry": "Retry",
+    "fileNotInPr": "File not in this PR's diff",
+    "severity": {
+      "high": "High",
+      "medium": "Medium",
+      "low": "Low"
+    },
+    "live": {
+      "generating": "Generating the brief…",
+      "generated": "Brief generated.",
+      "failed": "Brief generation failed."
+    }
   }
 }

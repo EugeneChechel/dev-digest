@@ -4,6 +4,7 @@ import React from "react";
 import { useTranslations } from "next-intl";
 import { SectionLabel } from "@devdigest/ui";
 import { BlastRadiusCard } from "./_components/BlastRadiusCard";
+import { BriefCard } from "./_components/BriefCard";
 import { IntentCard } from "./_components/IntentCard";
 
 /** PR Brief section of the Overview tab. Second column: Blast Radius (M4). */
@@ -19,9 +20,12 @@ export function PrBrief({ prId, repoId, repoFullName, baseRef }: PrBriefProps) {
   return (
     <section>
       <SectionLabel icon="Layers">{t("prBrief")}</SectionLabel>
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-        <IntentCard prId={prId} />
-        <BlastRadiusCard prId={prId} repoId={repoId} repoFullName={repoFullName} baseRef={baseRef} />
+      <div className="flex flex-col gap-4">
+        <BriefCard prId={prId} />
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+          <IntentCard prId={prId} />
+          <BlastRadiusCard prId={prId} repoId={repoId} repoFullName={repoFullName} baseRef={baseRef} />
+        </div>
       </div>
     </section>
   );

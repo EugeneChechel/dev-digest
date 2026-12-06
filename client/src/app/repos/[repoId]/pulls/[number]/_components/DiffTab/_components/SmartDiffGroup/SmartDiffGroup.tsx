@@ -2,7 +2,7 @@
    header (label, files-with-findings counter, file count) over a DiffViewer. */
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useTranslations } from "next-intl";
 import { Icon } from "@devdigest/ui";
 import {
@@ -11,6 +11,7 @@ import {
   SEVERITY_DOT_CLASS,
   type DiffCommentApi,
   type DiffFindingApi,
+  type DiffFocus,
 } from "@/components/diff-viewer";
 import type { RenderGroup } from "../../helpers";
 
@@ -21,6 +22,8 @@ export function SmartDiffGroup({
   stickyTop,
   commenting,
   findings,
+  focus,
+  forceOpen = false,
 }: {
   label: string;
   group: RenderGroup;
@@ -28,9 +31,16 @@ export function SmartDiffGroup({
   stickyTop: number;
   commenting: DiffCommentApi;
   findings: DiffFindingApi;
+  /** Deep-link target forwarded to the DiffViewer. */
+  focus?: DiffFocus | null;
+  /** The group contains the deep-link target: open it even when collapsed by default. */
+  forceOpen?: boolean;
 }) {
   const t = useTranslations("prReview");
-  const [open, setOpen] = useState(group.defaultOpen);
+  const [open, setOpen] = useState(group.defaultOpen || forceOpen);
+  useEffect(() => {
+    if (forceOpen) setOpen(true);
+  }, [forceOpen]);
 
   return (
     <section className="flex flex-col">
@@ -65,7 +75,7 @@ export function SmartDiffGroup({
       </button>
       {open && group.files.length > 0 && (
         <div className="mt-2.5">
-          <DiffViewer files={group.files} commenting={commenting} findings={findings} />
+          <DiffViewer files={group.files} commenting={commenting} findings={findings} focus={focus} />
         </div>
       )}
     </section>

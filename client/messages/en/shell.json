@@ -47,6 +47,8 @@
       "SUGGESTION": "suggestion"
     },
     "findingDot": "Highest finding severity: {label}",
-    "offPatchTitle": "{count} finding(s) outside the diff"
+    "offPatchTitle": "{count} finding(s) outside the diff",
+    "lineNotInDiff": "Line {line} is not in the current diff.",
+    "targetLine": "Review focus line"
   }
 }

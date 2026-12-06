@@ -1,3 +1,4 @@
+// fua-allow: FUA-P1 legacy fat page (170 lines before M5); the deep-link wiring adds 4 lines, refactor tracked in the client README migration list
 /* PR Detail — /repos/:repoId/pulls/:number. F2 shell extended by A2 with:
    - Findings panel (VerdictBanner + FindingCards)
    - RunReviewDropdown (run all / a specific agent) + live SSE RunStatus
@@ -21,6 +22,7 @@ import { usePrReviews, useCancelRun, usePrActiveRuns, usePrRuns, useDeleteRun } 
 import { useActiveRepo, useRepoNotFound } from "../../../../../lib/repo-context";
 import { ApiError } from "../../../../../lib/api";
 import { githubPrUrl } from "../../../../../lib/github-urls";
+import { parseDiffDeepLink, tabSwitchSearch } from "@/lib/pr-deep-link";
 import type { FindingRecord } from "@devdigest/shared";
 
 export default function PRDetailPage() {
@@ -65,7 +67,9 @@ export default function PRDetailPage() {
     else sp.set(key, val);
     router.replace(`/repos/${repoId}/pulls/${number}${sp.toString() ? `?${sp.toString()}` : ""}`);
   };
-  const setTab = (t: string) => setParam("tab", t);
+  // Deep link target (?file=&line=), memoised on primitives so diff effects fire once per target.
+  const focus = React.useMemo(() => parseDiffDeepLink(search), [search.get("file"), search.get("line")]);
+  const setTab = (t: string) => router.replace(`/repos/${repoId}/pulls/${number}?${tabSwitchSearch(new URLSearchParams(search.toString()), t)}`);
 
   // Reviews come newest-first; each is its own run (grouped into accordions).
   const runs = reviews ?? [];
@@ -167,6 +171,7 @@ export default function PRDetailPage() {
             pr={pr}
             repoFullName={repoFullName}
             canComment={pr.status === "open"}
+            focus={focus}
           />
         )}
       </div>

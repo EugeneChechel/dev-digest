@@ -3,7 +3,7 @@
 import React from "react";
 import { useTranslations } from "next-intl";
 import { SectionLabel, Button } from "@devdigest/ui";
-import { DiffViewer, type DiffCommentApi, type DiffFindingApi } from "@/components/diff-viewer";
+import { DiffViewer, type DiffCommentApi, type DiffFindingApi, type DiffFocus } from "@/components/diff-viewer";
 import {
   usePrComments,
   useCreatePrComment,
@@ -26,9 +26,11 @@ interface DiffTabProps {
   repoFullName: string | null;
   /** Inline commenting is offered only on open PRs (GitHub rejects otherwise). */
   canComment?: boolean;
+  /** Deep-link target (`?file=&line=`): open, scroll to and highlight it. */
+  focus?: DiffFocus | null;
 }
 
-export function DiffTab({ prId, pr, repoFullName, canComment }: DiffTabProps) {
+export function DiffTab({ prId, pr, repoFullName, canComment, focus }: DiffTabProps) {
   const t = useTranslations("prReview");
   const { files, files_count: filesCount, head_sha: headSha } = pr;
   const { data: comments } = usePrComments(prId);
@@ -82,7 +84,7 @@ export function DiffTab({ prId, pr, repoFullName, canComment }: DiffTabProps) {
     ),
   };
 
-  const flat = <DiffViewer files={files} commenting={commenting} findings={findingsApi} />;
+  const flat = <DiffViewer files={files} commenting={commenting} findings={findingsApi} focus={focus} />;
 
   return (
     <section>
@@ -136,6 +138,8 @@ export function DiffTab({ prId, pr, repoFullName, canComment }: DiffTabProps) {
                 stickyTop={stickyTop}
                 commenting={commenting}
                 findings={findingsApi}
+                focus={focus}
+                forceOpen={!!focus && g.files.some((f) => f.path === focus.file)}
               />
             ))}
           </div>

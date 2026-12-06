@@ -7,7 +7,8 @@ import type { PrIntentRecord } from "@devdigest/shared";
 import { formatUsd } from "@/lib/format";
 import { useDeriveIntent, usePrIntent } from "@/lib/hooks/intent";
 import { usePrActiveRuns } from "@/lib/hooks/reviews";
-import { CONFIDENCE_TONE, RISK_ICON } from "./constants";
+import { RISK_ICON } from "@/lib/risk-kinds";
+import { CONFIDENCE_TONE } from "./constants";
 import { sortSources } from "./helpers";
 
 const CARD = "bg-bg-elevated border border-border rounded-lg p-4 flex flex-col gap-3";
