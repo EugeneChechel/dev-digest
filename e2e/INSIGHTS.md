@@ -9,6 +9,7 @@ Never edit or delete entries in a session; supersede with a new dated entry. Pru
 
 ## What Doesn't Work
 - **Never `docker compose down -v` to reset** → it deletes the `devdigest_pgdata` volume with real imported repos.
+- **2026-12-06 · A flow that clicks Generate is only hermetic under ./scripts/e2e.sh** → the API otherwise reads the developer's ~/.devdigest/secrets.json and env keys, so the click makes a real paid model call; e2e.sh points DEVDIGEST_SECRETS_PATH at an empty temp file and blanks provider/GitHub keys → NEVER run write flows (08, 09) via `npm test` against a dev stack with keys. _(evidence: scripts/e2e.sh, e2e/flows/09-pr-brief.flow.json)_
 
 ## Codebase Patterns
 - **Flows moved from `specs/` to `flows/`** (2026-11-22) → `specs/` is now for feature specs, like in other modules.

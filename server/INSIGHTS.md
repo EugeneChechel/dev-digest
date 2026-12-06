@@ -36,6 +36,7 @@ Never edit or delete entries in a session; supersede with a new dated entry. Pru
 - **2026-12-05 · new-module.mjs refuses tables without a uuid `id`** → tables keyed by repo_id (e.g. `onboarding`) fail with 'no uuid id column' → ALWAYS scaffold with `--table repos` (it only wires container + modules/index) and then rewrite types/ports/repository/service/routes by hand; delete the generated test/<name>-service.test.ts placeholder. _(evidence: .claude/skills/onion-architecture/scripts/new-module.mjs)_
 - **2026-12-06 · Date params in raw drizzle sql`` break under postgres.js** → a Date interpolated into sql`` is not serialised (route returns 500, no useful log) → ALWAYS pass `date.toISOString()` with a `::timestamptz` cast in raw sql fragments. _(evidence: src/modules/onboarding/repository.ts `deadlineBase`)_
 - **2026-12-06 · SDK per-request `timeout` without `maxRetries` re-arms on every default HTTP retry** → openai/anthropic/openrouter SDKs retry 2x by default, so a bare `timeout` yields up to 3 billed requests → ALWAYS pass the SDK `timeout` only together with a pinned `transportRetries` (`signal` is always safe). _(evidence: src/adapters/llm/openai.ts `transportRequestOptions`)_
+- **2026-12-06 · Budget cuts with String.slice can split a surrogate pair** → a lone high surrogate makes the provider reject the JSON body (400), so a PR description with emoji fails generation on every retry → ALWAYS cut prompt text on code-point boundaries (drop a trailing high surrogate after slicing). _(evidence: src/modules/brief/domain/prompt.ts `cutChars`)_
 
 ## Recurring Errors & Fixes
 - **API errors on first run (`relation ... does not exist`)** → migrations don't run on boot → run `pnpm db:migrate`.
@@ -50,5 +51,6 @@ Never edit or delete entries in a session; supersede with a new dated entry. Pru
 - **2026-12-03** · M4 Blast Radius: blast module (GET /pulls/:id/blast, /history), repo-intel BFS to BFS_DEPTH with per-symbol cap, no clone fallback, incremental indexer fixes (deleted files, Resync-only healing); full planner→implementer(A/B/14)→test-writer→reviewers pipeline.
 - 2026-12-05 · SDD pipeline audit: added scripts/check.sh (fast/full), /run-plan, /new-spec; noted that typecheck does not cover test/.
 - **2026-12-06** · Onboarding Generator fix rounds 3–4: adapter timeout changes reverted to base, clock-consistent restart, index_unreadable reason; 3 insights.
+- **2026-12-06** · L05 PR Brief: brief module (GET/POST /pulls/:id/brief, one risk_brief call, grounding, head-SHA cache), pr_files.status (0014), shared largestFitting, hermetic e2e secrets path.
 
 ## Open Questions
