@@ -7,7 +7,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { INJECTION_GUARD } from '@devdigest/reviewer-core';
 import { buildBriefMessages, fitBriefInput } from '../src/modules/brief/domain/prompt.js';
-import { INPUT_TOKEN_BUDGET, MAX_FILES } from '../src/modules/brief/constants.js';
+import { BLAST_CAP, INPUT_TOKEN_BUDGET, MAX_FILES } from '../src/modules/brief/constants.js';
 import type { BriefFacts, FileRow } from '../src/modules/brief/types.js';
 
 const TEMPLATE = readFileSync(fileURLToPath(new URL('../src/prompts/brief.system.md', import.meta.url)), 'utf8');
@@ -100,6 +100,24 @@ describe('per-input caps', () => {
     const r = fitBriefInput(small(), TEMPLATE, count);
     expect(r.truncated).toBe(false);
     expect(r.truncatedInputs.size).toBe(0);
+  });
+});
+
+describe('caps edge cases', () => {
+  it('a blast with many changed symbols is cut to BLAST_CAP and marked truncated', () => {
+    const symbols = Array.from({ length: 400 }, (_, i) => ({ name: `sym${i}`, kind: 'function', file: `src/a${i}.ts` }));
+    const blast = { summary: 's', symbols, callerFiles: [], endpoints: [], crons: [] };
+    const r = fitBriefInput(small({ blast }), TEMPLATE, count);
+    const block = /<untrusted source="blast">\n([\s\S]*?)\n<\/untrusted>/.exec(r.messages[1]!.content)![1]!;
+    expect(count(block)).toBeLessThanOrEqual(BLAST_CAP);
+    expect(r.truncatedInputs.has('blast')).toBe(true);
+  });
+
+  it('a spec doc that is empty after the cut is not listed', () => {
+    const r = fitBriefInput(small({ specs: [{ path: 'docs/a.md', text: 'abc' }, { path: 'docs/empty.md', text: '' }] }), TEMPLATE, count);
+    const user = r.messages[1]!.content;
+    expect(user).toContain('### docs/a.md');
+    expect(user).not.toContain('### docs/empty.md');
   });
 });
 

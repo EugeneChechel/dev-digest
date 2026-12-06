@@ -39,7 +39,7 @@ export function RiskRow({ risk, isPrFile, onOpenFile }: RiskRowProps) {
       <button
         type="button"
         aria-expanded={open}
-        aria-controls={panelId}
+        aria-controls={open ? panelId : undefined}
         onClick={() => setOpen((v) => !v)}
         className={`w-full text-left flex flex-wrap items-baseline gap-x-2 gap-y-0.5 bg-transparent border-0 p-0 cursor-pointer rounded ${FOCUS}`}
       >

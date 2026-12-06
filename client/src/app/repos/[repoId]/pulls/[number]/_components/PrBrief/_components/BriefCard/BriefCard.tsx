@@ -82,6 +82,7 @@ export function BriefCard({ prId }: { prId: string }) {
   const pending = generate.isPending;
   const err = generate.isError ? generationErrorKey(generate.error) : null;
 
+  const staleShown = !!brief && brief.metadata.stale;
   const live = pending ? t("live.generating") : generate.isError ? t("live.failed") : generate.isSuccess ? t("live.generated") : "";
 
   return (
@@ -95,13 +96,13 @@ export function BriefCard({ prId }: { prId: string }) {
               kind="ghost"
               size="sm"
               icon="RefreshCw"
-              aria-label={t("regenerate")}
-              title={pending ? t("generating") : t("regenerate")}
+              aria-label={pending && !staleShown ? t("generating") : t("regenerate")}
+              title={pending && !staleShown ? t("generating") : t("regenerate")}
               loading={pending}
               disabled={pending}
               onClick={() => generate.mutate()}
             >
-              {pending ? t("generating") : null}
+              {pending && !staleShown ? t("generating") : null}
             </Button>
           )}
         </div>
@@ -111,7 +112,7 @@ export function BriefCard({ prId }: { prId: string }) {
         {live}
       </span>
 
-      {brief && brief.metadata.stale && (
+      {staleShown && (
         <div className="flex flex-wrap items-center gap-2">
           {staleKeys(brief.metadata.stale_reasons).map((k) => (
             <Badge key={k} color="var(--warn)" bg="var(--warn-bg)">

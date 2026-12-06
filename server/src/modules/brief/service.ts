@@ -198,9 +198,10 @@ export class BriefService {
       files: rows,
       specs: specsIn.facts ?? [],
     };
+    const systemTemplate = await this.deps.systemPrompt();
     let fitted: ReturnType<typeof fitBriefInput>;
     try {
-      fitted = fitBriefInput(facts, await this.deps.systemPrompt(), this.deps.countTokens);
+      fitted = fitBriefInput(facts, systemTemplate, this.deps.countTokens);
     } catch {
       throw new AppError('brief_model_failed', 'The brief input could not be fitted to the budget.', 502);
     }

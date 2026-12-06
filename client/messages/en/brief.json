@@ -118,7 +118,7 @@
     "meta": "Generated with {model} · {cost} · {time}",
     "costUnknown": "cost unknown",
     "trimmed": "Input trimmed to fit the budget.",
-    "removed": "{count} items removed: not in this PR.",
+    "removed": "{count, plural, one {# item} other {# items}} removed: not in this PR.",
     "loadError": "Couldn't load the brief.",
     "retry": "Retry",
     "fileNotInPr": "File not in this PR's diff",

@@ -43,6 +43,7 @@ export API_PORT WEB_PORT
 # ~/.devdigest/secrets.json, and provider/GitHub keys set to "" (dotenv does not override
 # already-set vars, so server/.env cannot bring them back; an empty value means "no key").
 E2E_TMP="$(mktemp -d)"
+trap 'rm -rf "$E2E_TMP"' EXIT
 printf '{}\n' > "$E2E_TMP/secrets.json"
 export DEVDIGEST_SECRETS_PATH="$E2E_TMP/secrets.json"
 export OPENAI_API_KEY="" ANTHROPIC_API_KEY="" OPENROUTER_API_KEY="" GITHUB_TOKEN="" GITHUB_PAT=""

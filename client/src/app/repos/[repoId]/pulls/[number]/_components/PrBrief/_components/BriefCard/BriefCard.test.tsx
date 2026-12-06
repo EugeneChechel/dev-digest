@@ -89,9 +89,9 @@ describe("BriefCard generation", () => {
     const refresh = await screen.findByRole("button", { name: "Regenerate brief" });
     fireEvent.click(refresh);
     await waitFor(() => expect(refresh).toBeDisabled());
-    // S18 AC-4 / AC-39: visible "Generating…" next to the icon, accessible name unchanged.
+    // S18 AC-4: visible "Generating…" next to the icon; the accessible name matches the visible text.
     expect(refresh).toHaveTextContent("Generating…");
-    expect(refresh).toHaveAccessibleName("Regenerate brief");
+    expect(refresh).toHaveAccessibleName("Generating…");
     expect(screen.getByText("Adds rate limiting to public endpoints.")).toBeInTheDocument();
 
     post.resolve(apiError("brief_model_failed", "upstream"));
@@ -179,6 +179,21 @@ describe("BriefCard stored brief", () => {
     expect(await screen.findByText("Out of date — new commits since this brief")).toBeInTheDocument();
     expect(screen.getByText(/cost unknown/)).toBeInTheDocument();
     expect(screen.getAllByRole("button", { name: /Regenerate brief/ }).length).toBeGreaterThanOrEqual(2);
+  });
+
+  it("shows `Generating…` on only one button while regenerating a stale brief", async () => {
+    const post = deferred();
+    stubApi({
+      [GET]: () => stored(briefFixture({ metadata: { stale: true, stale_reasons: ["head_moved"] } })),
+      [DETAIL]: detail,
+      [POST]: () => post.promise,
+    });
+    renderBrief(<BriefCard prId="pr-1" />);
+
+    const buttons = await screen.findAllByRole("button", { name: /Regenerate brief/ });
+    fireEvent.click(buttons[buttons.length - 1]!);
+    await waitFor(() => expect(screen.getAllByRole("button", { name: "Generating…" })).toHaveLength(1));
+    expect(screen.getAllByText("Generating…")).toHaveLength(1);
   });
 
   it("shows a load error with Retry that refetches", async () => {

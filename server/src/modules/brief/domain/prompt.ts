@@ -59,6 +59,7 @@ interface Keep {
   intentChars: number;
   blastFiles: number;
   blastLists: number;
+  blastSymbols: number;
   fileKeep: number;
   specChars: number;
 }
@@ -79,10 +80,10 @@ function renderIntent(i: IntentFacts, k: number, chars: number): string {
   ].join('\n');
 }
 
-function renderBlast(b: BlastFacts, files: number, lists: number): string {
+function renderBlast(b: BlastFacts, files: number, lists: number, symbols: number): string {
   return [
     `summary: ${b.summary}`,
-    `changed symbols: ${b.symbols.map((s) => `${s.name} (${s.kind}) in ${s.file}`).join('; ') || 'none'}`,
+    `changed symbols: ${b.symbols.slice(0, symbols).map((s) => `${s.name} (${s.kind}) in ${s.file}`).join('; ') || 'none'}`,
     `caller files: ${b.callerFiles.slice(0, files).map((c) => `${c.file} (${c.callers} callers)`).join('; ') || 'none'}`,
     `endpoints affected: ${b.endpoints.slice(0, lists).join('; ') || 'none'}`,
     `crons affected: ${b.crons.slice(0, lists).join('; ') || 'none'}`,
@@ -99,7 +100,8 @@ function takeSpecs(docs: readonly SpecDoc[], chars: number): SpecDoc[] {
   let left = chars;
   for (const d of docs) {
     if (left <= 0) break;
-    out.push({ path: d.path, text: cutChars(d.text, left) });
+    const text = cutChars(d.text, left);
+    if (text.length > 0) out.push({ path: d.path, text });
     left -= d.text.length;
   }
   return out;
@@ -162,6 +164,7 @@ export function fitBriefInput(
     intentChars: f.intent?.intent.length ?? 0,
     blastFiles: f.blast?.callerFiles.length ?? 0,
     blastLists: f.blast ? maxBlastList(f.blast) : 0,
+    blastSymbols: f.blast?.symbols.length ?? 0,
     fileKeep: Math.min(f.files.length, MAX_FILES),
     specChars: specTotal,
   };
@@ -179,7 +182,7 @@ export function fitBriefInput(
     }
     if (f.issue) out.push({ label: 'linked_issue', text: renderIssue(f.issue, k.issueChars) });
     if (f.intent) out.push({ label: 'intent', text: renderIntent(f.intent, k.intentK, k.intentChars) });
-    if (f.blast) out.push({ label: 'blast', text: renderBlast(f.blast, k.blastFiles, k.blastLists) });
+    if (f.blast) out.push({ label: 'blast', text: renderBlast(f.blast, k.blastFiles, k.blastLists, k.blastSymbols) });
     const files = filesBlock(k);
     if (files) out.push(files);
     const specs = takeSpecs(f.specs, k.specChars);
@@ -211,6 +214,7 @@ export function fitBriefInput(
   if (f.blast) {
     shrink('blastFiles', 'blast', (k) => count(blockText(k, 'blast')) <= BLAST_CAP);
     shrink('blastLists', 'blast', (k) => count(blockText(k, 'blast')) <= BLAST_CAP);
+    shrink('blastSymbols', 'blast', (k) => count(blockText(k, 'blast')) <= BLAST_CAP);
   }
   shrink('fileKeep', 'files', (k) => count(blockText(k, 'files')) <= FILES_CAP);
   if (f.specs.length > 0) shrink('specChars', 'specs', (k) => count(blockText(k, 'specs')) <= SPECS_CAP);
@@ -223,6 +227,7 @@ export function fitBriefInput(
   if (f.blast) {
     shrink('blastFiles', 'blast', fitsTotal);
     shrink('blastLists', 'blast', fitsTotal);
+    shrink('blastSymbols', 'blast', fitsTotal);
   }
   shrink('fileKeep', 'files', fitsTotal);
 
