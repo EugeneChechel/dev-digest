@@ -75,7 +75,7 @@ export class OnboardingRepository implements OnboardingStore {
           eq(t.onboarding.repoId, repoId),
           eq(t.onboarding.generationId, generationId),
           eq(t.onboarding.generationState, 'generating'),
-          sql`${deadlineBase} > now() - (${windowMs}::int * interval '1 millisecond')`,
+          sql`${deadlineBase} > ${new Date(now.getTime() - windowMs).toISOString()}::timestamptz`,
         ),
       )
       .returning({ repoId: t.onboarding.repoId });

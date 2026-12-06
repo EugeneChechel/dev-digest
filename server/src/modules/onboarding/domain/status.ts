@@ -77,6 +77,16 @@ export function decideOutcome(
   return storedStatus === 'full' || storedStatus === 'partial' ? 'keep' : 'store';
 }
 
+/**
+ * The generator version to stamp on a tour. Facts recorded before `envFile` existed (key absent,
+ * not null) make how-to-run fall back to `.env.example`; a tour built from them carries the
+ * previous version, so it stays `generator_changed`-stale until the facts are rebuilt (Refresh)
+ * and the tour is regenerated.
+ */
+export function stampedGeneratorVersion(facts: { envFile?: string | null } | null, current: number): number {
+  return facts !== null && facts.envFile === undefined ? current - 1 : current;
+}
+
 /** Stale by the index SHA and the generator version only; never by the model (AC-26). */
 export function staleReasons(
   tour: Onboarding | null,

@@ -34,6 +34,7 @@ import {
   ownsClaim,
   sourceCounts,
   staleReasons,
+  stampedGeneratorVersion,
 } from './domain/status.js';
 import { currentIndexSha, effectiveModelTimeout, parseStoredTour } from './helpers.js';
 import type { JobQueue, OnboardingStore, RepoLookup, TourIndexReader } from './ports.js';
@@ -201,14 +202,14 @@ export class OnboardingService {
     } catch {
       // An unreadable index is not a missing one: fail with a cause the client can render,
       // and keep the previous tour (no model call).
-      const applied = await this.deps.store.finish(
+      await this.deps.store.finish(
         repoId,
         generationId,
         new Date(this.now() - GENERATION_TIMEOUT_MS),
         { state: 'failed', reasons: ['index_failed'] },
       );
       log.reasons = ['index_failed'];
-      log.outcome = applied ? 'failed' : 'discarded';
+      log.outcome = 'discarded'; // the cause stays in `reasons` (SPEC-15 log outcomes: stored | kept_previous | discarded)
       return;
     }
     const choice = await this.deps.resolveModel(workspaceId);
@@ -250,14 +251,14 @@ export class OnboardingService {
       const timeoutMs = effectiveModelTimeout(startedAtMs, this.now());
       if (!ownsClaim(recheck, generationId, this.now())) return;
       if (timeoutMs === null) {
-        const applied = await this.deps.store.finish(
+        await this.deps.store.finish(
           repoId,
           generationId,
           new Date(this.now() - GENERATION_TIMEOUT_MS),
           { state: 'failed', reasons: ['generation_timeout'] },
         );
         log.reasons = ['generation_timeout'];
-        log.outcome = applied ? 'failed' : 'discarded';
+        log.outcome = 'discarded'; // the cause stays in `reasons` (SPEC-15 log outcomes: stored | kept_previous | discarded)
         return;
       }
 
@@ -314,7 +315,7 @@ export class OnboardingService {
         reasons: final.reasons,
         generated_at: new Date(this.now()).toISOString(),
         indexed_sha: snapshot.state?.lastIndexedSha ?? '',
-        generator_version: ONBOARDING_GENERATOR_VERSION,
+        generator_version: stampedGeneratorVersion(snapshot.repoFacts, ONBOARDING_GENERATOR_VERSION),
         files_indexed: counts.indexed,
         files_total: counts.total,
         rank_signal: rankSignal(snapshot.files),

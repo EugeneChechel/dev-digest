@@ -13,7 +13,7 @@ export interface OnboardingStore {
    * Restart the 120 s deadline when the job actually starts (the queue is shared):
    * sets `generation_job_started_at = now` (never `generation_started_at`) only while
    * `generationId` still owns a generating row whose deadline base is younger than `windowMs`, measured
-   * against the database clock (the same moment the UPDATE runs, so GET and restart agree on expiry).
+   * against the passed `now` (the application clock, as GET does, so both agree on expiry even if the database clock differs).
    * False when it no longer owns it.
    */
   restart(repoId: string, generationId: string, now: Date, windowMs: number): Promise<boolean>;

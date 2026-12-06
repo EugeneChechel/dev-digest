@@ -26,7 +26,7 @@ function snapshot(over: Partial<TourSnapshot> = {}): TourSnapshot {
     state: { repoId: 'x', status: 'full', filesIndexed: 2, filesSkipped: 0, durationMs: 1, lastIndexedSha: 'sha1', indexerVersion: 1, updatedAt: new Date() },
     repoFacts: {
       version: 1, packageManager: 'pnpm', lockfile: 'pnpm-lock.yaml', scripts: [{ name: 'dev', command: 'vite' }],
-      composeFile: null, composeServices: [], envKeys: [], makeTargets: [], languages: [{ language: 'TypeScript', files: 2 }],
+      composeFile: null, composeServices: [], envKeys: [], envFile: null, makeTargets: [], languages: [{ language: 'TypeScript', files: 2 }],
       readmeExcerpt: null, sourceFiles: { indexed: 2, total: 2 },
     },
     files: [file('src/a.ts', 2), file('src/b.ts', 1)],

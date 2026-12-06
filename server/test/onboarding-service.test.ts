@@ -72,7 +72,7 @@ function snapshot(over: Partial<IndexSnapshotView> = {}): IndexSnapshotView {
     state: { status: 'full', filesIndexed: 2, lastIndexedSha: 'sha1' },
     repoFacts: {
       packageManager: 'pnpm', lockfile: 'pnpm-lock.yaml', scripts: [{ name: 'dev', command: 'vite' }],
-      composeFile: null, composeServices: [], envKeys: [], makeTargets: [], languages: [{ language: 'TypeScript', files: 2 }],
+      composeFile: null, composeServices: [], envKeys: [], envFile: null, makeTargets: [], languages: [{ language: 'TypeScript', files: 2 }],
       readmeExcerpt: null, sourceFiles: { indexed: 2, total: 2 },
     },
     files: [file('src/a.ts', 2, 1, 1), file('src/b.ts', 1, 0, 1)],
@@ -284,7 +284,7 @@ describe('OnboardingService', () => {
     h.setSnapshot(() => { throw new Error('db exploded'); });
     await expect(h.svc.runGeneration(h.enqueued[0] as never)).resolves.toBeUndefined();
     expect(h.logs).toHaveLength(1);
-    expect(h.logs[0]!.obj).toMatchObject({ outcome: 'failed', reasons: ['index_failed'], llmCalls: 0 }); // CR-14
+    expect(h.logs[0]!.obj).toMatchObject({ outcome: 'discarded', reasons: ['index_failed'], llmCalls: 0 }); // CR-14
     expect(JSON.stringify(h.logs[0]!.obj)).not.toMatch(/\/Users|\/tmp|clone/i);
   });
 

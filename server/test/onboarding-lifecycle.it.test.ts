@@ -3,6 +3,7 @@
  * Repo-intel facade and model are fakes; the JobRunner and the repository are real.
  */
 import { describe, it, expect, beforeAll, afterAll, beforeEach, vi } from 'vitest';
+import { randomUUID } from 'node:crypto';
 import { eq } from 'drizzle-orm';
 import { startPg, dockerAvailable, type PgFixture } from './helpers/pg.js';
 import { buildApp } from '../src/app.js';
@@ -11,6 +12,7 @@ import { seed } from '../src/db/seed.js';
 import { MockEmbedder, MockGitClient, MockLLMProvider } from '../src/adapters/mocks.js';
 import type { RepoIntel, TourSnapshot } from '../src/modules/repo-intel/types.js';
 import * as t from '../src/db/schema.js';
+import { OnboardingRepository } from '../src/modules/onboarding/repository.js';
 
 const hasDocker = await dockerAvailable();
 const d = hasDocker ? describe : describe.skip;
@@ -22,7 +24,7 @@ function snapshot(over: Partial<TourSnapshot> = {}): TourSnapshot {
     enabled: true,
     state: { repoId: 'x', status: 'full', filesIndexed: 2, filesSkipped: 0, durationMs: 1, lastIndexedSha: 'sha1', indexerVersion: 1, updatedAt: new Date() },
     repoFacts: {
-      version: 1, packageManager: 'pnpm', lockfile: 'pnpm-lock.yaml', scripts: [], composeFile: null, composeServices: [], envKeys: [],
+      version: 1, packageManager: 'pnpm', lockfile: 'pnpm-lock.yaml', scripts: [], composeFile: null, composeServices: [], envKeys: [], envFile: null,
       makeTargets: [], languages: [{ language: 'TypeScript', files: 2 }], readmeExcerpt: null, sourceFiles: { indexed: 2, total: 2 },
     },
     files: [file('src/a.ts', 2), file('src/b.ts', 1)],
@@ -115,5 +117,25 @@ d('onboarding lifecycle (Testcontainers pg)', () => {
     const res = (await app.inject({ method: 'GET', url: `/repos/${repoId}/onboarding` })).json();
     expect(res).toMatchObject({ stale: false, stale_reasons: [] });
     expect(res.tour.metadata.model).toBe('someone/else-model');
+  });
+
+  // CR-18: the restart window is measured against the passed `now` (app clock), not the DB clock.
+  it('restart: claim inside the window restarts the deadline; outside it does not', async () => {
+    const repo = new OnboardingRepository(pg.handle.db);
+    const claimedAt = new Date('2026-01-01T00:00:00.000Z');
+    const windowMs = 120_000;
+    const GEN_1 = randomUUID();
+    const GEN_2 = randomUUID();
+    await repo.claim(repoId, GEN_1, claimedAt, new Date(claimedAt.getTime() - windowMs));
+    const inside = new Date(claimedAt.getTime() + 30_000);
+    expect(await repo.restart(repoId, GEN_1, inside, windowMs)).toBe(true);
+    expect((await repo.find(repoId))!.generationJobStartedAt?.toISOString()).toBe(inside.toISOString());
+
+    // A later claim takes over the (by then stale) slot and clears the job start.
+    const reclaimedAt = new Date(claimedAt.getTime() + 600_000);
+    await repo.claim(repoId, GEN_2, reclaimedAt, new Date(reclaimedAt.getTime() - windowMs));
+    const outside = new Date(reclaimedAt.getTime() + windowMs + 1_000);
+    expect(await repo.restart(repoId, GEN_2, outside, windowMs)).toBe(false);
+    expect((await repo.find(repoId))!.generationJobStartedAt).toBeNull();
   });
 });

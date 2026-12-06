@@ -38,20 +38,20 @@ function tuningParams(
 }
 
 /**
- * Per-request SDK options. `timeout` goes with `maxRetries` only when the caller pins
- * `transportRetries`: a bare SDK `timeout` would leave the default HTTP retries on and every
- * retry would get it (extra billed requests nobody waits for). `signal` is always forwarded.
+ * Per-request SDK options. A bare `timeoutMs` pins `maxRetries: 0`: the SDK would otherwise
+ * re-arm the timeout on each default HTTP retry (extra billed requests nobody waits for), and
+ * the request must abort at the timeout, not run on after the outer `withTimeout`. With
+ * `transportRetries` the caller's value wins. `signal` is always forwarded.
  */
 function transportRequestOptions(req: {
   transportRetries?: number;
   timeoutMs?: number;
   signal?: AbortSignal;
 }): { maxRetries?: number; timeout?: number; signal?: AbortSignal } | undefined {
+  const maxRetries = req.transportRetries ?? (req.timeoutMs !== undefined ? 0 : undefined);
   const opts = {
-    ...(req.transportRetries !== undefined ? { maxRetries: req.transportRetries } : {}),
-    ...(req.transportRetries !== undefined && req.timeoutMs !== undefined
-      ? { timeout: req.timeoutMs }
-      : {}),
+    ...(maxRetries !== undefined ? { maxRetries } : {}),
+    ...(req.timeoutMs !== undefined ? { timeout: req.timeoutMs } : {}),
     ...(req.signal ? { signal: req.signal } : {}),
   };
   return Object.keys(opts).length > 0 ? opts : undefined;

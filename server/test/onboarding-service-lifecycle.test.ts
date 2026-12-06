@@ -50,7 +50,7 @@ function snapshot(over: Partial<IndexSnapshotView> = {}): IndexSnapshotView {
     enabled: true,
     state: { status: 'full', filesIndexed: 2, lastIndexedSha: 'sha1' },
     repoFacts: {
-      packageManager: 'pnpm', lockfile: 'pnpm-lock.yaml', scripts: [], composeFile: null, composeServices: [], envKeys: [],
+      packageManager: 'pnpm', lockfile: 'pnpm-lock.yaml', scripts: [], composeFile: null, composeServices: [], envKeys: [], envFile: null,
       makeTargets: [], languages: [{ language: 'TypeScript', files: 2 }], readmeExcerpt: null, sourceFiles: { indexed: 2, total: 2 },
     },
     files: [file('src/a.ts', 2), file('src/b.ts', 1)],
@@ -176,6 +176,6 @@ describe('a failed regenerate keeps the stored tour', () => {
     expect(res.tour).toEqual(full);
     expect(res.generation).toMatchObject({ state: 'failed', reasons: ['index_failed'] }); // CR-14
     expect(h.llm.calls).toHaveLength(0);
-    expect(h.logs.at(-1)).toMatchObject({ outcome: 'failed', reasons: ['index_failed'], llmCalls: 0 });
+    expect(h.logs.at(-1)).toMatchObject({ outcome: 'discarded', reasons: ['index_failed'], llmCalls: 0 });
   });
 });

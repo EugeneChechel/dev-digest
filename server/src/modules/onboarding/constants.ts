@@ -7,7 +7,7 @@
  * tables or the shape of the output change: stored tours with another version
  * are reported stale (`generator_changed`).
  */
-export const ONBOARDING_GENERATOR_VERSION = 2; // 2: how-to-run uses the recorded `envFile` (tours built from older facts are stale)
+export const ONBOARDING_GENERATOR_VERSION = 2; // 2: how-to-run uses the recorded `envFile` (a tour built from facts without `envFile` is stamped version 1, so it stays stale until Refresh rebuilds the facts)
 
 /** JobRunner kind of the background generation. */
 export const ONBOARDING_JOB_KIND = 'onboarding-generate';
@@ -23,8 +23,10 @@ export const FINISH_RESERVE_MS = 2_000;
 
 /**
  * JobRunner handler timeout for the onboarding job. It must outlast the in-handler 120 s
- * deadline plus the finish reserve, or a generation that runs to its limit gets its `jobs` row
- * marked failed (and retried) although the tour was stored. The slack covers the last DB round trips.
+ * deadline plus the finish reserve. The runner's timeout only rejects the handler's promise
+ * (`jobs` row marked failed); it does not cancel the handler, and a `TimeoutError` is not retried.
+ * A generation that runs to its limit would therefore get a failed `jobs` row although the tour
+ * was stored, and its handler would keep running. The slack covers the last DB round trips.
  */
 export const JOB_HANDLER_TIMEOUT_MS = GENERATION_TIMEOUT_MS + FINISH_RESERVE_MS + 10_000;
 

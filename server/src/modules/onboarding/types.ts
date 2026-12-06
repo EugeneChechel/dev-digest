@@ -91,12 +91,8 @@ export interface GenerationPayload {
   generationId: string;
 }
 
-/**
- * Log-only outcome. `failed` = the generation ended as `failed` with a reason and no tour
- * (`generation_timeout` before the call, `index_failed` on an unreadable index); the contract's
- * outcomes do not include it.
- */
-export type GenerationOutcome = 'stored' | 'kept_previous' | 'discarded' | 'failed';
+/** Generation log outcome (SPEC-15 "Generation log fields"). A failed run with no tour is `discarded`; the cause is in the log `reasons`. */
+export type GenerationOutcome = 'stored' | 'kept_previous' | 'discarded';
 
 /** Logging port (Fastify's pino satisfies it). */
 export interface OnboardingLogger {
