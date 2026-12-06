@@ -67,6 +67,8 @@ export interface RepoFacts {
   composeServices: string[];
   /** Variable NAMES from `.env.example` (never values). */
   envKeys: string[];
+  /** Name of the env template the keys came from (`.env.example`, `.env.sample`). Absent in rows recorded before it existed. */
+  envFile?: string | null;
   makeTargets: string[];
   languages: { language: string; files: number }[];
   /** First README bytes; null when there is no README or it is over 2 MB. */

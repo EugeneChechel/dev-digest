@@ -6,7 +6,7 @@
     "body": "Select a repository to see or generate its onboarding tour."
   },
   "notFound": {
-    "title": "Repository not found",
+    "title": "Repo not found",
     "body": "This repository does not exist or was removed.",
     "cta": "Back to the repository list"
   },

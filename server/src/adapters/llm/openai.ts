@@ -37,18 +37,18 @@ function tuningParams(
   return p;
 }
 
-/** Per-request SDK options; only set when the caller pins `transportRetries`. */
+/** Per-request SDK options; only the fields the caller set (SDK retry defaults stay without `transportRetries`). */
 function transportRequestOptions(req: {
   transportRetries?: number;
   timeoutMs?: number;
   signal?: AbortSignal;
-}): { maxRetries: number; timeout?: number; signal?: AbortSignal } | undefined {
-  if (req.transportRetries === undefined) return undefined;
-  return {
-    maxRetries: req.transportRetries,
+}): { maxRetries?: number; timeout?: number; signal?: AbortSignal } | undefined {
+  const opts = {
+    ...(req.transportRetries !== undefined ? { maxRetries: req.transportRetries } : {}),
     ...(req.timeoutMs !== undefined ? { timeout: req.timeoutMs } : {}),
     ...(req.signal ? { signal: req.signal } : {}),
   };
+  return Object.keys(opts).length > 0 ? opts : undefined;
 }
 
 /**

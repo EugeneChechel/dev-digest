@@ -53,7 +53,9 @@ export function OnboardingTourView({ repoId }: { repoId: string }) {
   const repo = reposLoaded ? (repos.find((r) => r.id === repoId) ?? null) : null;
   const fullName = repo?.full_name ?? null;
   const generating = data?.generation.state === "generating" || generate.isPending;
-  const provider = data?.tour?.metadata.provider ?? onboardingProviderLabel(settings.data);
+  // Banner for a failed generation names the CURRENT onboarding provider (default when settings fail).
+  const currentProvider = onboardingProviderLabel(settings.data);
+  const provider = data?.tour?.metadata.provider ?? currentProvider;
 
   const crumb = [{ label: t("breadcrumb") }];
   const shell = (body: React.ReactNode) => <AppShell crumb={crumb}>{body}</AppShell>;
@@ -100,7 +102,7 @@ export function OnboardingTourView({ repoId }: { repoId: string }) {
   const doResync = () => resync.mutate();
   const reasonTexts = (generation: OnboardingGeneration) =>
     orderedReasons(generation.reasons).map((r) => (
-      <li key={r}>{t(`reason.${r}`, { provider, indexed: 0, total: 0 })}</li>
+      <li key={r}>{t(`reason.${r}`, { provider: currentProvider, indexed: 0, total: 0 })}</li>
     ));
 
   const generatingBanner = generating && (
@@ -136,7 +138,7 @@ export function OnboardingTourView({ repoId }: { repoId: string }) {
         <div className="flex flex-col items-start gap-3 rounded-lg border border-border bg-bg-surface p-6">
           <div className="text-base font-semibold text-text-primary">{t("empty.title")}</div>
           <p className="m-0 text-sm text-text-secondary">{t("empty.body")}</p>
-          {settings.data && (
+          {!settings.isLoading && (
             <p className="m-0 text-sm text-text-muted">
               {t("empty.oneCall", { model: onboardingModelLabel(settings.data) })}
             </p>

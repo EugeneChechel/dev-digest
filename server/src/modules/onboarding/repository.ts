@@ -60,6 +60,23 @@ export class OnboardingRepository implements OnboardingStore {
     return { claimed: false, current: (await this.find(repoId)) ?? null };
   }
 
+  /** One conditional UPDATE: the deadline counts from the job's real start, never from a lost claim. */
+  async restart(repoId: string, generationId: string, now: Date, notBefore: Date): Promise<boolean> {
+    const rows = await this.db
+      .update(t.onboarding)
+      .set({ generationStartedAt: now })
+      .where(
+        and(
+          eq(t.onboarding.repoId, repoId),
+          eq(t.onboarding.generationId, generationId),
+          eq(t.onboarding.generationState, 'generating'),
+          gte(t.onboarding.generationStartedAt, notBefore),
+        ),
+      )
+      .returning({ repoId: t.onboarding.repoId });
+    return rows.length > 0;
+  }
+
   /** One conditional UPDATE: applies only while `generationId` owns the row and is not past the deadline. */
   async finish(repoId: string, generationId: string, notBefore: Date, input: FinishInput): Promise<boolean> {
     const set: Partial<typeof t.onboarding.$inferInsert> = {

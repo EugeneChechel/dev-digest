@@ -65,16 +65,14 @@ export class OpenRouterProvider implements LLMProvider {
     let costFromApi: number | null = null;
     let lastRaw = '';
 
-    // Per-request transport options only when the caller pins the HTTP retry
-    // count; otherwise the client-level defaults (retries, 90 s timeout) apply.
-    const requestOptions =
-      req.transportRetries !== undefined
-        ? {
-            maxRetries: req.transportRetries,
-            ...(req.timeoutMs !== undefined ? { timeout: req.timeoutMs } : {}),
-            ...(req.signal ? { signal: req.signal } : {}),
-          }
-        : undefined;
+    // Per-request transport options only for what the caller set; the client-level
+    // defaults (retries, 90 s timeout) apply to everything else.
+    const requestOpts = {
+      ...(req.transportRetries !== undefined ? { maxRetries: req.transportRetries } : {}),
+      ...(req.timeoutMs !== undefined ? { timeout: req.timeoutMs } : {}),
+      ...(req.signal ? { signal: req.signal } : {}),
+    };
+    const requestOptions = Object.keys(requestOpts).length > 0 ? requestOpts : undefined;
 
     for (let attempt = 1; attempt <= maxRetries + 1; attempt++) {
       const res = await this.client.chat.completions.create(

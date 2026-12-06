@@ -40,10 +40,10 @@ describe("OnboardingTourView — page states", () => {
     expect(api.calls.some((c) => c.path.includes("/onboarding"))).toBe(false);
   });
 
-  it("404 shows 'Repository not found' with a link to the repo list (AC-9)", async () => {
+  it("404 shows 'Repo not found' with a link to the repo list (AC-9)", async () => {
     mockApi({ ...baseRoutes() }); // GET /repos/r1/onboarding is unrouted → 404
     renderTour(<OnboardingTourView repoId="r1" />);
-    expect(await screen.findByText("Repository not found")).toBeInTheDocument();
+    expect(await screen.findByText("Repo not found")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Back to the repository list" })).toHaveAttribute("href", "/");
   });
 

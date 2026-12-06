@@ -618,8 +618,8 @@ export class RepoIntelService implements RepoIntel {
   /**
    * Everything the onboarding tour reads, in one pass over the persistent index.
    * `state` comes from `tryGetIndexState` so a missing row is `null` (not the
-   * synthesised degraded state). Never reads the clone and never throws: any
-   * read failure degrades to an empty snapshot.
+   * synthesised degraded state). Never reads the clone. A DB read failure propagates, so a
+   * failed read is not mistaken for a missing index (the tour generation fails and keeps the previous tour).
    */
   async getTourSnapshot(repoId: string): Promise<TourSnapshot> {
     const empty = (enabled: boolean): TourSnapshot => ({
@@ -632,7 +632,7 @@ export class RepoIntelService implements RepoIntel {
       repoMap: '',
     });
     if (!this.container.config.repoIntelEnabled) return empty(false);
-    try {
+    {
       const state = await this.repo.tryGetIndexState(repoId);
       const [repoFacts, rankRows, edgeRows, factRows, map] = await Promise.all([
         this.repo.getRepoFacts(repoId),
@@ -666,8 +666,6 @@ export class RepoIntelService implements RepoIntel {
         })),
         repoMap: map.text,
       };
-    } catch {
-      return empty(true);
     }
   }
 

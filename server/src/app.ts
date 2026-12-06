@@ -14,7 +14,8 @@ import { z } from 'zod';
 import { loadConfig, type AppConfig } from './platform/config.js';
 import { createDb, type Db } from './db/client.js';
 import { Container, type ContainerOverrides } from './platform/container.js';
-import { AppError } from './platform/errors.js';
+import { AppError, ExternalServiceError } from './platform/errors.js';
+import { isStructuredOutputError } from './platform/structured.js';
 import { isAllowedHost, isAllowedOrigin } from './platform/local-only.js';
 import { modules } from './modules/index.js';
 import { ReviewService } from './modules/reviews/service.js';
@@ -167,6 +168,15 @@ export async function buildApp(opts: BuildAppOptions = {}): Promise<FastifyInsta
     if (err instanceof AppError) {
       reply.status(err.statusCode).send({
         error: { code: err.code, message: err.message, details: err.details },
+      });
+      return;
+    }
+    // The model answered but never matched the schema: an upstream failure (502), as before
+    // StructuredOutputError left AppError. Services still classify it via isStructuredOutputError.
+    if (isStructuredOutputError(err)) {
+      const mapped = new ExternalServiceError('The model returned output that did not match the expected schema');
+      reply.status(mapped.statusCode).send({
+        error: { code: mapped.code, message: mapped.message, details: mapped.details },
       });
       return;
     }

@@ -99,6 +99,7 @@ export async function buildRepoFacts(
 
   const env = await readFirst(io, clonePath, rootFiles, ROOT_FACT_FILES.envExample);
   facts.envKeys = parseEnvKeys(env?.content ?? null);
+  facts.envFile = env?.content != null ? env.name : null;
 
   const make = await readFirst(io, clonePath, rootFiles, ROOT_FACT_FILES.makefile);
   facts.makeTargets = parseMakeTargets(make?.content ?? null);

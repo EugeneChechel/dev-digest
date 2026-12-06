@@ -30,6 +30,8 @@ export interface RepoFactsView {
   composeFile: string | null;
   composeServices: string[];
   envKeys: string[];
+  /** Env template name; absent in older rows (readers fall back to `.env.example`). */
+  envFile?: string | null;
   makeTargets: string[];
   languages: { language: string; files: number }[];
   readmeExcerpt: string | null;

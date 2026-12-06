@@ -178,8 +178,16 @@ export class OnboardingService {
   ): Promise<void> {
     // 1. Is this still the live generation? A late or replaced job makes no call.
     const claimed = await this.deps.store.find(repoId);
-    if (!ownsClaim(claimed, generationId, this.now()) || !claimed?.generationStartedAt) return;
-    const startedAtMs = claimed.generationStartedAt.getTime();
+    if (!ownsClaim(claimed, generationId, this.now())) return;
+    // The deadline counts from the job's real start, not from the POST (the queue is shared).
+    const startedAtMs = this.now();
+    const restarted = await this.deps.store.restart(
+      repoId,
+      generationId,
+      new Date(startedAtMs),
+      new Date(startedAtMs - GENERATION_TIMEOUT_MS),
+    );
+    if (!restarted) return;
 
     // 2. Facts, model choice, gate.
     const snapshot = await this.deps.index.getTourSnapshot(repoId);
@@ -220,7 +228,14 @@ export class OnboardingService {
       // Second claim check right before the call; the timeout never outlives the 120 s deadline.
       const recheck = await this.deps.store.find(repoId);
       const timeoutMs = effectiveModelTimeout(startedAtMs, this.now());
-      if (!ownsClaim(recheck, generationId, this.now()) || timeoutMs === null) return;
+      if (!ownsClaim(recheck, generationId, this.now())) return;
+      if (timeoutMs === null) {
+        await this.deps.store.finish(repoId, generationId, new Date(this.now() - GENERATION_TIMEOUT_MS), {
+          state: 'failed',
+          reasons: ['generation_timeout'],
+        });
+        return;
+      }
 
       const controller = new AbortController();
       log.llmCalls = 1;
@@ -307,7 +322,9 @@ export class OnboardingService {
       new Date(this.now() - GENERATION_TIMEOUT_MS),
       decision === 'store'
         ? { tourJson: valid, state: 'idle', reasons: [] }
-        : { state: 'failed', reasons: valid.metadata.reasons },
+        : // Kept tour: report only the failure cause. The partial reasons that ride along
+          // (index_bounded, index_partial) describe counts the client cannot show for a failed run.
+          { state: 'failed', reasons: valid.metadata.reasons.slice(0, 1) },
     );
     log.outcome = !applied ? 'discarded' : decision === 'store' ? 'stored' : 'kept_previous';
   }

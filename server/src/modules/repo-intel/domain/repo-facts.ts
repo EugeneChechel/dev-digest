@@ -26,6 +26,7 @@ export function emptyRepoFacts(): RepoFacts {
     composeFile: null,
     composeServices: [],
     envKeys: [],
+    envFile: null,
     makeTargets: [],
     languages: [],
     readmeExcerpt: null,

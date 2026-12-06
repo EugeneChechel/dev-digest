@@ -40,6 +40,13 @@ class MemStore implements OnboardingStore {
     };
     return { claimed: true, current: this.row };
   }
+  async restart(_repoId: string, genId: string, now: Date, notBefore: Date): Promise<boolean> {
+    const r = this.row;
+    if (!r || r.generationState !== 'generating' || r.generationId !== genId) return false;
+    if (!r.generationStartedAt || r.generationStartedAt < notBefore) return false;
+    this.row = { ...r, generationStartedAt: now };
+    return true;
+  }
   async finish(_repoId: string, genId: string, notBefore: Date, input: FinishInput): Promise<boolean> {
     const r = this.row;
     if (!r || r.generationState !== 'generating' || r.generationId !== genId) return false;

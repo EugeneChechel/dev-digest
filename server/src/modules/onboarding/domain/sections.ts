@@ -179,10 +179,11 @@ export function buildRunSteps(facts: RepoFactsView | null): OnboardingRunStep[] 
     steps.push({ step: 'install', command: `${pm} install`, source: facts.lockfile ?? 'package.json' });
   }
   if (facts.envKeys.length > 0) {
+    const envFile = facts.envFile ?? '.env.example';
     steps.push({
       step: 'environment',
-      command: `cp .env.example .env  # ${facts.envKeys.join(' ')}`,
-      source: '.env.example',
+      command: `cp ${envFile} .env  # ${facts.envKeys.join(' ')}`,
+      source: envFile,
     });
   }
   if (facts.composeServices.length > 0) {
