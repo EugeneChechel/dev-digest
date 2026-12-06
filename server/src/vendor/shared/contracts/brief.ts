@@ -165,10 +165,25 @@ export const SmartDiff = z.object({
 export type SmartDiff = z.infer<typeof SmartDiff>;
 
 // ---- Composed PR Brief (pr_brief.json) ----
+/** One review-focus pointer: a file and a line inside its new-side diff hunk. */
+export const ReviewFocusItem = z.object({
+  file: z.string(),
+  line: z.number().int().min(1),
+  reason: z.string(),
+});
+export type ReviewFocusItem = z.infer<typeof ReviewFocusItem>;
+
+/**
+ * Composed PR brief. The route payload is `PrBriefRecord` (contracts/pr-brief.ts);
+ * `PrBrief` is extended with optional `summary` / `review_focus` for AC-43
+ * compatibility only.
+ */
 export const PrBrief = z.object({
   intent: Intent,
   blast: BlastRadius,
   risks: Risks,
   history: PrHistory,
+  summary: z.string().optional(),
+  review_focus: z.array(ReviewFocusItem).optional(),
 });
 export type PrBrief = z.infer<typeof PrBrief>;

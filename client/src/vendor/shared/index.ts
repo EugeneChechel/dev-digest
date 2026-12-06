@@ -4,6 +4,7 @@
  * Exports (Zod schemas + inferred TS types):
  *  - contracts/findings   Review, Finding, Severity, Verdict, FindingAction, trifecta
  *  - contracts/brief      Intent, BlastRadius, Risks, PrHistory, SmartDiff, PrBrief
+ *  - contracts/pr-brief   PR Why + Risk Brief record and response
  *  - contracts/knowledge  Conformance, EvalRun/EvalCase, MemoryItem,
  *                         Skill/CommunitySkill, ConventionCandidate, Agent
  *  - contracts/onboarding  Onboarding tour, OnboardingResponse, reasons
@@ -18,6 +19,7 @@
 export * from './contracts/findings.js';
 export * from './contracts/review-api.js';
 export * from './contracts/brief.js';
+export * from './contracts/pr-brief.js';
 export * from './contracts/knowledge.js';
 export * from './contracts/onboarding.js';
 export * from './contracts/trace.js';

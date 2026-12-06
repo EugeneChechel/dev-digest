@@ -10,6 +10,7 @@ import {
   REPO_MAP_TOKEN_CAP,
 } from '../constants.js';
 import type { IndexSnapshotView } from '../types.js';
+import { largestFitting } from '../../_shared/budget.js';
 import { criticalReasonText, rankedDirs, readingReasonText } from './sections.js';
 
 /** Prompt budget and message assembly. Pure: the token counter arrives as a parameter (OA-D1). */
@@ -35,19 +36,6 @@ interface Cuts {
   endpoints: number;
   files: number;
   readmeChars: number;
-}
-
-/** Largest n in [0, max] with `fits(n)`, assuming `fits` is monotone (true up to a point). */
-function largestFitting(max: number, fits: (n: number) => boolean): number {
-  if (fits(max)) return max;
-  let lo = 0;
-  let hi = max;
-  while (lo < hi) {
-    const mid = Math.ceil((lo + hi) / 2);
-    if (fits(mid)) lo = mid;
-    else hi = mid - 1;
-  }
-  return lo;
 }
 
 /** Cut a UTF-8 string to at most `bytes` bytes without a broken character. */

@@ -177,11 +177,24 @@ export const PrMeta = z.object({
 });
 export type PrMeta = z.infer<typeof PrMeta>;
 
+/** GitHub per-file change status. `null` on a PrFile = synced before migration 0014 or unknown. */
+export const PrFileStatus = z.enum([
+  'added',
+  'removed',
+  'modified',
+  'renamed',
+  'copied',
+  'changed',
+  'unchanged',
+]);
+export type PrFileStatus = z.infer<typeof PrFileStatus>;
+
 export const PrFile = z.object({
   path: z.string(),
   additions: z.number().int(),
   deletions: z.number().int(),
   patch: z.string().nullish(),
+  status: PrFileStatus.nullish(),
 });
 export type PrFile = z.infer<typeof PrFile>;
 

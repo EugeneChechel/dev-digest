@@ -15,6 +15,7 @@ import type {
   RepoFileContent,
   PrFileTouch,
 } from '@devdigest/shared';
+import { PrFileStatus } from '@devdigest/shared';
 import { withRetry, withTimeout } from '../../platform/resilience.js';
 import { ExternalServiceError } from '../../platform/errors.js';
 
@@ -88,6 +89,12 @@ function mapStatus(state: string, merged: boolean | undefined): PrStatus {
   if (merged) return 'merged';
   if (state === 'closed') return 'closed';
   return 'open';
+}
+
+/** Validate the foreign GitHub file status; anything unknown becomes null. */
+function parseFileStatus(raw: unknown): z.infer<typeof PrFileStatus> | null {
+  const parsed = PrFileStatus.safeParse(raw);
+  return parsed.success ? parsed.data : null;
 }
 
 /**
@@ -176,6 +183,7 @@ export class OctokitGitHubClient implements GitHubClient {
               additions: f.additions,
               deletions: f.deletions,
               patch: f.patch,
+              status: parseFileStatus(f.status),
             })),
             commits: commits.map((c) => ({
               sha: c.sha,

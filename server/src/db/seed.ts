@@ -124,10 +124,45 @@ export async function seed(db: Db): Promise<{ workspaceId: string; userId: strin
 
     // pr_files (subset)
     await db.insert(t.prFiles).values([
-      { prId: pr!.id, path: 'src/middleware/ratelimit.ts', additions: 84, deletions: 0 },
-      { prId: pr!.id, path: 'src/api/public/webhooks.ts', additions: 31, deletions: 6 },
-      { prId: pr!.id, path: 'src/config.ts', additions: 4, deletions: 0 },
-      { prId: pr!.id, path: 'src/api/users.ts', additions: 7, deletions: 2 },
+      {
+        prId: pr!.id,
+        path: 'src/middleware/ratelimit.ts',
+        additions: 84,
+        deletions: 0,
+        status: 'added',
+      },
+      {
+        prId: pr!.id,
+        path: 'src/api/public/webhooks.ts',
+        additions: 31,
+        deletions: 6,
+        status: 'modified',
+      },
+      {
+        prId: pr!.id,
+        path: 'src/config.ts',
+        additions: 4,
+        deletions: 0,
+        status: 'modified',
+        // new-side lines 8-9 context, 10-13 added (line 12 = the seeded CRITICAL finding), 14 context
+        patch: [
+          '@@ -8,3 +8,7 @@ export const config = {',
+          '   port: 3001,',
+          '   host: 0.0.0.0,',
+          "+  rateLimitMax: 100,",
+          "+  rateLimitWindowMs: 60000,",
+          "+  stripeKey: 'sk_live_xxx',",
+          "+  rateLimitEnabled: true,",
+          '   logLevel: info,',
+        ].join('\n'),
+      },
+      {
+        prId: pr!.id,
+        path: 'src/api/users.ts',
+        additions: 7,
+        deletions: 2,
+        status: 'modified',
+      },
     ]);
 
     // pr_commits

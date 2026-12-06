@@ -1,5 +1,6 @@
 import { and, desc, eq, inArray } from 'drizzle-orm';
 import type { PrCommit, PrDetail, PrFile, PrMeta } from '@devdigest/shared';
+import { PrFileStatus } from '@devdigest/shared';
 import type { Db } from '../../db/client.js';
 import * as t from '../../db/schema.js';
 import { executor } from '../../db/tx.js';
@@ -8,6 +9,12 @@ import type { DiffStats, PullRecord, RepoCoords } from './types.js';
 import type { PullsStore } from './ports.js';
 
 type PullRow = typeof t.pullRequests.$inferSelect;
+
+/** Stored text → shared status; unknown or missing values stay null. */
+function toFileStatus(raw: string | null): PrFile['status'] {
+  const parsed = PrFileStatus.safeParse(raw);
+  return parsed.success ? parsed.data : null;
+}
 
 /** Row → domain record. Infrastructure-side mapper: the row type stops here. */
 function toPullRecord(row: PullRow): PullRecord {
@@ -165,6 +172,7 @@ export class PullsRepository implements PullsStore {
           additions: f.additions,
           deletions: f.deletions,
           patch: f.patch ?? null,
+          status: f.status ?? null,
         })),
       );
     }
@@ -198,6 +206,7 @@ export class PullsRepository implements PullsStore {
       additions: f.additions,
       deletions: f.deletions,
       patch: f.patch ?? null,
+      status: toFileStatus(f.status),
     }));
   }
 

@@ -42,6 +42,8 @@ export const prFiles = pgTable('pr_files', {
   additions: integer('additions').notNull().default(0),
   deletions: integer('deletions').notNull().default(0),
   patch: text('patch'),
+  /** GitHub file status; null = synced before migration 0014 or unknown. */
+  status: text('status'),
 });
 
 export const prCommits = pgTable('pr_commits', {
