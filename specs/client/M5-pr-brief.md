@@ -1,6 +1,6 @@
 # Spec: PR Why + Risk Brief (client)
 Spec ID: SPEC-18
-Status: approved
+Status: implemented
 Supersedes: —
 Milestone: M5 · Related: SPEC-17 ([specs/server/M5-pr-brief.md](../server/M5-pr-brief.md)), SPEC-07 ([specs/client/M3-intent-layer.md](M3-intent-layer.md)), SPEC-09 ([specs/client/M4-smart-diff.md](M4-smart-diff.md)), SPEC-12 ([specs/client/M4-blast-radius.md](M4-blast-radius.md)) · Design: `screen_pr_detail.jsx` (BriefCard, RiskPillRow), `findings.jsx` (VerdictBanner), artboards "PR Detail · Overview (Brief)", "PR Detail · Files changed (diff)"
 
