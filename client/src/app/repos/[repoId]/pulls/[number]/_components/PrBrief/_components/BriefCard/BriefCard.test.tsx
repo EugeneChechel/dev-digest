@@ -66,7 +66,13 @@ describe("BriefCard generation", () => {
 
     fireEvent.click(generate);
     await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("Generating the brief…"));
+    // S18 AC-4: the button stays, disabled and labelled "Generating…"; AC-37: the skeleton is hidden from AT.
+    const busy = screen.getByRole("button", { name: "Generating…" });
+    expect(busy).toBeDisabled();
     expect(screen.queryByRole("button", { name: "Generate brief" })).not.toBeInTheDocument();
+    const skeleton = document.querySelector('div[aria-hidden="true"]');
+    expect(skeleton).not.toBeNull();
+    expect(skeleton!.children).toHaveLength(3);
     expect(api.count(POST)).toBe(1);
 
     post.resolve(stored(briefFixture()));
@@ -83,6 +89,9 @@ describe("BriefCard generation", () => {
     const refresh = await screen.findByRole("button", { name: "Regenerate brief" });
     fireEvent.click(refresh);
     await waitFor(() => expect(refresh).toBeDisabled());
+    // S18 AC-4 / AC-39: visible "Generating…" next to the icon, accessible name unchanged.
+    expect(refresh).toHaveTextContent("Generating…");
+    expect(refresh).toHaveAccessibleName("Regenerate brief");
     expect(screen.getByText("Adds rate limiting to public endpoints.")).toBeInTheDocument();
 
     post.resolve(apiError("brief_model_failed", "upstream"));

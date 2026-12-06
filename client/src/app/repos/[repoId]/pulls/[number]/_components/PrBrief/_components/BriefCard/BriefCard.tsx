@@ -100,7 +100,9 @@ export function BriefCard({ prId }: { prId: string }) {
               loading={pending}
               disabled={pending}
               onClick={() => generate.mutate()}
-            />
+            >
+              {pending ? t("generating") : null}
+            </Button>
           )}
         </div>
       </div>
@@ -133,6 +135,15 @@ export function BriefCard({ prId }: { prId: string }) {
         </div>
       )}
 
+      {!brief && !q.isLoading && !q.isError && (
+        <div className="flex flex-col items-start gap-3 text-sm text-text-secondary">
+          <span>{t("description")}</span>
+          <Button size="sm" icon="Layers" disabled={pending} loading={pending} onClick={() => generate.mutate()}>
+            {pending ? t("generating") : t("generate")}
+          </Button>
+        </div>
+      )}
+
       {q.isLoading || (pending && !brief) ? (
         <div className="flex flex-col gap-2" aria-hidden>
           <Skeleton height={48} />
@@ -148,14 +159,7 @@ export function BriefCard({ prId }: { prId: string }) {
         </div>
       ) : brief ? (
         <BriefBody brief={brief} prId={prId} />
-      ) : (
-        <div className="flex flex-col items-start gap-3 text-sm text-text-secondary">
-          <span>{t("description")}</span>
-          <Button size="sm" icon="Layers" disabled={pending} loading={pending} onClick={() => generate.mutate()}>
-            {t("generate")}
-          </Button>
-        </div>
-      )}
+      ) : null}
     </div>
   );
 }

@@ -43,6 +43,14 @@ export function buildBriefMessages(systemTemplate: string, blocks: readonly Brie
   ];
 }
 
+/** First `chars` UTF-16 units of `text`, without a dangling high surrogate (a split pair makes the provider answer 400). */
+export function cutChars(text: string, chars: number): string {
+  if (chars >= text.length) return text;
+  const head = text.slice(0, chars);
+  const last = head.charCodeAt(head.length - 1);
+  return last >= 0xd800 && last <= 0xdbff ? head.slice(0, -1) : head;
+}
+
 /** How much of each input is kept. Every field is a "keep" amount: smaller means a smaller text. */
 interface Keep {
   descChars: number;
@@ -63,7 +71,7 @@ function renderIntent(i: IntentFacts, k: number, chars: number): string {
     `${label}:${items.slice(0, k).map((x) => `\n- ${x}`).join('') || ' none'}`;
   return [
     ...(i.stale ? ['(derived for an older commit)'] : []),
-    `motivation: ${i.intent.slice(0, chars)}`,
+    `motivation: ${cutChars(i.intent, chars)}`,
     list('in scope', i.inScope),
     list('out of scope', i.outOfScope),
     list('risk areas', i.riskAreas),
@@ -82,7 +90,7 @@ function renderBlast(b: BlastFacts, files: number, lists: number): string {
 }
 
 function renderIssue(i: IssueFacts, chars: number): string {
-  return `#${i.number} ${i.title}\n\n${i.body.slice(0, chars)}`;
+  return `#${i.number} ${i.title}\n\n${cutChars(i.body, chars)}`;
 }
 
 /** The first `chars` characters of all documents in path order: whole documents, then the last one shortened. */
@@ -91,7 +99,7 @@ function takeSpecs(docs: readonly SpecDoc[], chars: number): SpecDoc[] {
   let left = chars;
   for (const d of docs) {
     if (left <= 0) break;
-    out.push({ path: d.path, text: d.text.slice(0, left) });
+    out.push({ path: d.path, text: cutChars(d.text, left) });
     left -= d.text.length;
   }
   return out;
@@ -167,7 +175,7 @@ export function fitBriefInput(
   const blocks = (k: Keep): BriefBlock[] => {
     const out: BriefBlock[] = [{ label: 'title', text: f.title }];
     if (f.description !== null && k.descChars > 0) {
-      out.push({ label: 'description', text: f.description.slice(0, k.descChars) });
+      out.push({ label: 'description', text: cutChars(f.description, k.descChars) });
     }
     if (f.issue) out.push({ label: 'linked_issue', text: renderIssue(f.issue, k.issueChars) });
     if (f.intent) out.push({ label: 'intent', text: renderIntent(f.intent, k.intentK, k.intentChars) });
@@ -193,7 +201,7 @@ export function fitBriefInput(
 
   // Per-input caps.
   if (f.description !== null) {
-    shrink('descChars', 'description', (k) => count(`${f.title}\n${f.description!.slice(0, k.descChars)}`) <= TITLE_DESC_CAP);
+    shrink('descChars', 'description', (k) => count(`${f.title}\n${cutChars(f.description!, k.descChars)}`) <= TITLE_DESC_CAP);
   }
   if (f.issue) shrink('issueChars', 'linked_issue', (k) => count(blockText(k, 'linked_issue')) <= ISSUE_CAP);
   if (f.intent) {

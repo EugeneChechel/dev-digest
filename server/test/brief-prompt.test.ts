@@ -175,3 +175,21 @@ describe('maximum inputs with the real template (Y-6)', () => {
     expect(r.truncated).toBe(true);
   });
 });
+
+describe('cutChars (CR-1)', () => {
+  it('never leaves half of a surrogate pair at the cut', async () => {
+    const { cutChars } = await import('../src/modules/brief/domain/prompt.js');
+    const s = 'ab😀cd'; // 😀 is two UTF-16 units at index 2-3
+    expect(cutChars(s, 3)).toBe('ab');
+    expect(cutChars(s, 4)).toBe('ab😀');
+    expect(cutChars(s, 99)).toBe(s);
+    expect(cutChars(s, 3)).not.toMatch(/[\ud800-\udbff]$/);
+  });
+
+  it('keeps a description cut at an emoji boundary well-formed in the built messages', () => {
+    const description = '😀'.repeat(6_000);
+    const fitted = fitBriefInput(small({ description }), TEMPLATE, count);
+    expect(fitted.truncatedInputs.has('description')).toBe(true);
+    for (const m of fitted.messages) expect(m.content.isWellFormed()).toBe(true);
+  });
+});

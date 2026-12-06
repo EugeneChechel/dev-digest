@@ -114,6 +114,13 @@ describe('validateModelOutput / classifyModelError', () => {
     expect(validateModelOutput(out({ review_focus: [{ file: 'a', line: 1, reason: 'x'.repeat(201) }] })).ok).toBe(false);
     expect(validateModelOutput(out({ review_focus: [{ file: 'a', line: 0, reason: 'r' }] })).ok).toBe(false);
     expect(validateModelOutput(out({ risks: Array.from({ length: 9 }, () => risk()) })).ok).toBe(true);
+    // Items beyond the cap are dropped by grounding, so their breaches do not invalidate the output (CR-3).
+    const extraRisks = [...Array.from({ length: 6 }, () => risk()), risk({ title: 'x'.repeat(201) })];
+    expect(validateModelOutput(out({ risks: extraRisks })).ok).toBe(true);
+    const okFocus = { file: 'a', line: 1, reason: 'r' };
+    const extraFocus = [...Array.from({ length: 8 }, () => okFocus), { file: 'a', line: 0, reason: 'x'.repeat(201) }];
+    expect(validateModelOutput(out({ review_focus: extraFocus })).ok).toBe(true);
+    expect(validateModelOutput(out({ risks: [...extraRisks.slice(0, 5), risk({ title: 'x'.repeat(201) })] })).ok).toBe(false);
   });
 
   it('a structured-output failure is brief_model_output_invalid; any other error is brief_model_failed', () => {

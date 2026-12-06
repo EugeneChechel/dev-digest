@@ -4,6 +4,8 @@ import { isStructuredOutputError } from '@devdigest/reviewer-core';
 import {
   FOCUS_REASON_MAX,
   RISK_EXPLANATION_MAX,
+  MAX_FOCUS,
+  MAX_RISKS,
   RISK_TITLE_MAX,
   SUMMARY_MAX,
 } from '../constants.js';
@@ -27,12 +29,15 @@ export const BriefModelOutput = z.object({
 });
 export type BriefModelOutput = z.infer<typeof BriefModelOutput>;
 
-/** A breach of a length limit or `line < 1` makes the whole output invalid. A count over the cap is not a breach (AC-35). */
+/**
+ * A breach of a length limit or `line < 1` makes the whole output invalid. A count over the cap is not a breach (AC-35),
+ * and items beyond the cap are not checked: grounding drops them (A-13).
+ */
 export function validateModelOutput(out: BriefModelOutput): { ok: boolean } {
   const bad =
     out.summary.length > SUMMARY_MAX ||
-    out.risks.some((r) => r.title.length > RISK_TITLE_MAX || r.explanation.length > RISK_EXPLANATION_MAX) ||
-    out.review_focus.some((f) => f.line < 1 || f.reason.length > FOCUS_REASON_MAX);
+    out.risks.slice(0, MAX_RISKS).some((r) => r.title.length > RISK_TITLE_MAX || r.explanation.length > RISK_EXPLANATION_MAX) ||
+    out.review_focus.slice(0, MAX_FOCUS).some((f) => f.line < 1 || f.reason.length > FOCUS_REASON_MAX);
   return { ok: !bad };
 }
 

@@ -39,6 +39,13 @@ WEB_PORT="${E2E_WEB_PORT:-3100}"
 # an IPv6 ::1 vs published-IPv4 mismatch against the container.
 export DATABASE_URL="postgres://${PG_USER}:${PG_PASS}@127.0.0.1:${PG_PORT}/${PG_DB}"
 export API_PORT WEB_PORT
+# Hermetic secrets (tests never call a real LLM or GitHub): an EMPTY secrets file instead of
+# ~/.devdigest/secrets.json, and provider/GitHub keys set to "" (dotenv does not override
+# already-set vars, so server/.env cannot bring them back; an empty value means "no key").
+E2E_TMP="$(mktemp -d)"
+printf '{}\n' > "$E2E_TMP/secrets.json"
+export DEVDIGEST_SECRETS_PATH="$E2E_TMP/secrets.json"
+export OPENAI_API_KEY="" ANTHROPIC_API_KEY="" OPENROUTER_API_KEY="" GITHUB_TOKEN="" GITHUB_PAT=""
 export NEXT_PUBLIC_API_BASE="http://localhost:${API_PORT}"
 export E2E_BASE_URL="http://localhost:${WEB_PORT}"
 
@@ -77,6 +84,7 @@ cleanup() {
     [ -n "$pids" ] && kill $pids 2>/dev/null || true
   done
   docker rm -f "$PG_CONTAINER" >/dev/null 2>&1 || true
+  rm -rf "$E2E_TMP"
   exit "$code"
 }
 trap cleanup EXIT INT TERM
