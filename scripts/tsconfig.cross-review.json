@@ -1,0 +1,7 @@
+{
+  "extends": "../reviewer-core/tsconfig.json",
+  "compilerOptions": {
+    "typeRoots": ["../reviewer-core/node_modules/@types"]
+  },
+  "include": ["cross-review.ts"]
+}

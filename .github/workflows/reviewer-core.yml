@@ -3,7 +3,8 @@
 # Tests are hermetic units (the LLM is stubbed). Uses npm (package-lock.json).
 #
 # server/src/vendor/shared/** is in the path filter because reviewer-core
-# aliases @devdigest/shared to it at type-check time.
+# aliases @devdigest/shared to it at type-check time. scripts/cross-review.ts
+# (the cross-vendor review script over the engine) is type-checked here too.
 name: reviewer-core
 
 on:
@@ -12,11 +13,15 @@ on:
     paths:
       - 'reviewer-core/**'
       - 'server/src/vendor/shared/**'
+      - 'scripts/cross-review.ts'
+      - 'scripts/tsconfig.cross-review.json'
       - '.github/workflows/reviewer-core.yml'
   pull_request:
     paths:
       - 'reviewer-core/**'
       - 'server/src/vendor/shared/**'
+      - 'scripts/cross-review.ts'
+      - 'scripts/tsconfig.cross-review.json'
       - '.github/workflows/reviewer-core.yml'
 
 permissions:

@@ -55,6 +55,7 @@ the rest are read or invoked per step. Change it here only — the agents read i
 | README, `docs/`, ADR, diagrams (doc-writer) | `mermaid-diagram` | manual render check |
 | Any module, before and after work | `engineering-insights` | append via `append-insight.mjs` only |
 | Module checks after a step / at the end of a run (implementer, test-writer, reviewers) | — | `scripts/check.sh <module> fast [files]` · `full [--build] [--it]` |
+| Cross-vendor review script `scripts/cross-review.ts` (tooling over the engine) | `typescript-expert`, `security` | `npm run typecheck` in `reviewer-core/` (CI lane reviewer-core) |
 
 ## What Are Skills?
 

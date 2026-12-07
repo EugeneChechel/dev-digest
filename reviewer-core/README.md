@@ -39,8 +39,10 @@ extra slots are omitted, so `assemblePrompt` simply leaves those sections out.
 Exported from `src/index.ts`: `assemblePrompt` / `wrapUntrusted` (prompt),
 `groundFindings` / `groundingSummary` (grounding), `toJsonSchema` / `extractJson`
 / `parseWithRepair` / `StructuredOutputError` / `isStructuredOutputError`
-(structured output), `INJECTION_GUARD` (prompt), plus the `run` entrypoint and
-`reduce`.
+(structured output), `INJECTION_GUARD` (prompt), `parseUnifiedDiff` (raw `git diff`
+→ `UnifiedDiff`; the server's `adapters/git/diff-parser.ts` re-exports it),
+`mergeModelFindings` / `MergedFinding` (multi-model consensus), plus the `run`
+entrypoint and `reduce`.
 
 `StructuredOutputError` is thrown when the model answered but its output never
 matched the schema; use `isStructuredOutputError` to tell it from transport or
@@ -51,6 +53,34 @@ loop) and `signal` (cancels the in-flight request). The SDK `timeout` is passed
 per request only together with a pinned `transportRetries`; without it the
 client keeps its defaults. Contracts (`Review`, `Finding`, `Verdict`, …) come from
 `@devdigest/shared`.
+
+## Cross-vendor review (XR)
+
+`scripts/cross-review.sh` (repo root) runs this engine on a **local** `git diff`
+with non-Anthropic models through `OpenRouterProvider`. It needs no server, DB,
+GitHub or push. The `/run-plan` and `/sdd` pipelines use it as the XR stage: their
+own authors and reviewers are Claude models, which share blind spots.
+
+```mermaid
+flowchart LR
+  GIT["git diff base...head<br/>(lockfiles excluded)"] --> PARSE["parseUnifiedDiff"]
+  PARSE --> A["reviewPullRequest<br/>openai/…"]
+  PARSE --> B["reviewPullRequest<br/>deepseek/…"]
+  A --> M["mergeModelFindings<br/>file + lines ±3 + title/category"]
+  B --> M
+  M --> OUT["&lt;out&gt;.json + &lt;out&gt;.md<br/>XR-n · agreed · models"]
+```
+
+- **Models:** `DEFAULT_REVIEWERS` at the top of `scripts/cross-review.ts`; override
+  them with `--model <id>` (repeatable). See
+  [choosing-a-model](../docs/agent-prompts/choosing-a-model.md#cross-vendor-review-xr).
+- **Key:** `OPENROUTER_API_KEY` from `~/.devdigest/secrets.json` (or
+  `DEVDIGEST_SECRETS_PATH`), then env. It is never printed.
+- **Status:** `ok` / `partial` (one model failed) / `skipped` (no key, network
+  down, empty or too large diff). Exit 0 for all three; exit 1 for a runtime error,
+  2 for a usage error. `--dry-run` prints diff stats without the network.
+- **Typecheck:** `npm run typecheck` here also checks the script
+  (`scripts/tsconfig.cross-review.json`).
 
 ## Testing
 

@@ -34,6 +34,19 @@ export {
   type ParseResult,
 } from './llm/structured.js';
 
+// Diff parsing — raw `git diff` text → UnifiedDiff (hunks + new-side line numbers).
+export { parseUnifiedDiff } from './diff/parse.js';
+
+// Multi-model consensus — merge + dedupe findings from several reviewer models.
+export {
+  mergeModelFindings,
+  CONSENSUS_LINE_TOLERANCE,
+  CONSENSUS_TITLE_SIMILARITY,
+  type MergedFinding,
+  type ModelFindings,
+  type MergeModelFindingsOptions,
+} from './review/consensus.js';
+
 // Map-reduce helpers (reduce partials, slice a file's diff).
 export { reduceReviews, sliceDiff } from './review/reduce.js';
 

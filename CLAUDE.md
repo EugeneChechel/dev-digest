@@ -88,10 +88,11 @@ roles, permissions, and the implementation-planner ↔ implementer step-type con
   `plan-verifier` (`Прохід: completeness`; gaps go back to `implementer` in
   `Режим: fix`) → `test-writer` (if the plan hands off tests) → `/code-review high`
   and, for untrusted input / auth / secrets, `/security-review` → `architecture-reviewer`
-  ∥ `plan-verifier` (`Прохід: final`) on the same range → show all findings → fixes
-  via `implementer` (`Режим: fix`), reviewers rerun on the delta only → `verified`
-  (needs `VERIFIED`, `PASS`, and every code/security finding fixed or accepted by
-  the user) → `doc-writer`.
+  ∥ `plan-verifier` (`Прохід: final`) ∥ cross-vendor review (`scripts/cross-review.sh`:
+  non-Claude models on our engine, findings `XR-n`, SKIPPED without an OpenRouter key)
+  on the same range → show all findings → fixes via `implementer` (`Режим: fix`),
+  reviewers rerun on the delta only → `verified` (needs `VERIFIED`, `PASS`, and every
+  code/security finding and blocking XR finding fixed or accepted by the user) → `doc-writer`.
 - Pass the plan and report **paths**, not summaries. Subagents don't see this conversation.
 - Show the implementer's report (step statuses, command evidence) to the user
   before starting reviews. Don't commit unless the user asks; the exception is

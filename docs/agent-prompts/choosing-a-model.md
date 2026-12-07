@@ -66,3 +66,22 @@ tokens) as surfaced by the studio's model list; verify live before relying on th
 Because `score` and the merge gate are derived deterministically from the grounded
 findings (not the model's self-report), the comparison is apples-to-apples across
 models — only the findings and their severities change.
+
+## Cross-vendor review (XR)
+
+The development pipeline (`/run-plan`, `/sdd`) writes and reviews code with Claude
+models. Models of one vendor are trained on similar data and tend to miss the same
+mistakes. The XR stage (`scripts/cross-review.sh`, see
+[reviewer-core README](../../reviewer-core/README.md#cross-vendor-review-xr)) runs the
+`general-reviewer` prompt on the local diff with models from **other** vendors, in
+parallel, and merges their findings. A finding raised by both models is marked `agreed`.
+
+| Reviewer | Model (verified live on OpenRouter `/models`, 2026-12-07) | in / out ($/M) | Why |
+|---|---|---|---|
+| OpenAI | `openai/gpt-6.2-astra` | 8 / 40 | Newest OpenAI flagship; structured outputs, 1M context |
+| DeepSeek | `deepseek/deepseek-v4-pro` | 0.68 / 1.56 | Different vendor and training data, nearly free |
+
+A typical feature diff costs a few cents per XR run, most of it on the OpenAI side.
+To change the models, edit `DEFAULT_REVIEWERS` in `scripts/cross-review.ts`, or pass
+`--model <id>` (repeatable) for a single run. A model missing from `/models` is reported
+as `skipped`, and the run goes on with the rest.

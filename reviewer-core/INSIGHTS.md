@@ -17,9 +17,11 @@ Never edit or delete entries in a session; supersede with a new dated entry. Pru
 
 ## Tool & Library Notes
 - **Uses npm, not pnpm** (`package-lock.json`) → don't add a pnpm lockfile.
+- **2026-12-07 · Type-checking engine consumers outside reviewer-core needs typeRoots** → a tsconfig in scripts/ that extends reviewer-core/tsconfig.json fails on `types: ["node"]` because @types/node is only in reviewer-core/node_modules (tsx at runtime is fine with `--tsconfig reviewer-core/tsconfig.json`) → ALWAYS set `typeRoots: ["../reviewer-core/node_modules/@types"]` in such a tsconfig. _(evidence: scripts/tsconfig.cross-review.json, reviewer-core/package.json `typecheck`)_
 
 ## Recurring Errors & Fixes
 
 ## Session Notes
+- **2026-12-07** · Cross-vendor review (XR): parseUnifiedDiff moved into the engine, mergeModelFindings consensus, scripts/cross-review.sh over OpenRouter, XR stage in /run-plan and /sdd.
 
 ## Open Questions

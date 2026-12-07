@@ -1,11 +1,11 @@
 ---
 name: sdd
-description: "Runs DevDigest Spec Driven Development end to end from the main session: intake (requirements prompt, existing specs, designs) → spec (/new-spec flow) → implementation plan (implementation-planner) → execution (/run-plan flow: implementer chunks, completeness gate, tests, code/security/architecture review, review → fix rounds) → verified → docs. Resumable from .claude/runs/<slug>/sdd.md. Invoked only by the user as /sdd."
+description: "Runs DevDigest Spec Driven Development end to end from the main session: intake (requirements prompt, existing specs, designs) → spec (/new-spec flow) → implementation plan (implementation-planner) → execution (/run-plan flow: implementer chunks, completeness gate, tests, code/security/architecture review + cross-vendor review by non-Claude models, review → fix rounds) → verified → docs. Resumable from .claude/runs/<slug>/sdd.md. Invoked only by the user as /sdd."
 argument-hint: "[requirements text] [--spec <path>]… [--design <path|artboard>]… [--plan <path>] [--auto-fix none|blocking|all] [--max-rounds N] [--no-checkpoints] [--resume <slug>]"
 disable-model-invocation: true
 metadata:
-  version: "1.0.0"
-  updated: "2026-12-05"
+  version: "1.1.0"
+  updated: "2026-12-07"
   scope: orchestration
 ---
 
@@ -28,7 +28,7 @@ intake ─► SPEC ─────────────────► PLAN �
           → questions (G1)        → plan draft             → completeness gate
           → write → lint          → approval + mode (G3)   → test-writer
           → approval (G2)                                  → code/security review
-               ▲                        ▲                  → arch ∥ verifier final
+               ▲                        ▲                  → arch ∥ verifier final ∥ XR (non-Claude)
                │ spec defect            │ plan revision    → findings (G4) → fix → delta review ⟲
                └────────────────────────┴──────────────── escalation (G5)
                                                            → verified → doc-writer → squash? (G6)
@@ -117,8 +117,8 @@ together. Record the approved spec paths in `sdd.md`.
   the completeness gate, tests, review, the review → fix loop (G4, G5), `verified` and docs.
 - **single-agent** → execute the plan steps yourself (same step types and checks:
   `scripts/check.sh <module> fast` after a step, `full` at the end), then the «Передача іншим
-  агентам» rows. Then ask once: run the review stage (run-plan §4–§6, recommended) or stop at
-  `implemented`.
+  агентам» rows. Then ask once: run the review stage (run-plan §4–§6, recommended; it
+  includes the cross-vendor XR stage) or stop at `implemented`.
 
 ## 4. DOCS and wrap-up
 
@@ -127,5 +127,7 @@ Run-plan §7–§8 (doc-writer, engineering-insights, squash offer — G6). Then
 
 - spec(s) and plan with final statuses;
 - rounds of review → fix and what each fixed;
+- cross-vendor review (XR): models and status per round (`ok` / `partial` / SKIPPED with
+  reason), blocking XR findings and how each was closed;
 - accepted findings with reasons, pre-existing debt found, follow-up tasks;
 - run folder path and checkpoint commits.

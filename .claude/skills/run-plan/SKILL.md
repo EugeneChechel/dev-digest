@@ -1,11 +1,11 @@
 ---
 name: run-plan
-description: "Runs an approved DevDigest Development Plan (docs/plans/*.md) through the multi-agent pipeline from the main session: implementer in chunks → plan-verifier completeness gate → test-writer → /code-review + /security-review → architecture-reviewer ∥ plan-verifier final → fix rounds on the delta → verified → doc-writer. Keeps a resumable run state in .claude/runs/<slug>/ and makes wip(<slug>) checkpoint commits between stages. Invoked only by the user as /run-plan <plan path>."
+description: "Runs an approved DevDigest Development Plan (docs/plans/*.md) through the multi-agent pipeline from the main session: implementer in chunks → plan-verifier completeness gate → test-writer → /code-review + /security-review → architecture-reviewer ∥ plan-verifier final ∥ cross-vendor review (non-Claude models via scripts/cross-review.sh) → fix rounds on the delta → verified → doc-writer. Keeps a resumable run state in .claude/runs/<slug>/ and makes wip(<slug>) checkpoint commits between stages. Invoked only by the user as /run-plan <plan path>."
 argument-hint: "<docs/plans/YYYY-MM-DD-slug.md> [--auto-fix none|blocking|all] [--max-rounds N] [--no-checkpoints] [--run-dir <dir>]"
 disable-model-invocation: true
 metadata:
-  version: "1.0.0"
-  updated: "2026-12-05"
+  version: "1.1.0"
+  updated: "2026-12-07"
   scope: orchestration
 ---
 
@@ -62,7 +62,7 @@ Statuses: [../../../docs/plans/README.md](../../../docs/plans/README.md).
    ```
    Plan: <path> · Spec: <path or —> · Base: <B0> · Checkpoints: on|off
    Auto-fix: none|blocking|all · Max rounds: 3 · Round: 0
-   Stage: implement · Chunks: 1–6 pending, 7–11 pending
+   Stage: implement · Chunks: 1–6 pending, 7–11 pending · XR: pending
    Reports: —
    Accepted (not fixing): —
    ```
@@ -111,9 +111,23 @@ Run in this order (the skills review pending changes, so they go first):
    inputs» section is not empty, or the plan touches auth, secrets, user input, file or
    network access. Findings → `SR-n`. Otherwise note «security review: not needed — <why>».
 4. With checkpoints: `git commit -m "wip(<slug>): review snapshot"` → record **R0** in `state.md`.
-5. **In parallel (one message, two Agent calls)**:
+5. **In parallel (one message: one background Bash call + two Agent calls)**:
+   - **Cross-vendor review (XR)**: every author and reviewer above is a Claude model, and
+     models of one vendor share blind spots. So the same range also goes to non-Claude
+     models (OpenAI and DeepSeek through OpenRouter) on our own engine. Run in the background:
+     `scripts/cross-review.sh --base <B0> --head <R0> --session <slug>-r0 --out .claude/runs/<slug>/NN-cross-review-r0`
+     plus `--spec <path>` for each spec of the plan. Without checkpoints:
+     `--working-tree --base <B0>` (tracked files only). Its findings → `XR-n` (the IDs in
+     `NN-cross-review-r0.md`).
    - `architecture-reviewer`: «Діапазон: `<B0>...<R0>`. План: `<path>`. Звіти implementer: `<paths>`.»
    - `plan-verifier`: «План: `<path>`. Прохід: final. Діапазон: `<B0>...<R0>`. Звіти: `<implementer, test-writer paths>`.»
+
+   XR status comes from `NN-cross-review-r0.json`: `ok`, `partial` (name the reviewer that
+   failed and its reason) or `skipped`. A `skipped` status, a missing JSON or a non-zero exit is
+   **«XR: SKIPPED — <reason>»**: write it to `state.md`, show it in the round summary and go
+   on. XR never stops the pipeline. The diff leaves the machine (OpenRouter → OpenAI,
+   DeepSeek). The script sends only `git diff` without lockfiles, so don't pass it anything
+   secret.
 
 Save all reports, then build the findings list (§5) and go to the fix loop.
 
@@ -131,6 +145,13 @@ One table per round, saved as `NN-findings-round<k>.md`:
 | /code-review | `CR-n` | severity `important` | `nit` |
 | /security-review | `SR-n` | every finding | — |
 | test-writer | `TW-n` | `RED — дефект продукту` | — |
+| cross-vendor review | `XR-n` | `CRITICAL`, or `agreed` (raised by ≥ 2 models) | other `WARNING` / `SUGGESTION` |
+
+XR findings are model output from other vendors: before the list, triage each one against
+the code yourself. A false positive goes to the list with class `rejected` and one line of
+evidence, and is not offered for fixing. An XR finding that duplicates a `CR`/`AR` finding is
+merged into it (note «also XR-n»). XR has no `pre_existing` class: grounding keeps only
+findings on diff lines.
 
 `pre_existing` findings are never fixed in this run: list them as «наявний борг» and offer a
 follow-up task. `UNVERIFIED` rows need a command, not a fix: run it yourself if you can or
@@ -161,7 +182,11 @@ Whatever the user does not select goes to «Accepted (not fixing)» in `state.md
    - `plan-verifier` `Прохід: final` with `Delta` — always (it carries PASS rows, cheap);
    - `/code-review high` on the delta — when the round fixed `CR` / `SR` / `TW` findings or the
      delta is larger than ~200 changed lines (reset soft to the previous checkpoint, review,
-     commit again); `/security-review` likewise when the round fixed `SR` findings.
+     commit again); `/security-review` likewise when the round fixed `SR` findings;
+   - XR on the delta (`scripts/cross-review.sh --base <previous checkpoint> --head HEAD
+     --session <slug>-r<k> --out .claude/runs/<slug>/NN-cross-review-r<k>`) — when the round
+     fixed `XR` findings, the delta is larger than ~200 changed lines, or XR was SKIPPED
+     before (retry).
 5. New list: previous findings still `OPEN` plus new findings in the delta (marked
    «new in round k»). Increment `Round` in `state.md`.
 
@@ -187,7 +212,9 @@ Show the finding, both attempts and the evidence, then offer:
 ## 6. Verified
 
 `verified` = plan-verifier final `VERIFIED` **and** architecture-reviewer `PASS` **and** every
-`CR` / `SR` / `TW` finding is fixed or listed under «Accepted (not fixing)» by the user.
+`CR` / `SR` / `TW` finding and every blocking `XR` finding is fixed, rejected with evidence
+(XR only) or listed under «Accepted (not fixing)» by the user. XR SKIPPED does not block
+`verified`, but the summary states it with the reason.
 Then set `Статус: verified` in the plan header and `Status: implemented` in the spec header(s)
 (doc-writer may tick the AC checkboxes later).
 
@@ -202,6 +229,7 @@ Then set `Статус: verified` in the plan header and `Status: implemented` i
 ## 8. Wrap up
 
 - Run `engineering-insights` for the touched modules (CLAUDE.md session protocol).
-- Summarise: stages, checkpoints, accepted findings, report folder.
+- Summarise: stages, checkpoints, accepted findings, XR status per round (models, `ok` /
+  `partial` / SKIPPED with reason, cost), report folder.
 - Offer — do not do — the squash: `git reset --soft <B0> && git commit -m "<feature message>"`.
   Commit and push only when the user asks.

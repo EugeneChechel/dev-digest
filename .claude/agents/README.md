@@ -17,7 +17,7 @@
 | [plan-verifier](plan-verifier.md) | активний | Звіряє код з усіма пунктами плану й spec, повертає матрицю PASS / PARTIAL / MISSING / UNVERIFIED і вердикт | `opus` | ні |
 | [doc-writer](doc-writer.md) | активний | Документує реалізоване в README, `<module>/docs/` (ADR, deep dives), `TESTING.md` зі схемами Mermaid, звіряючи твердження з кодом | `sonnet` | лише документацію (хук) |
 
-Кожен агент має одну відповідальність. Безпекове рев'ю лишається окремим (скіл `security`), агента для нього немає. Рецензенти працюють зі свіжим контекстом, без міркувань автора коду, і на іншій моделі (`opus`), ніж автор (`sonnet`).
+Кожен агент має одну відповідальність. Безпекове рев'ю лишається окремим (скіл `security`), агента для нього немає. Рецензенти працюють зі свіжим контекстом, без міркувань автора коду, і на іншій моделі (`opus`), ніж автор (`sonnet`). Але `opus` і `sonnet` — моделі одного вендора, навчені на схожих даних, тож вони мають спільні сліпі зони й можуть пропускати помилки одна одної. Тому конвеєр додає **cross-vendor review (XR)**: той самий diff рецензують моделі інших вендорів (OpenAI і DeepSeek через OpenRouter) на нашому рушії `reviewer-core` (`scripts/cross-review.sh`).
 
 ## Потік
 
@@ -46,6 +46,8 @@ flowchart LR
   TW -->|Test Report| CR[["/code-review high<br/>+ /security-review за потреби"]]
   CR --> AR[architecture-reviewer]
   CR --> PV[plan-verifier<br/>final]
+  CR --> XR[["scripts/cross-review.sh<br/>OpenAI ∥ DeepSeek (XR)"]]
+  XR -->|XR-n · або SKIPPED| G
   AR -->|Architecture Review| G{{головна сесія:<br/>показ знахідок → verified}}
   PV -->|Plan Verification| G
   G -.->|погоджені знахідки · Режим: fix ·<br/>повторне рев'ю лише Delta| I
@@ -57,10 +59,10 @@ flowchart LR
 
 - `plan-verifier` запускається двічі: `Прохід: completeness` одразу після implementer — дешеві ворота перед тестами й рев'ю (чи всі кроки, DoD і контракти зроблено), і `Прохід: final` після test-writer — повна матриця з AC.
 - Пошук багів і безпека — вбудовані скіли `/code-review high` і `/security-review` (другий — коли spec має недовірені входи або план чіпає auth, секрети, користувацький ввід); їх запускає головна сесія на pending-змінах фічі до `architecture-reviewer` ∥ `plan-verifier final`. Знахідки мають ID `CR-n`, `SR-n`.
-- `architecture-reviewer` і `plan-verifier final` запускаються паралельно з однаковим діапазоном diff.
+- `architecture-reviewer` і `plan-verifier final` запускаються паралельно з однаковим діапазоном diff. Разом із ними у фоні запускається `scripts/cross-review.sh` на тому самому діапазоні. Це не субагент, а скрипт: `reviewPullRequest` з `general-reviewer` промптом для кожної не-Claude моделі, далі `mergeModelFindings` (дедуп, `agreed` = знахідку підняли ≥ 2 моделі). Знахідки мають ID `XR-n`. Блокуючі — `CRITICAL` або `agreed`. Головна сесія перевіряє кожну знахідку проти коду перед показом. Без ключа OpenRouter чи мережі стейдж отримує статус `SKIPPED` з причиною і не зупиняє конвеєр.
 - Знахідки рецензентів автоматично не виправляються (крім класів, які користувач заздалегідь дозволив прапорцем `--auto-fix blocking|all`; цикл обмежений `--max-rounds`, застій чи `BLOCKED` ескалюються до користувача або до ревізії плану): головна сесія спершу показує їх користувачеві з доказами, погоджені виправлення йдуть назад через implementer у `Режим: fix`, а рецензенти перевіряють заново лише `Delta` (зміни після попереднього checkpoint) з попереднім звітом.
 - `/run-plan` робить checkpoint-коміти `wip(<slug>): <етап>` між етапами — вони дають точні діапазони `B0...HEAD` і `Delta`; наприкінці головна сесія пропонує squash.
-- `verified` = plan-verifier `VERIFIED` **і** architecture-reviewer `PASS` **і** кожна знахідка `CR` / `SR` / `TW` виправлена або свідомо прийнята користувачем.
+- `verified` = plan-verifier `VERIFIED` **і** architecture-reviewer `PASS` **і** кожна знахідка `CR` / `SR` / `TW` і кожна блокуюча `XR` виправлена (для XR — або відхилена з доказом) чи свідомо прийнята користувачем. XR `SKIPPED` не блокує `verified`, але причину видно в підсумку.
 
 ## Контракт implementation-planner ↔ implementer: типи кроків
 

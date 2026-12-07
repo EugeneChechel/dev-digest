@@ -23,7 +23,7 @@ The status lives in the plan's header line (`Статус: …`).
 | `draft` | implementation-planner (always) | Proposed, not yet agreed; header has `Режим: ?` |
 | `approved` | main session, after the user agrees and picks the execution mode | implementer (multi-agent) or the main session (single-agent) may execute it |
 | `implemented` | main session, after an implementer report with no `BLOCKED` steps (and a test-writer report, if the plan hands off tests) | Code is in the tree |
-| `verified` | main session, after `plan-verifier` (`Прохід: final`) returns `VERIFIED` **and** `architecture-reviewer` returns `PASS` **and** every `/code-review` / `/security-review` / test-writer RED finding is fixed or accepted by the user | Every DoD item and spec AC is `PASS` with evidence; no confirmed introduced CRITICAL/HIGH finding; no open bug the user did not accept |
+| `verified` | main session, after `plan-verifier` (`Прохід: final`) returns `VERIFIED` **and** `architecture-reviewer` returns `PASS` **and** every `/code-review` / `/security-review` / test-writer RED finding and every blocking cross-vendor (`XR`, `scripts/cross-review.sh`) finding is fixed or accepted by the user (XR SKIPPED does not block) | Every DoD item and spec AC is `PASS` with evidence; no confirmed introduced CRITICAL/HIGH finding; no open bug the user did not accept |
 
 `implementer` refuses to run a plan that isn't `approved` and never edits the status.
 Reviewers never edit the plan or its status. Their findings are shown to the user first;
@@ -55,6 +55,9 @@ before tests and reviews, keeps reports and a resumable state in `.claude/runs/<
 - **architecture-reviewer / plan-verifier final** are read-only, run in parallel on the same
   diff range, after `/code-review` (and `/security-review` when needed), and return their
   reports as text.
+- **cross-vendor review (XR)** is not an agent but `scripts/cross-review.sh`: the same range
+  reviewed by non-Claude models (OpenAI, DeepSeek via OpenRouter) on `reviewer-core`, run in
+  the background next to them. Same-vendor models share blind spots; XR covers them.
 - **doc-writer** runs on a `verified` plan, updates module docs, may tick spec AC and set
   the spec `Status:`, and never edits plans.
 
