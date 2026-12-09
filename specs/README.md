@@ -82,6 +82,7 @@ The full section guidance is in the spec-creator agent.
 
 - [M1 — Run Cost Badge](server/M1-run-cost-badge.md) — SPEC-01 · per-run / per-PR cost and tokens
 - [M2 — Skills in the product](server/M2-skills.md) — SPEC-04 · skills module, import preview, skills in the review prompt + trace
+- [M2 — Conventions Extractor](server/M2-conventions-extractor.md) — SPEC-19 · convention scan (files picked by code, one `conventions` model call, evidence grounded by code with lines and SHA), pending/accepted/rejected candidates kept across re-scans, skills (`convention`, `extracted`) from accepted candidates; `GET /repos/:id/conventions` unchanged
 - [M3 — Intent layer](server/M3-intent-layer.md) — SPEC-06 · PR intent from title, description, tickets and linked docs (cheap model, cached by head SHA, untrusted in the review prompt), `GET`/`POST /pulls/:id/intent`
 - [M4 — Smart Diff](server/M4-smart-diff.md) — SPEC-08 · file-role classifier + `GET /pulls/:id/smart-diff` (groups, finding lines), never calls a model
 - [M4 — Blast Radius](server/M4-blast-radius.md) — SPEC-11 · `GET /pulls/:id/blast` (impact map from the repo-intel index, honest degradation, no model) and `GET /pulls/:id/history` (prior PRs from GitHub)
@@ -94,6 +95,7 @@ The full section guidance is in the spec-creator agent.
 - [M1 — Run Cost Badge](client/M1-run-cost-badge.md) — SPEC-02 · per-run / per-PR cost and tokens
 - [M1 — Severity counters & filter](client/M1-severity-filter.md) — SPEC-03 · per-run findings counters with click-to-filter
 - [M2 — Skills in the product](client/M2-skills.md) — SPEC-05 · Skills page, editor, import modal, agent Skills tab, trace skills block
+- [M2 — Conventions Extractor](client/M2-conventions-extractor.md) — SPEC-20 · Conventions page (SKILLS LAB nav, all scan states, candidate cards with GitHub evidence, accept/reject/undo/edit, bulk, filter) and the Create skill modal (pick accepted candidates, editable merged body, off by default)
 - [M3 — Intent layer](client/M3-intent-layer.md) — SPEC-07 · PR Brief INTENT card (scope, risks, confidence, sources, stale/inferred), trace Intent block
 - [M4 — Smart Diff](client/M4-smart-diff.md) — SPEC-09 · Files changed grouped by role, finding markers and inline finding comments
 - [M4 — Blast Radius](client/M4-blast-radius.md) — SPEC-12 · Overview block: impact summary, collapsible tree / SVG graph, degraded badge + Resync, prior PRs

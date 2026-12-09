@@ -19,6 +19,8 @@ alphabetical within its group) in the same change as the spec that needs it.
 | the repo-intel indexer | The server part that builds the repo-intel index from the clone on index and Resync, including repo-level facts. |
 | the tour generator | The server part that builds an onboarding tour from the repo-intel index with at most one model call. |
 | the brief generator | The server part that assembles the brief inputs of a PR, makes exactly one `risk_brief` model call and grounds its output into a PR brief. |
+| the conventions extractor | The server part that runs a convention scan: picks files by code, makes one `conventions` model call and grounds the evidence of each convention candidate. |
+| the Conventions page | The repo-scoped studio page (`/repos/:repoId/conventions`) that runs convention scans, shows convention candidates and creates skills from accepted ones. |
 | the PR Brief block | The block at the top of the PR page Overview tab that generates, shows and regenerates the PR brief. |
 | reviewer | The human who reviews a PR in DevDigest. |
 | workspace user | Any user of the workspace who configures agents, skills and settings. |
@@ -47,6 +49,8 @@ alphabetical within its group) in the same change as the spec that needs it.
 | context attachment | A stored link from a context document (repo + path) to an agent or a skill; creates no agent or skill version. |
 | project context | The context documents included in one run's prompt (direct attachments and those through linked, enabled skills, PR repo only), inside the untrusted block; a document that cannot be used is skipped with a reason. |
 | conventions | Repo rules a coding agent should follow: index samples, convention files from the clone, enabled skills. |
+| convention candidate | One rule proposed by a convention scan with a category, grounded evidence (repo-relative path, start and end line, real snippet), confidence, a status `pending` / `accepted` / `rejected` and the skill it went into, if any. |
+| convention scan | One run of the conventions extractor over a repo: status `running` / `done` / `failed`, scanned SHA, sampled files, kept and dropped counts by reason, cost. |
 | repo-level facts | Facts about a whole repo recorded in the repo-intel index: package manager, root scripts, Docker Compose services, `.env.example` key names, Makefile targets, languages, README excerpt. |
 | onboarding tour | A per-repo guide for a developer new to the codebase with five fixed sections (`architecture_overview`, `critical_paths`, `how_to_run`, `guided_reading`, `first_tasks`) and a status `full`, `partial` or `skeleton`; the latest one is stored per repo. |
 | skeleton tour | An onboarding tour built only from deterministic facts, with no model text and no first tasks, shown with its reason when the index, the API key or the model call fails. |
