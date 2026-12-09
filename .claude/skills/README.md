@@ -19,6 +19,7 @@ Reusable AI skills that provide specialized knowledge and workflows. Canonical l
 | [security](security/SKILL.md) | Full-stack | OWASP Top 10:2025, auth, injection, uploads, secrets |
 | [spec-writing](spec-writing/SKILL.md) | Specs | Feature specs in `specs/<module>/`: what vs how, EARS `AC-n`, quality and analysis checklists; scripts `lint-spec.mjs` (lint + next SPEC-ID) and `read-design.mjs` (reads the design bundle) |
 | [mermaid-diagram](mermaid-diagram/SKILL.md) | Shared | Mermaid diagrams in markdown (flowcharts, sequence, ERD, …) |
+| [dependency-checker](dependency-checker/SKILL.md) | Shared | Repo-wide dependency report: Mermaid graph, sizes, importance, P0–Info findings with fixes; script `collect-deps.mjs` (offline, read-only) |
 | [engineering-insights](engineering-insights/SKILL.md) | Shared | Read/append module `INSIGHTS.md` — append-only learnings loop |
 | [sdd](sdd/SKILL.md) | Orchestration | `/sdd [requirements] [--spec …] [--design …]` (user-only): whole SDD pipeline — intake → spec → plan → execution → review → fix rounds → docs, six user gates, resumable |
 | [new-spec](new-spec/SKILL.md) | Orchestration | `/new-spec <feature>` (user-only): spec-creator analysis → researchers in parallel → user answers → write → lint → approval |
