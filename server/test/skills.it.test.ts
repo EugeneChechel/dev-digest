@@ -227,17 +227,17 @@ d('M2 skills (Testcontainers pg)', () => {
     expect(run!.status).toBe('done');
 
     // Stats: the linking agent, the run that used the skill; the disabled skill has none.
-    const stats = (await app.inject({ method: 'GET', url: `/skills/${first.id}/stats` })).json();
+    const stats = (await app.inject({ method: 'GET', url: `/skills/${first.id}/usage` })).json();
     expect(stats.prompt_block).toContain('### run-first');
-    expect(stats.tokens).toBeGreaterThan(0);
+    expect(stats.prompt_tokens).toBeGreaterThan(0);
     expect(stats.agents).toEqual([
       expect.objectContaining({ agent_id: agent.id, agent_name: 'Skills Run', order: 0 }),
     ]);
-    expect(stats.runs_total).toBe(1);
+    expect(stats.run_count).toBe(1);
     expect(stats.recent_runs[0]).toMatchObject({ run_id: runId, pr_number: 7, agent_name: 'Skills Run', status: 'done' });
     expect(stats.recent_runs[0].skills_tokens).toBe(pa.skills_tokens);
-    const offStats = (await app.inject({ method: 'GET', url: `/skills/${off.id}/stats` })).json();
-    expect(offStats.runs_total).toBe(0);
+    const offStats = (await app.inject({ method: 'GET', url: `/skills/${off.id}/usage` })).json();
+    expect(offStats.run_count).toBe(0);
     expect(offStats.agents).toHaveLength(1);
     await app.close();
   });
