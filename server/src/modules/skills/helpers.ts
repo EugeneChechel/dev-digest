@@ -63,14 +63,14 @@ export function toSkillStatsDto(
   return {
     skill_id: skillId,
     prompt_block: promptBlock,
-    tokens,
+    prompt_tokens: tokens,
     agents: agents.map((a) => ({
       agent_id: a.agentId,
       agent_name: a.agentName,
       agent_enabled: a.agentEnabled,
       order: a.order,
     })),
-    runs_total: usage.total,
+    run_count: usage.total,
     last_used_at: usage.lastUsedAt ? usage.lastUsedAt.toISOString() : null,
     recent_runs: usage.recent.map((r) => ({
       run_id: r.runId,

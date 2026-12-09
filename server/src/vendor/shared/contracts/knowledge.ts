@@ -204,15 +204,15 @@ export const SkillRunUse = z.object({
 });
 export type SkillRunUse = z.infer<typeof SkillRunUse>;
 
-/** GET /skills/:id/stats — what the skill costs and where it is used. */
+/** GET /skills/:id/usage — what the skill costs and where it is used. */
 export const SkillStats = z.object({
   skill_id: z.string(),
   /** The exact block this skill adds to an agent's prompt. */
   prompt_block: z.string(),
   /** Tokens that block adds to every prompt it is in. */
-  tokens: z.number().int(),
+  prompt_tokens: z.number().int(),
   agents: z.array(SkillAgentUse),
-  runs_total: z.number().int(),
+  run_count: z.number().int(),
   last_used_at: z.string().nullable(),
   recent_runs: z.array(SkillRunUse),
 });

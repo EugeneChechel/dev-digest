@@ -13,7 +13,7 @@ import { IMPORT_BODY_LIMIT_BYTES } from './constants.js';
  *   PUT    /skills/:id              → update; content change bumps version
  *   DELETE /skills/:id              → delete (links + versions cascade)
  *   GET    /skills/:id/versions     → body history, newest first
- *   GET    /skills/:id/stats        → prompt block + tokens, linking agents, runs that used it
+ *   GET    /skills/:id/usage        → prompt block + prompt tokens, linking agents, runs that used it
  *   POST   /skills/import/preview   → parse .md/.zip, persist nothing
  * Linking skills to agents lives in the agents module (/agents/:id/skills).
  */
@@ -55,7 +55,7 @@ export default async function skillsRoutes(appBase: FastifyInstance) {
     return service.listVersions(workspaceId, req.params.id);
   });
 
-  app.get('/skills/:id/stats', { schema: { params: IdParams } }, async (req) => {
+  app.get('/skills/:id/usage', { schema: { params: IdParams } }, async (req) => {
     const { workspaceId } = await getContext(container, req);
     return service.stats(workspaceId, req.params.id);
   });

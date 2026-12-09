@@ -52,7 +52,7 @@ export function useSkillVersions(id: string | null | undefined) {
 export function useSkillStats(id: string | null | undefined) {
   return useQuery({
     queryKey: skillsKeys.stats(id ?? ""),
-    queryFn: () => api.get<SkillStats>(`/skills/${id}/stats`),
+    queryFn: () => api.get<SkillStats>(`/skills/${id}/usage`),
     enabled: !!id,
   });
 }
