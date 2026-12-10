@@ -4,17 +4,29 @@
 "use client";
 
 import React from "react";
+import Link from "next/link";
+
+/** Auto-dismiss delay of a plain toast. */
+const TOAST_MS = 4000;
+/** A toast with action links stays longer so the user can reach them. */
+const TOAST_WITH_ACTIONS_MS = 10000;
+
+export interface ToastAction {
+  label: string;
+  href: string;
+}
 
 type ToastKind = "success" | "error" | "info";
 interface Toast {
   id: number;
   kind: ToastKind;
   message: string;
+  actions?: ToastAction[];
 }
 
 interface ToastApi {
-  toast: (message: string, kind?: ToastKind) => void;
-  success: (m: string) => void;
+  toast: (message: string, kind?: ToastKind, actions?: ToastAction[]) => void;
+  success: (m: string, actions?: ToastAction[]) => void;
   error: (m: string) => void;
   info: (m: string) => void;
 }
@@ -29,11 +41,11 @@ export function useToast(): ToastApi {
 
 /* Module-level bridge so non-React code (e.g. the React Query cache) can raise
    toasts without the hook. The mounted <ToastProvider> registers its pusher. */
-type Pusher = (message: string, kind?: ToastKind) => void;
+type Pusher = (message: string, kind?: ToastKind, actions?: ToastAction[]) => void;
 let activePusher: Pusher | null = null;
 export const notify = {
-  toast: (m: string, k?: ToastKind) => activePusher?.(m, k),
-  success: (m: string) => activePusher?.(m, "success"),
+  toast: (m: string, k?: ToastKind, a?: ToastAction[]) => activePusher?.(m, k, a),
+  success: (m: string, a?: ToastAction[]) => activePusher?.(m, "success", a),
   error: (m: string) => activePusher?.(m, "error"),
   info: (m: string) => activePusher?.(m, "info"),
 };
@@ -48,17 +60,19 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
   const [items, setItems] = React.useState<Toast[]>([]);
   const seq = React.useRef(1);
 
-  const push = React.useCallback((message: string, kind: ToastKind = "info") => {
+  const push = React.useCallback((message: string, kind: ToastKind = "info", actions?: ToastAction[]) => {
     const id = seq.current++;
-    setItems((prev) => [...prev, { id, kind, message }]);
-    // auto-dismiss after 4s
-    setTimeout(() => setItems((prev) => prev.filter((t) => t.id !== id)), 4000);
+    setItems((prev) => [...prev, { id, kind, message, actions }]);
+    setTimeout(
+      () => setItems((prev) => prev.filter((t) => t.id !== id)),
+      actions?.length ? TOAST_WITH_ACTIONS_MS : TOAST_MS,
+    );
   }, []);
 
   const api = React.useMemo<ToastApi>(
     () => ({
       toast: push,
-      success: (m) => push(m, "success"),
+      success: (m, actions) => push(m, "success", actions),
       error: (m) => push(m, "error"),
       info: (m) => push(m, "info"),
     }),
@@ -111,6 +125,11 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
             >
               <span style={{ color: c.border, fontWeight: 700 }}>{c.icon}</span>
               <span style={{ flex: 1 }}>{t.message}</span>
+              {t.actions?.map((a) => (
+                <Link key={a.href + a.label} href={a.href} className="whitespace-nowrap text-accent-text underline">
+                  {a.label}
+                </Link>
+              ))}
               <button
                 onClick={() => setItems((prev) => prev.filter((x) => x.id !== t.id))}
                 style={{ background: "none", border: "none", color: "var(--text-muted)", cursor: "pointer", fontSize: 16 }}

@@ -113,3 +113,4 @@ a CI artifact by `.github/workflows/e2e-web.yml`).
 | `07-settings` | `/settings/api-keys` + `/settings/models` → section titles render |
 | `08-onboarding-tour` | nav → `/repos/:id/tour` → Generate → skeleton tour, five sections, "0 model calls" (allowed exception: writes only the hermetic DB) |
 | `09-pr-brief` | PR #482 → Overview → PR Brief block → Generate brief → no-API-key message → link to Settings (allowed exception: needs a keyless environment; focus-click deep link and Back are unit-tested) |
+| `10-conventions` | nav → `/repos/:id/conventions` → empty state → Run extraction → no-API-key message with a Settings link (allowed exception: needs a keyless environment and a never-scanned repo; "Extracted" skill on the Skills page is a manual check) |

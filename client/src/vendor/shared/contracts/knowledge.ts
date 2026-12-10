@@ -228,15 +228,116 @@ export const CommunitySkill = z.object({
 export type CommunitySkill = z.infer<typeof CommunitySkill>;
 
 // ---- Conventions ----
+/** Max length of a convention rule (model output, user edits). */
+export const CONVENTION_RULE_MAX = 500;
+/** Skill name made of lowercase words joined by single hyphens. */
+export const SKILL_SLUG_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+
+export const ConventionCandidateStatus = z.enum(['pending', 'accepted', 'rejected']);
+export type ConventionCandidateStatus = z.infer<typeof ConventionCandidateStatus>;
+
+export const ConventionDropReason = z.enum([
+  'path_not_sampled',
+  'snippet_not_found',
+  'snippet_too_long',
+  'invalid',
+  'secret_like',
+  'duplicate',
+  'over_limit',
+]);
+export type ConventionDropReason = z.infer<typeof ConventionDropReason>;
+
 export const ConventionCandidate = z.object({
   id: z.string(),
   rule: z.string(),
+  category: z.string(),
   evidence_path: z.string(),
+  evidence_start_line: z.number().int().min(1).nullable(),
+  evidence_end_line: z.number().int().min(1).nullable(),
   evidence_snippet: z.string(),
   confidence: z.number().min(0).max(1),
+  status: ConventionCandidateStatus,
+  /** Derived: `status === 'accepted'`. */
   accepted: z.boolean(),
+  edited: z.boolean(),
+  skill: z.object({ id: z.string(), name: z.string() }).nullable(),
 });
 export type ConventionCandidate = z.infer<typeof ConventionCandidate>;
+
+export const ConventionScanStatus = z.enum(['running', 'done', 'failed']);
+export type ConventionScanStatus = z.infer<typeof ConventionScanStatus>;
+
+export const ConventionScan = z.object({
+  id: z.string(),
+  status: ConventionScanStatus,
+  started_at: z.string(),
+  finished_at: z.string().nullable(),
+  sha: z.string().nullable(),
+  sampled_files: z.number().int().min(0),
+  skipped_files: z.number().int().min(0),
+  index_status: z.enum(['full', 'partial', 'degraded', 'failed']).nullable(),
+  proposed: z.number().int().min(0),
+  kept: z.number().int().min(0),
+  dropped: z.object({
+    path_not_sampled: z.number().int().min(0),
+    snippet_not_found: z.number().int().min(0),
+    snippet_too_long: z.number().int().min(0),
+    invalid: z.number().int().min(0),
+    secret_like: z.number().int().min(0),
+    duplicate: z.number().int().min(0),
+    over_limit: z.number().int().min(0),
+  }),
+  error: z.string().nullable(),
+  provider: z.string().nullable(),
+  model: z.string().nullable(),
+  llm_calls: z.union([z.literal(0), z.literal(1)]),
+  tokens_in: z.number().int().min(0),
+  tokens_out: z.number().int().min(0),
+  cost_usd: z.number().nullable(),
+});
+export type ConventionScan = z.infer<typeof ConventionScan>;
+
+export const ConventionCandidatesResponse = z.object({
+  repo_id: z.string(),
+  full_name: z.string(),
+  scan: ConventionScan.nullable(),
+  stale: z.boolean(),
+  candidates: z.array(ConventionCandidate),
+});
+export type ConventionCandidatesResponse = z.infer<typeof ConventionCandidatesResponse>;
+
+export const ConventionCandidatePatch = z
+  .object({
+    status: ConventionCandidateStatus.optional(),
+    rule: z.string().trim().min(1).max(CONVENTION_RULE_MAX).optional(),
+  })
+  .refine((v) => v.status !== undefined || v.rule !== undefined, {
+    message: 'At least one of status or rule is required',
+  });
+export type ConventionCandidatePatch = z.infer<typeof ConventionCandidatePatch>;
+
+export const ConventionBulkAction = z.enum(['accept_pending', 'reject_pending', 'reset_accepted']);
+export type ConventionBulkAction = z.infer<typeof ConventionBulkAction>;
+
+export const ConventionBulkRequest = z.object({ action: ConventionBulkAction });
+export type ConventionBulkRequest = z.infer<typeof ConventionBulkRequest>;
+
+/** `candidate_ids` has no `min`: an empty list is rejected by the service with `conventions_invalid_candidates`. */
+export const ConventionSkillRequest = z.object({
+  name: z.string().trim().regex(SKILL_SLUG_RE).max(SKILL_NAME_MAX),
+  description: z.string().trim().min(1).max(SKILL_DESCRIPTION_MAX),
+  type: SkillType.default('convention'),
+  body: z.string().min(1).max(SKILL_BODY_MAX),
+  enabled: z.boolean(),
+  candidate_ids: z.array(z.string().uuid()).max(200),
+});
+export type ConventionSkillRequest = z.infer<typeof ConventionSkillRequest>;
+
+export const ConventionCandidateParams = z.object({
+  id: z.string().uuid(),
+  candidateId: z.string().uuid(),
+});
+export type ConventionCandidateParams = z.infer<typeof ConventionCandidateParams>;
 
 // ---- Agents ----
 export const Provider = z.enum(['openai', 'anthropic', 'openrouter']);

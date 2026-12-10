@@ -5,8 +5,11 @@
     "headingPrefix": "Conventions in ",
     "repoFallback": "repo",
     "subtitle": "Scan the cloned repo to surface house-rules — each backed by evidence you can turn into a Skill.",
+    "subtitleDone": "Detected from {count, plural, one {# sample file} other {# sample files}} · last scan {time}",
     "scanning": "Scanning…",
+    "scanningBanner": "A scan of this repo is running. Candidates refresh automatically.",
     "rescan": "Re-scan",
+    "retry": "Retry",
     "runExtraction": "Run extraction",
     "extractionFailed": "Extraction failed",
     "loadError": "Could not load conventions.",
@@ -15,12 +18,122 @@
       "body": "Scan the repo to surface house-rules — naming, error handling, structure — each backed by evidence you can turn into a Skill.",
       "cta": "Run extraction"
     },
-    "candidateCount": "{count, plural, one {# candidate} other {# candidates}} · grounded against sampled files"
+    "noMatches": "No candidates in this filter.",
+    "noCandidates": "The last scan found no grounded candidates.",
+    "candidateCount": "{count, plural, one {# candidate} other {# candidates}} · grounded against sampled files",
+    "stale": {
+      "title": "Repo changed since the last scan",
+      "body": "New commits may have changed these conventions."
+    },
+    "degraded": {
+      "title": "The repo index is {status}",
+      "body": "The scan saw fewer files than usual. Resync the repo, then re-scan."
+    },
+    "dropped": {
+      "summary": "{count, plural, one {# dropped as ungrounded} other {# dropped as ungrounded}}",
+      "path_not_sampled": "{count} cited a file that was not sampled",
+      "snippet_not_found": "{count} quoted text not found in the file",
+      "snippet_too_long": "{count} snippet too long",
+      "invalid": "{count} malformed",
+      "secret_like": "{count} looked like a secret",
+      "duplicate": "{count} duplicates",
+      "over_limit": "{count} over the keep limit"
+    },
+    "counter": "{accepted} of {total} accepted",
+    "filter": {
+      "label": "Filter candidates",
+      "all": "All ({count})",
+      "pending": "Pending ({count})",
+      "accepted": "Accepted ({count})",
+      "rejected": "Rejected ({count})"
+    },
+    "bulk": {
+      "acceptAll": "Accept all ({count})",
+      "rejectAll": "Reject all",
+      "deselectAll": "Deselect all"
+    },
+    "createSkill": "Create skill",
+    "liveRegion": {
+      "found": "{count, plural, one {# candidate found} other {# candidates found}}"
+    },
+    "replaced": "This candidate was replaced by a new scan."
+  },
+  "errors": {
+    "no_api_key": "No API key for {provider}.",
+    "no_api_key_link": "Add one in Settings → API Keys.",
+    "conventions_clone_unavailable": "The repo is not cloned yet. Sync it, then run extraction again.",
+    "conventions_no_samples": "No files to analyse: the repo has no indexed source files or lint configs. Resync the repo.",
+    "conventions_scan_running": "A scan of this repo is already running.",
+    "conventions_model_failed": "The model did not answer. Try again.",
+    "conventions_model_output_invalid": "The model returned an unusable answer. Try again.",
+    "scan_interrupted": "The last scan was interrupted. Run it again.",
+    "rate_limited": "Too many scans. Wait a minute and try again.",
+    "generic": "The scan did not finish. Try again."
   },
   "card": {
     "confidence": "Confidence",
+    "confidenceText": "{percent} confidence",
     "accepted": "Accepted",
     "accepting": "Accepting…",
-    "acceptAsSkill": "Accept as Skill"
+    "acceptAsSkill": "Accept as Skill",
+    "accept": "Accept",
+    "reject": "Reject",
+    "undo": "Undo",
+    "undoLabel": "Undo decision",
+    "edit": "Edit",
+    "save": "Save",
+    "cancel": "Cancel",
+    "edited": "Edited",
+    "badgeAccepted": "✓ Accepted",
+    "badgeRejected": "× Rejected",
+    "inSkill": "In skill: {name}",
+    "copy": "Copy snippet",
+    "copied": "Copied",
+    "openEvidence": "Open {path} on GitHub",
+    "ruleLabel": "Rule text",
+    "ruleCounter": "{count} / {max}",
+    "actionFailed": "The change was not saved. Try again.",
+    "categoryLabel": "Category"
+  },
+  "modal": {
+    "title": "Create skill from conventions",
+    "subtitle": "Merged from {count, plural, one {# accepted convention} other {# accepted conventions}} in {repo}. Everything below is editable before you save.",
+    "candidates": "Accepted conventions",
+    "candidateInSkill": "in skill {name}",
+    "nameLabel": "Name",
+    "slugError": "A slug — lowercase letters, digits and dashes.",
+    "nameExists": "A skill named {name} already exists; a new one will be created.",
+    "descriptionLabel": "Description",
+    "descriptionDefault": "{count, plural, one {# house convention} other {# house conventions}} extracted from {repo}",
+    "typeLabel": "Type",
+    "enabledLabel": "Enabled",
+    "enabledHint": "Off by default — review the merged body before it reaches an agent's prompt.",
+    "bodyLabel": "Body",
+    "bodyFile": "{name}.md",
+    "unsaved": "unsaved",
+    "tokens": "≈{count} tokens",
+    "bodyEdited": "Body edited — ",
+    "regenerate": "Regenerate body",
+    "bodyIntro": "House conventions detected in this repo. Flag changes that violate any rule below and cite the offending `file:line`.",
+    "detectedIn": "Detected in",
+    "unsavedPrompt": "Discard changes?",
+    "discard": "Discard",
+    "keepEditing": "Keep editing",
+    "cancel": "Cancel",
+    "create": "Create skill",
+    "creating": "Creating…",
+    "createFailed": "The skill was not created. Try again.",
+    "errors": {
+      "conventions_invalid_candidates": "Some of the selected conventions are no longer accepted. Close this dialog and review the list.",
+      "validation_error": "The skill was rejected. Check the name, description and body.",
+      "not_found": "The repository was not found.",
+      "rate_limited": "Too many requests. Wait a minute and try again."
+    },
+    "close": "Close"
+  },
+  "toast": {
+    "created": "Skill {name} created",
+    "openSkill": "Open skill",
+    "linkAgent": "Link to an agent"
   }
 }
