@@ -57,7 +57,7 @@ Proxy ready. To route every eval tier through it:
   export OPENROUTER_BASE_URL=${URL}
   export OPENROUTER_API_KEY=<your key>   # also used by the proxy container
   export EVAL_MODEL=google/gemini-2.5-flash        # cheap model that survives the tool tiers
-  export EVAL_JUDGE_MODEL=google/gemini-2.5-flash
+  export EVAL_JUDGE_MODEL=anthropic/claude-haiku-5.5  # judge: cheapest Claude
   pnpm eval:workflow
 
 Stop it with: scripts/litellm-proxy.sh down

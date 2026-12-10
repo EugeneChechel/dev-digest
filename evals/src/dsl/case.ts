@@ -12,7 +12,7 @@ import { test, expect } from "vitest";
 import { DEFAULT_THRESHOLD } from "../config.js";
 import { skillTask, agentTask, workflowTask } from "../tasks.js";
 import { runClaude, type Result, type RunOptions } from "../runtime/run-claude.js";
-import { patternMatch } from "../scoring/pattern-match.js";
+import { forbiddenHits, patternMatch } from "../scoring/pattern-match.js";
 import { llmJudge, type Verdict } from "../scoring/llm-judge.js";
 import { logTrace, logVerdict } from "../logging/log.js";
 import { record } from "../records/record.js";
@@ -28,6 +28,12 @@ export interface QualityCase {
   practices?: string[];
   /** Substrings that must ALL appear before the judge runs (cheap-tier gate). */
   grounding?: string[];
+  /**
+   * Substrings that must NOT appear (cheap-tier gate, checked with grounding). Use it for absence
+   * rules ("no vi.mock", "no snapshots"): the judge needs a verbatim quote to PASS, and there is
+   * nothing to quote for something that is absent, so such practices flake when judged.
+   */
+  forbidden?: string[];
   /** Judge score gate (default 0.6). */
   threshold?: number;
   maxTurns?: number;
@@ -90,18 +96,25 @@ function runQualityCases(artifact: string, cases: QualityCase[], task: Task): vo
       // finally with whatever accumulated; the asserts happen strictly after. A failing config
       // (e.g. baseline: grounding gate fails, judge skipped) still leaves a record.
       let grounded: number | undefined;
+      let hits: string[] = [];
       let verdict: Verdict | undefined;
       try {
-        // Cheap deterministic tier first — the grounding gate. When it fails the judge is skipped.
+        // Cheap deterministic tier first — the grounding gate (required substrings present, forbidden
+        // ones absent). A forbidden hit zeroes the gate. When the gate fails the judge is skipped.
         if (c.grounding?.length) grounded = patternMatch(result.text, c.grounding);
+        if (c.forbidden?.length) {
+          hits = forbiddenHits(result.text, c.forbidden);
+          grounded = hits.length ? 0 : (grounded ?? 1);
+        }
         if (c.practices?.length && (grounded === undefined || grounded === 1)) {
           verdict = await llmJudge(result.text, c.practices);
           logVerdict(c.name, verdict);
         }
       } finally {
-        record(c.name, { result, verdict, grounded, threshold });
+        record(c.name, { result, verdict, grounded, threshold, extra: c.forbidden?.length ? { forbidden_hits: hits } : undefined });
       }
 
+      expect(hits, `forbidden substrings in output; output:\n${result.text}`).toEqual([]);
       if (grounded !== undefined) {
         expect(grounded, `missing concrete evidence; output:\n${result.text}`).toBe(1);
       }

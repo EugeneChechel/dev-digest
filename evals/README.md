@@ -57,11 +57,14 @@ the artifact → measured lift). All three read the same persisted `results/reco
 - `patternMatch(output, expected)` — deterministic substring coverage, no model. Use it as a
   cheap first tier: don't pay the judge for what a substring settles. When a case has a `grounding`
   gate it runs first and must equal `1.0`; the judge is skipped if it fails (cheap-tier economy).
+  `forbidden` is the same gate inverted (`forbiddenHits`): any listed substring in the output fails
+  the case. Put absence rules there ("no `vi.mock(`", "no snapshots"), not in `practices`: the judge
+  PASSes only with a verbatim quote, and an absent thing has none, so judged absence rules flake.
 - `llmJudge(output, practices)` — one structured `query()` → strict JSON, binary PASS/FAIL per
   practice, PASS only with a verbatim evidence quote (the LLM Message Pattern). The judge defaults
-  to a **stronger family** (`EVAL_JUDGE_MODEL=claude-sonnet-5`) than the task (`claude-haiku-4-5`)
-  to soften single-model self-preference. On a shared subscription families still overlap — the
-  real mitigations are *blind + binary + verbatim evidence*.
+  to **Claude Haiku 5.5** (`EVAL_JUDGE_MODEL=claude-haiku-5-5`), the cheapest Claude model, because
+  it runs in CI. It is a different model from the task (`claude-haiku-4-5`), and the real
+  mitigations for self-preference are *blind + binary + verbatim evidence*, not judge strength.
 
 ## Runners: Claude Code (default) vs OpenRouter
 
@@ -99,18 +102,19 @@ pnpm eval:skills
 # 2. OpenRouter + DeepSeek (native, no proxy)
 EVAL_BACKEND=openrouter \
 EVAL_MODEL=deepseek/deepseek-chat \
-EVAL_JUDGE_MODEL=deepseek/deepseek-chat \
+EVAL_JUDGE_MODEL=anthropic/claude-haiku-5.5 \
 OPENROUTER_API_KEY=sk-or-... \
 pnpm eval:skills
 
 # 3. OpenRouter, but an Anthropic model via the Skin
 EVAL_BACKEND=openrouter \
 EVAL_MODEL=anthropic/claude-haiku-4.5 \
+EVAL_JUDGE_MODEL=anthropic/claude-haiku-5.5 \
 OPENROUTER_API_KEY=sk-or-... \
 pnpm eval:skills
 ```
 
-> **Gotcha:** always set `EVAL_MODEL` together with `EVAL_BACKEND=openrouter` — the default
+> **Gotcha:** always set `EVAL_MODEL` and `EVAL_JUDGE_MODEL` together with `EVAL_BACKEND=openrouter` — the default
 > `claude-haiku-4-5` is an Anthropic ID and OpenRouter won't find it. Use an OpenRouter slug.
 
 ### The OpenRouter engine — running EVERY tier (incl. tool tiers) on cheap models
@@ -146,7 +150,7 @@ EVAL_BACKEND=openrouter \
 OPENROUTER_BASE_URL=http://localhost:4000 \
 OPENROUTER_API_KEY=sk-or-... \
 EVAL_MODEL=google/gemini-2.5-flash \
-EVAL_JUDGE_MODEL=google/gemini-2.5-flash \
+EVAL_JUDGE_MODEL=anthropic/claude-haiku-5.5 \
 pnpm eval:workflow
 
 # 3. Stop it when done
@@ -213,7 +217,7 @@ jobs:
       OPENROUTER_BASE_URL: http://localhost:4000
       OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}   # repo Actions secret
       EVAL_MODEL: google/gemini-2.5-flash
-      EVAL_JUDGE_MODEL: google/gemini-2.5-flash
+      EVAL_JUDGE_MODEL: anthropic/claude-haiku-5.5   # judge is a direct call, no proxy needed
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -311,7 +315,7 @@ The folders mirror the artifacts one-to-one, and each case folder holds three ki
 | File | Holds | Example |
 |------|-------|---------|
 | `*.eval.ts` | thin: `describe* + run*Cases` — *what* runs, nothing else | `onion-architecture.eval.ts` |
-| `*.cases.ts` | the data: prompt, practices, grounding, threshold, maxTurns, kind | `onion-architecture.cases.ts` |
+| `*.cases.ts` | the data: prompt, practices, grounding, forbidden, threshold, maxTurns, kind | `onion-architecture.cases.ts` |
 | `fixtures/` | raw inputs inlined into prompts (diffs, code, session traces) | `fixtures/widgets-service.ts` |
 
 ```
@@ -360,6 +364,7 @@ export const cases: SkillCase[] = [
       // ...
     ],
     grounding: [],        // optional substrings that must ALL appear before the judge runs
+    forbidden: [],        // optional substrings that must NOT appear (absence rules: no quote to judge)
     threshold: 0.6,       // judge score gate
     maxTurns: 8,          // optional
   },
@@ -517,7 +522,7 @@ Cheap and orthogonal; the `TrendReporter` keeps writing test-level outcome rows 
 |---------|---------|---------|
 | `EVAL_BACKEND` | `subscription` | runner: `subscription` (Claude Code) or `openrouter` — see [Runners](#runners-claude-code-default-vs-openrouter) |
 | `EVAL_MODEL` | `claude-haiku-4-5` | model under test. Anthropic ID on `subscription`; OpenRouter slug on `openrouter` |
-| `EVAL_JUDGE_MODEL` | `claude-sonnet-5` | judge model (stronger family); same slug-format rule as `EVAL_MODEL` |
+| `EVAL_JUDGE_MODEL` | `claude-haiku-5-5` | judge model (cheapest Claude, used in CI); same slug-format rule as `EVAL_MODEL` |
 | `OPENROUTER_API_KEY` | — | required when `EVAL_BACKEND=openrouter`; also in `~/.devdigest/secrets.json` |
 | `OPENROUTER_BASE_URL` | OpenRouter | override to point at a local LiteLLM proxy for non-Anthropic tool-tier models |
 | `EVAL_MAX_TURNS` | `8` | max agent turns per case |
