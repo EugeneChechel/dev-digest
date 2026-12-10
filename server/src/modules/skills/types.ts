@@ -31,6 +31,7 @@ export interface NewSkill {
   body: string;
   enabled: boolean;
   version: number;
+  evidenceFiles?: string[] | null;
 }
 
 /** Fields an update may change. */

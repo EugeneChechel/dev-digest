@@ -1,0 +1,15 @@
+{
+  "name": "Conventions: empty state, Run extraction without an API key is explained",
+  "description": "Run only through ./scripts/e2e.sh (the hermetic stack), never via npm test against the dev stack with real keys: the Run extraction click would reach a real LLM there. From the seeded repo's PR list, open the Conventions page via the nav (SKILLS LAB), confirm the empty state for a repo that was never scanned, click 'Run extraction' and confirm the missing-key message with its link to Settings (SPEC-20 NFR-6). Allowed exception to the read-only rule, like 08-onboarding-tour and 09-pr-brief: ./scripts/e2e.sh gives the API an empty secrets file (DEVDIGEST_SECRETS_PATH) and empty provider/GitHub keys, so the click always fails with no_api_key before any model call, clone read or scan row, and nothing is stored. Needs a freshly seeded DB (the seeded repo has never been scanned). SPEC-20 AC-56 (Skills page shows an 'Extracted' skill created from candidates) has no LLM-free path on the hermetic stack, so it is a manual check, not covered here.",
+  "steps": [
+    { "cmd": ["open", "{BASE}/"], "label": "load the app root" },
+    { "cmd": ["wait", "--url", "/pulls"], "label": "land on the PR list" },
+    { "cmd": ["find", "role", "link", "click", "--name", "Conventions"], "label": "open Conventions via the nav" },
+    { "cmd": ["wait", "--url", "/conventions"], "label": "navigate to the conventions route" },
+    { "cmd": ["wait", "--text", "No conventions extracted yet"], "label": "empty state for a repo that was never scanned" },
+    { "cmd": ["find", "role", "button", "click", "--name", "Run extraction"], "label": "start the scan" },
+    { "cmd": ["wait", "--text", "Extraction failed"], "label": "failed banner appears" },
+    { "cmd": ["wait", "--text", "No API key for"], "label": "missing-key message names the provider" },
+    { "cmd": ["wait", "--text", "Add one in Settings"], "label": "the message links to the fix" }
+  ]
+}

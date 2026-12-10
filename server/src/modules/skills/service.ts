@@ -6,12 +6,13 @@ import {
   type SkillInput,
   type SkillPatch,
   type SkillStats,
+  type SkillType,
   type SkillVersion,
 } from '@devdigest/shared';
 import { AppError, NotFoundError } from '../../platform/errors.js';
-import type { UnitOfWork } from '../../platform/unit-of-work.js';
+import type { TxHandle, UnitOfWork } from '../../platform/unit-of-work.js';
 import type { SkillsStore } from './ports.js';
-import type { SkillsLogger, SkillTokenCounter } from './types.js';
+import type { NewSkill, SkillRecord, SkillsLogger, SkillTokenCounter } from './types.js';
 import { isContentChange, toSkillDto, toSkillStatsDto, toSkillVersionDto } from './helpers.js';
 import { INITIAL_SKILL_VERSION, STATS_RECENT_RUNS } from './constants.js';
 import { renderSkillBlock } from '../_shared/skills-prompt.js';
@@ -50,8 +51,8 @@ export class SkillsService {
 
   /** Skill row + its v1 snapshot are one unit of work. */
   async create(workspaceId: string, input: CreateSkillInput): Promise<Skill> {
-    const record = await this.deps.uow.run(async (tx) => {
-      const created = await this.deps.store.insert(
+    const record = await this.deps.uow.run((tx) =>
+      this.insertWithSnapshot(
         {
           workspaceId,
           name: input.name,
@@ -64,11 +65,49 @@ export class SkillsService {
           version: INITIAL_SKILL_VERSION,
         },
         tx,
-      );
-      await this.deps.store.snapshotVersion(created.id, created.version, created.body, tx);
-      return created;
-    });
+      ),
+    );
     return toSkillDto(record);
+  }
+
+  /**
+   * Facade for the conventions module: creates an `extracted` skill inside the
+   * caller's transaction, so the skill and the candidates that point to it
+   * commit together. `enabled` is exactly what the caller passed.
+   */
+  async createExtracted(
+    workspaceId: string,
+    input: {
+      name: string;
+      description: string;
+      type: SkillType;
+      body: string;
+      enabled: boolean;
+      evidenceFiles: string[];
+    },
+    tx: TxHandle,
+  ): Promise<Skill> {
+    const record = await this.insertWithSnapshot(
+      {
+        workspaceId,
+        name: input.name,
+        description: input.description,
+        type: input.type,
+        source: 'extracted',
+        body: input.body,
+        enabled: input.enabled,
+        version: INITIAL_SKILL_VERSION,
+        evidenceFiles: input.evidenceFiles,
+      },
+      tx,
+    );
+    return toSkillDto(record);
+  }
+
+  private async insertWithSnapshot(skill: NewSkill, tx: TxHandle): Promise<SkillRecord> {
+    const created = await this.deps.store.insert(skill, tx);
+    await this.deps.store.snapshotVersion(created.id, created.version, created.body, tx);
+    return created;
   }
 
   /** Content change → version + 1 and a snapshot, atomically. Toggle only → no bump. */

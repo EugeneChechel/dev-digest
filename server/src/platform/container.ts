@@ -33,6 +33,8 @@ import { IntentService } from '../modules/intent/service.js';
 import { resolveFeatureModel } from '../modules/settings/feature-models.js';
 import { SmartDiffService } from '../modules/smart-diff/service.js';
 import { ConventionsService } from '../modules/conventions/service.js';
+import { ConventionsExtractorService } from '../modules/conventions/extractor-service.js';
+import { ConventionsRepository } from '../modules/conventions/repository.js';
 import { BlastService } from '../modules/blast/service.js';
 import { BFS_DEPTH, MAX_CALLERS_PER_SYMBOL } from '../modules/repo-intel/constants.js';
 import { OnboardingRepository } from '../modules/onboarding/repository.js';
@@ -112,6 +114,7 @@ export class Container {
   private _intent?: IntentService;
   private _smartDiff?: SmartDiffService;
   private _conventions?: ConventionsService;
+  private _conventionsExtractor?: ConventionsExtractorService;
   private _blast?: BlastService;
   private _onboarding?: OnboardingService;
   private _brief?: BriefService;
@@ -237,6 +240,22 @@ export class Container {
       resolveModel: (ws) => resolveFeatureModel(this, ws, 'risk_brief'),
       countTokens: (s) => this.tokenizer.count(s),
       systemPrompt: () => loadPromptTemplate('brief.system.md'),
+      log: this.log,
+    }));
+  }
+
+  /** Conventions scan → candidates → skills use cases, wired in the composition root (OA-C1). */
+  get conventionsExtractor(): ConventionsExtractorService {
+    return (this._conventionsExtractor ??= new ConventionsExtractorService({
+      store: new ConventionsRepository(this.db),
+      repos: this.pulls,
+      index: this.repoIntel,
+      clone: this.git,
+      skills: this.skills,
+      llm: (p) => this.llm(p),
+      resolveModel: (ws) => resolveFeatureModel(this, ws, 'conventions'),
+      systemPrompt: () => loadPromptTemplate('conventions.system.md'),
+      uow: this.uow,
       log: this.log,
     }));
   }
