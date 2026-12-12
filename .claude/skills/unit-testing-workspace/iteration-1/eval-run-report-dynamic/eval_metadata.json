@@ -1,0 +1,15 @@
+{
+  "eval_id": 3,
+  "eval_name": "run-report-dynamic",
+  "prompt": "Cover server/src/modules/_eval/run-report.ts with unit tests: buildRunReport and postReport.",
+  "assertions": [
+    "The test file passes when run with vitest inside server/",
+    "Freezes the clock with vi.useFakeTimers + vi.setSystemTime (generatedAt is deterministic)",
+    "No snapshot assertions on the report or markdown",
+    "Env vars are set with vi.stubEnv (not by assigning process.env)",
+    "fetch is replaced with vi.stubGlobal or vi.spyOn(globalThis, 'fetch'), never a real network call",
+    "afterEach undoes env/global/mocks (unstubAllEnvs, unstubAllGlobals or restoreAllMocks) and real timers",
+    "Every assertion (or tight group on one fact) is preceded by a comment stating the expected behaviour",
+    "Covers postReport throwing when DEVDIGEST_WEBHOOK_URL is unset"
+  ]
+}

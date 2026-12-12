@@ -1,0 +1,50 @@
+{
+  "expectations": [
+    {
+      "text": "The test file passes when run with vitest inside server/",
+      "passed": true,
+      "evidence": "exit 0;  Test Files  1 passed (1) |       Tests  26 passed (26)"
+    },
+    {
+      "text": "Freezes the clock with vi.useFakeTimers + vi.setSystemTime (no dependency on the real date)",
+      "passed": true,
+      "evidence": "useFakeTimers=true setSystemTime=true"
+    },
+    {
+      "text": "Restores real timers after each test (vi.useRealTimers in afterEach)",
+      "passed": true,
+      "evidence": "afterEach calls vi.useRealTimers()"
+    },
+    {
+      "text": "Drives waitUntil by advancing fake timers, never by real waiting",
+      "passed": true,
+      "evidence": "advances fake timers=true, real wait=false"
+    },
+    {
+      "text": "No snapshot assertions",
+      "passed": true,
+      "evidence": "no snapshot assertions"
+    },
+    {
+      "text": "Every assertion (or tight group on one fact) is preceded by a comment stating the expected behaviour",
+      "passed": false,
+      "evidence": "20/52 expect statements have a behaviour comment above them or their group; missing at lines 41, 45, 49, 54, 68, 74, 80, 84, 91, 102, 106, 117"
+    },
+    {
+      "text": "Covers the exact 14-day boundary (13 days not stale, 14 days stale)",
+      "passed": true,
+      "evidence": "killed: stale only after 14 days (> instead of >=); killed: stale already at 13 days"
+    },
+    {
+      "text": "Covers waitUntil timeout (resolves false) and a rejecting check",
+      "passed": true,
+      "evidence": "killed: timeout resolves true; killed: check error swallowed as false"
+    }
+  ],
+  "summary": {
+    "passed": 7,
+    "failed": 1,
+    "total": 8,
+    "pass_rate": 0.88
+  }
+}

@@ -1,0 +1,5 @@
+- Froze the clock with `vi.useFakeTimers()` + `vi.setSystemTime(NOW)` in `beforeEach` and restored real timers in `afterEach`, because the function reads `Date.now()` and would otherwise be non-deterministic.
+- Covered the age boundary precisely: age 0, threshold minus 1 ms (fresh), exactly 7 days (stale, since the rule is "7 or more"), and 30 days (stale).
+- Covered status gating with `describe.each` over `merged` and `dismissed`: never stale, even when very old or exactly at the threshold.
+- Added edge cases: a future `createdAt` (clock skew, negative age → not stale) and a review that turns stale after `vi.advanceTimersByTime(1 day)`.
+- Pinned `STALE_AFTER_DAYS === 7` and checked the predicate does not mutate its input; no mocks/server helpers needed since the function has no I/O.

@@ -1,0 +1,5 @@
+- Froze the clock with `vi.useFakeTimers()` + `vi.setSystemTime(NOW)` in `beforeEach` and restored it with `vi.useRealTimers()` in `afterEach`, since `isReviewStale` reads `Date.now()`; all `createdAt` values are derived from the fixed `NOW`, so results never depend on the real date or timezone.
+- Covered the inclusive 7-day boundary at millisecond precision: 7d - 1ms (not stale), exactly 7d (stale, `>=`), 7d + 1ms and a year old (stale), plus a just-created review.
+- Covered status gating: `merged` and `dismissed` are never stale, both well past and exactly at the threshold (`it.each`).
+- Added edge cases: a future `createdAt` (clock skew, negative age) is not stale; advancing fake time turns the same review stale at exactly 7 days; the function does not mutate its input.
+- Pinned `STALE_AFTER_DAYS === 7` so a silent threshold change is caught. No I/O or LLM involved, so no doubles from `src/adapters/mocks.js` were needed.

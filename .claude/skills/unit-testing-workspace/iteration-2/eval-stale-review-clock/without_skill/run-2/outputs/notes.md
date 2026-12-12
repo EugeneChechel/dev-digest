@@ -1,0 +1,6 @@
+- Froze the clock with `vi.useFakeTimers()` + `vi.setSystemTime(NOW)` in `beforeEach` and restored real timers in `afterEach`, because `isReviewStale` reads `Date.now()` and a real clock would make the boundary tests flaky.
+- Covered the inclusive 7-day boundary precisely: 1 ms before the threshold is not stale, exactly at the threshold is stale (`>=`), and well past it is stale.
+- Covered the status short-circuit: `merged` and `dismissed` reviews are never stale, both when very old and exactly at the threshold (table-driven with `it.each`).
+- Edge cases: brand-new review, `createdAt` in the future (clock skew gives negative age, so not stale), and a time-progression test using `vi.advanceTimersByTime` to show a review flips to stale at the exact millisecond.
+- Pinned `STALE_AFTER_DAYS` to 7 so a silent change to the threshold is caught, and checked that the function does not mutate its input.
+- No server helpers (e.g. `mocks.ts`) were needed: the function is pure apart from the clock, so a small local `makeReview` factory is enough.

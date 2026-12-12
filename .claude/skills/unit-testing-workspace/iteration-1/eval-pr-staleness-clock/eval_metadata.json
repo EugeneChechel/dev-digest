@@ -1,0 +1,15 @@
+{
+  "eval_id": 1,
+  "eval_name": "pr-staleness-clock",
+  "prompt": "Write unit tests for server/src/modules/_eval/pr-staleness.ts (ageInDays, staleOpenPrs, waitUntil).",
+  "assertions": [
+    "The test file passes when run with vitest inside server/",
+    "Freezes the clock with vi.useFakeTimers + vi.setSystemTime (no dependency on the real date)",
+    "Restores real timers after each test (vi.useRealTimers in afterEach)",
+    "Drives waitUntil by advancing fake timers, never by real waiting",
+    "No snapshot assertions",
+    "Every assertion (or tight group on one fact) is preceded by a comment stating the expected behaviour",
+    "Covers the exact 14-day boundary (13 days not stale, 14 days stale)",
+    "Covers waitUntil timeout (resolves false) and a rejecting check"
+  ]
+}

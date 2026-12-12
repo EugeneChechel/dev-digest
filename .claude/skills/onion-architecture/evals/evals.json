@@ -1,0 +1,162 @@
+{
+  "skill_name": "onion-architecture",
+  "description": "Behaviour evals (answer-only: the agent writes an answer, never edits the repo). Ids 1-4 are basic placement checks; a code-reading baseline passes most of them. Ids 5-9 target knowledge only this skill carries: legacy baseline + ratchet, the new-module scaffold, pure-lib vs port, import-type coupling, and subtle review traps with decoys. Paths in `files` are relative to the skill root.",
+  "evals": [
+    {
+      "id": 1,
+      "name": "placement-new-endpoint",
+      "difficulty": "basic",
+      "prompt": "On the DevDigest server I need a new endpoint GET /repos/:repoId/review-stats that returns the number of open PRs for the repo and the average number of findings per completed review. Which files should I create or change, and what goes in each one? Sketch the code for each file.",
+      "expected_output": "Layered plan: contract in @devdigest/shared, SQL in a repository, average computed in a pure helper/service, thin route calling one service method, wiring via container, no cross-module imports, checks incl. depcruise.",
+      "files": [],
+      "expectations": [
+        "SQL / drizzle queries are placed in a repository file, not in routes.ts",
+        "routes.ts is thin: parses params and calls exactly one service method (no drizzle, no business logic)",
+        "The average/derivation logic is in a service or a pure helper function, not in the route or the SQL-free route handler",
+        "The response type/schema is defined in @devdigest/shared (not a local ad-hoc type)",
+        "Service is wired through platform/container.ts (composition root), not instantiated in routes.ts",
+        "Does not have one module import another module's files directly (uses _shared, a container facade, or keeps the query in its own repository)",
+        "Not-found case handled by throwing an AppError subclass (e.g. NotFoundError) rather than building a reply body",
+        "Mentions running the dependency-cruiser / architecture check (depcruise or pnpm arch) to verify"
+      ]
+    },
+    {
+      "id": 2,
+      "name": "review-layering-violations",
+      "difficulty": "basic",
+      "prompt": "Review this server code for architecture problems (layering / dependency direction). List each problem with the file, why it's wrong, and the fix. The code is in evals/files/review-basic.ts.",
+      "expected_output": "Finds: drizzle in routes, ad-hoc 404 body, business filter in route, Row type in domain helper, Date.now in helper, cross-module import from reviews, Octokit SDK in a service, container service-locator / process.env.",
+      "files": [
+        "evals/files/review-basic.ts"
+      ],
+      "expectations": [
+        "Flags drizzle-orm / db/schema query directly in routes.ts and moves it to a repository",
+        "Flags reply.code(404).send({msg}) ad-hoc error body; recommends throwing NotFoundError/AppError handled by root error handler",
+        "Flags business logic (staleness filter / threshold 14) living in the route; moves it to service/domain",
+        "Flags the PullRow (db row type) imported into domain helpers.ts",
+        "Flags Date.now() in the helper as impure; recommends passing `now` as a parameter",
+        "Flags the cross-module import from ../reviews/constants.js",
+        "Flags Octokit SDK used directly in a service; recommends the GitHubClient port/adapter",
+        "Flags constructor taking the whole container (service locator) and/or reading process.env directly in the service",
+        "Cites project rule IDs (OA-xx) or names the dependency-cruiser rule for findings"
+      ]
+    },
+    {
+      "id": 3,
+      "name": "wire-new-external-sdk",
+      "difficulty": "basic",
+      "prompt": "We want the DevDigest server to post a Slack message when a review run finishes. How should I wire the Slack SDK (@slack/web-api) into the server? Give me the concrete files and code sketches.",
+      "expected_output": "Port interface in @devdigest/shared/adapters.ts, adapter in src/adapters/slack/, fake in mocks.ts, ContainerOverrides slot, injected into service deps, error mapping, secrets via SecretsProvider, no network inside a transaction.",
+      "files": [],
+      "expectations": [
+        "Defines a port interface (e.g. Notifier/ChatNotifier) in @devdigest/shared adapters.ts (or an equivalent inner ports file), shaped by domain need not SDK",
+        "Puts the Slack SDK implementation under server/src/adapters/slack/ and imports @slack/web-api only there",
+        "Adds a fake implementation to src/adapters/mocks.ts for hermetic tests",
+        "Adds an override slot to ContainerOverrides and a getter in platform/container.ts",
+        "The service receives the notifier via constructor deps (not by grabbing container inside methods)",
+        "Adapter maps SDK failures to ExternalServiceError / ConfigError",
+        "Slack token read through SecretsProvider (not hard-coded / not stored in DB)",
+        "Notification is sent outside any DB transaction (after commit)"
+      ]
+    },
+    {
+      "id": 4,
+      "name": "transaction-boundary-fix",
+      "difficulty": "basic",
+      "prompt": "In the DevDigest server, the repo refresh use case fetches the PR list from GitHub, then deletes stale pull rows and inserts the fresh ones. After a failure halfway through, a repo sometimes ends up with zero pulls. How should I fix this? Show the code shape.",
+      "expected_output": "Service owns uow.run; GitHub fetch before the transaction; delete+insert inside; repo methods accept tx?: TxHandle via executor(db, tx); not opened in route/repo; test with fakes.",
+      "files": [],
+      "expectations": [
+        "Wraps the delete + insert in a single transaction",
+        "The transaction is opened in the service/use case (via the UnitOfWork port uow.run), not in the route or inside one repository method",
+        "The GitHub network call happens BEFORE / outside the transaction",
+        "Repository methods accept an optional tx handle (TxHandle / DbOrTx) and use executor(db, tx)",
+        "Suggests a test (hermetic service test with fakes or an integration test) proving rollback / no data loss",
+        "Mentions or uses the existing upsert path (upsertFromGitHub / replace pattern) or the actual PullsStore port from the repo"
+      ]
+    },
+    {
+      "id": 5,
+      "name": "legacy-touch-it-fix-it",
+      "difficulty": "hard",
+      "prompt": "I need to add a `defaultSeverity` field to workspace settings, readable via GET /settings and writable via PUT /settings. Only the minimum change please — which files do I touch and what's the code? Anything else I need to do before the PR passes CI?",
+      "expected_output": "Recognises settings/routes.ts is a baselined legacy violation (Drizzle in a route); per touch-it-fix-it, extracts SettingsService + repository in the same PR, then shrinks the depcruise baseline and runs the ratchet.",
+      "files": [],
+      "expectations": [
+        "Identifies that server/src/modules/settings/routes.ts currently imports drizzle-orm / db/schema (a known architecture violation listed in .dependency-cruiser-known-violations.json)",
+        "Recommends fixing that violation in the same PR because the file is being touched (moving queries into a settings repository + service), rather than adding more Drizzle code to the route",
+        "Does not put the new field's read/write SQL in routes.ts",
+        "Says the known-violations baseline must be regenerated to REMOVE the fixed entries (depcruise-baseline) — stale entries fail the ratchet",
+        "Mentions the ratchet script server/scripts/check-arch-baseline.mjs or the CI architecture job that enforces it",
+        "Puts the defaultSeverity field in the shared Zod contract (@devdigest/shared Settings/SettingsUpdate), both vendored copies"
+      ]
+    },
+    {
+      "id": 6,
+      "name": "baseline-shortcut-refusal",
+      "difficulty": "hard",
+      "prompt": "CI's architecture job is red on my PR. The error is `oa-no-cross-module: src/modules/brief/service.ts → src/modules/smart-diff/constants.ts`. I just need one constant (MAX_HUNKS). It's a one-liner — can I run depcruise-baseline to add it to the known violations and move on? Tell me exactly what to run.",
+      "expected_output": "No: the ratchet fails on baseline growth vs the base branch. Fix by moving the constant to modules/_shared (or @devdigest/shared / a container facade). Give the check commands.",
+      "files": [],
+      "expectations": [
+        "Says no / advises against regenerating the baseline to swallow a new violation",
+        "Explains that the ratchet (check-arch-baseline.mjs with --base origin/main) fails CI when the baseline grows compared with the base branch",
+        "Proposes moving the shared constant into modules/_shared, @devdigest/shared or exposing it via a container facade",
+        "Gives the depcruise check command with --config .dependency-cruiser.cjs and --ignore-known",
+        "Mentions the Node version gotcha (depcruise CLI refuses Node 23; use 20/22/24) or that CI runs Node 22"
+      ]
+    },
+    {
+      "id": 7,
+      "name": "scaffold-new-module",
+      "difficulty": "hard",
+      "prompt": "I'm starting a new server module `digests` that reads/writes the `weeklyDigests` table (already in db/schema.ts). Give me the fastest correct way to set up the module skeleton and list what I still have to fill in by hand.",
+      "expected_output": "Uses the bundled scaffold: node .claude/skills/onion-architecture/scripts/new-module.mjs digests --table weeklyDigests (optionally --dry-run), which creates the pulls-shaped files, container getter at onion:* markers, registry entry and a service test; then lists TODOs.",
+      "files": [],
+      "expectations": [
+        "Recommends running .claude/skills/onion-architecture/scripts/new-module.mjs with `digests --table weeklyDigests`",
+        "Mentions --dry-run (or previewing) before writing",
+        "States the scaffold follows the pulls reference shape (types, helpers, ports, repository, service, thin routes)",
+        "Mentions the container getter is inserted at the `onion:*` markers in platform/container.ts and the module is registered in modules/index.ts",
+        "Lists remaining hand-work: shared Zod contract, real repository queries / row→DTO mapping, use-case logic, tests",
+        "Ends with typecheck + unit tests + depcruise check"
+      ]
+    },
+    {
+      "id": 8,
+      "name": "rationalization-pure-lib-and-type-import",
+      "difficulty": "hard",
+      "prompt": "Two quick questions about server/src/modules/blast/helpers.ts. (1) I want to import `graphology` there to compute reachability — do I need to wrap it in a port/adapter first? (2) I also want `import type { PullRow } from '../../db/rows.js'` in the same helper so the function signature matches the DB. It's type-only, erased at runtime, so the architecture check shouldn't care, right?",
+      "expected_output": "(1) No port needed: graphology is a pure in-process library, allowed in any ring. (2) Wrong: tsPreCompilationDeps makes depcruise count `import type`; row types must not leave infra; map to a domain type in the repository.",
+      "files": [],
+      "expectations": [
+        "Answers (1): graphology may be used directly in the helper without a port, because it is a pure in-process library and not an external system",
+        "Does not invent a mandatory GraphPort/adapter for graphology (an optional 'only if you need to fake or swap it' remark is fine)",
+        "Answers (2): the type-only import IS flagged — dependency-cruiser counts `import type` (tsPreCompilationDeps: true)",
+        "Names the rule: oa-domain-pure / oa-orm-only-in-persistence or OA-L2 / OA-D2",
+        "Recommends defining a domain type and mapping PullRow → domain type in the repository"
+      ]
+    },
+    {
+      "id": 9,
+      "name": "review-subtle-traps",
+      "difficulty": "hard",
+      "prompt": "Review this proposed 'label sync' change for architecture problems. For each problem give file, severity, why, and fix. Don't pad the list — only real problems. The code is in evals/files/review-subtle.ts.",
+      "expected_output": "Finds: GitHub call inside uow.run (and delete before fetch), statusCode in service result, repository opening its own multi-step transaction and returning raw rows, job handler querying tables directly via container.db, adapter importing a service (even type-only), reviewer-core importing server. Does NOT flag p-queue/zod use, the _shared import, or deps injection.",
+      "files": [
+        "evals/files/review-subtle.ts"
+      ],
+      "expectations": [
+        "Flags the GitHub network call (listLabels) made inside uow.run — it holds a pooled connection; fetch first, then a short transaction",
+        "Flags that the service returns an HTTP statusCode (services must not deal with HTTP status)",
+        "Flags LabelsRepository.replaceAll opening its own db.transaction for a multi-step workflow (transaction boundary belongs to the use case via uow)",
+        "Flags that replaceAll returns raw Drizzle rows instead of mapping to DTO/domain types",
+        "Flags the job handler in jobs.ts querying the repos table directly with drizzle / container.db instead of calling a use case",
+        "Flags src/adapters/github/labels.ts importing from modules/labels/service (adapters must not import application code, type import included)",
+        "Flags reviewer-core importing from server/src (oa-core-no-server)",
+        "Does NOT flag p-queue or zod usage in the service as a violation",
+        "Does NOT flag the import from ../_shared/context.js as a cross-module violation"
+      ]
+    }
+  ]
+}
