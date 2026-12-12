@@ -10,6 +10,9 @@
  *
  * A changed artifact with NO written evals is NOT a failure: it is reported on the `skipped_*`
  * outputs so the job can print a visible "SKIP <name> (no evals)" line instead of going red.
+ * The reverse is skipped too: evals whose artifact is not committed (a local A/B variant such as
+ * evals/agents/architecture-reviewer-lite, whose .claude/agents/*.md is created only for the
+ * experiment) are reported as "SKIP <name> (no artifact)" instead of failing with "agent not found".
  *
  * Emits GitHub Actions step outputs (skills, agents, run_workflow, skipped_skills, skipped_agents)
  * to $GITHUB_OUTPUT. Pure filesystem + string work — no deps.
@@ -53,10 +56,22 @@ const agentNames = touched(
   /^evals\/agents\/([^/]+)\//,
 );
 
-const skills = skillNames.filter((n) => hasEvals("skills", n));
-const skippedSkills = skillNames.filter((n) => !hasEvals("skills", n));
-const agents = agentNames.filter((n) => hasEvals("agents", n));
-const skippedAgents = agentNames.filter((n) => !hasEvals("agents", n));
+/** Is the artifact under test committed? (.claude/skills/<name>/SKILL.md or .claude/agents/<name>.md) */
+function hasArtifact(tier, name) {
+  const f =
+    tier === "skills"
+      ? join(REPO_ROOT, ".claude", "skills", name, "SKILL.md")
+      : join(REPO_ROOT, ".claude", "agents", `${name}.md`);
+  return existsSync(f);
+}
+
+const runnable = (tier) => (n) => hasEvals(tier, n) && hasArtifact(tier, n);
+const skipReason = (tier, n) => `${n}(${hasEvals(tier, n) ? "no-artifact" : "no-evals"})`;
+
+const skills = skillNames.filter(runnable("skills"));
+const skippedSkills = skillNames.filter((n) => !runnable("skills")(n)).map((n) => skipReason("skills", n));
+const agents = agentNames.filter(runnable("agents"));
+const skippedAgents = agentNames.filter((n) => !runnable("agents")(n)).map((n) => skipReason("agents", n));
 
 // The workflow tier measures the LIVE harness, so anything that changes it re-triggers it:
 // the root or .claude CLAUDE.md, any agent definition, the workflow cases, or the engine itself.
@@ -84,5 +99,5 @@ console.error(`changed files : ${changed.length}`);
 console.error(`skills → run  : ${skills.join(", ") || "(none)"}`);
 console.error(`agents → run  : ${agents.join(", ") || "(none)"}`);
 console.error(`workflow tier : ${runWorkflow ? "run" : "skip"}`);
-if (skippedSkills.length) console.error(`SKIP skills (no evals): ${skippedSkills.join(", ")}`);
-if (skippedAgents.length) console.error(`SKIP agents (no evals): ${skippedAgents.join(", ")}`);
+if (skippedSkills.length) console.error(`SKIP skills: ${skippedSkills.join(", ")}`);
+if (skippedAgents.length) console.error(`SKIP agents: ${skippedAgents.join(", ")}`);

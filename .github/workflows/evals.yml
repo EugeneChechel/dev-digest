@@ -79,8 +79,8 @@ jobs:
           SKIPPED_SKILLS: ${{ steps.detect.outputs.skipped_skills }}
           SKIPPED_AGENTS: ${{ steps.detect.outputs.skipped_agents }}
         run: |
-          for s in $SKIPPED_SKILLS; do echo "::notice title=evals::SKIP skill $s (no evals)"; done
-          for a in $SKIPPED_AGENTS; do echo "::notice title=evals::SKIP agent $a (no evals)"; done
+          for s in $SKIPPED_SKILLS; do echo "::notice title=evals::SKIP skill $s"; done
+          for a in $SKIPPED_AGENTS; do echo "::notice title=evals::SKIP agent $a"; done
 
   skills:
     name: skill evals (${{ matrix.name }})
