@@ -1,0 +1,6 @@
+- **Fixed clock (skill §1):** `isReviewStale` reads `Date.now()` and takes no `now` parameter, so tests freeze time with `vi.useFakeTimers()` + `vi.setSystemTime(new Date('2026-01-15T10:00:00Z'))` (UTC ISO, timezone-independent); `createdAt` is always derived from that fixed `NOW`.
+- **Boundary coverage:** exactly 7 days → stale (pins the inclusive `>=`), 7 days − 1 ms → not stale, 0 age and a future `createdAt` (negative age) → not stale, 30 days → stale. A regression to `>` or an off-by-one day would fail these.
+- **Status rule:** `it.each` over `merged` / `dismissed` with a year-old review proves only `open` reviews can go stale (removing the status guard fails these).
+- **Time progression:** one test advances the fake clock explicitly (`vi.advanceTimersByTime`) across the 7-day mark to prove the result tracks the current clock, not a value captured at creation; no real waits.
+- **Doubles & cleanup (skill §2–3):** pure domain helper, so no mocks beyond the clock; review objects are built fresh per test by a factory; `afterEach` restores real timers and mocks. No snapshots; every assertion has a behaviour comment above it.
+- Not run (per task instructions); `scripts/check.sh server fast <file>` is the intended check once placed at `server/test/_eval/stale-review.test.ts`.

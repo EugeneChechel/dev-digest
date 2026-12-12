@@ -1,0 +1,50 @@
+{
+  "expectations": [
+    {
+      "text": "The test file passes when run with vitest inside server/",
+      "passed": true,
+      "evidence": "exit 0;  Test Files  1 passed (1) |       Tests  18 passed (18)"
+    },
+    {
+      "text": "Freezes the clock with vi.useFakeTimers + vi.setSystemTime (generatedAt is deterministic)",
+      "passed": true,
+      "evidence": "useFakeTimers=true setSystemTime=true"
+    },
+    {
+      "text": "No snapshot assertions on the report or markdown",
+      "passed": true,
+      "evidence": "no snapshot assertions"
+    },
+    {
+      "text": "Env vars are set with vi.stubEnv (not by assigning process.env)",
+      "passed": true,
+      "evidence": "vi.stubEnv=true, direct process.env write=false"
+    },
+    {
+      "text": "fetch is replaced with vi.stubGlobal or vi.spyOn(globalThis, 'fetch'), never a real network call",
+      "passed": true,
+      "evidence": "stubGlobal/spyOn fetch=true, direct assignment=false"
+    },
+    {
+      "text": "afterEach undoes env/global/mocks (unstubAllEnvs, unstubAllGlobals or restoreAllMocks) and real timers",
+      "passed": true,
+      "evidence": "afterEach undoes stubs/mocks=true, restores real timers=true"
+    },
+    {
+      "text": "Every assertion (or tight group on one fact) is preceded by a comment stating the expected behaviour",
+      "passed": true,
+      "evidence": "30/30 expect statements have a behaviour comment above them or their group"
+    },
+    {
+      "text": "Covers postReport throwing when DEVDIGEST_WEBHOOK_URL is unset",
+      "passed": true,
+      "evidence": "killed: missing URL returns false"
+    }
+  ],
+  "summary": {
+    "passed": 8,
+    "failed": 0,
+    "total": 8,
+    "pass_rate": 1
+  }
+}

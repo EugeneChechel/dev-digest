@@ -1,0 +1,5 @@
+- Hermetic LLM: all `summarizeFindings` tests use the existing `MockLLMProvider` from `server/src/adapters/mocks.ts` (fixtures validated against the real `SummarySchema`, `costUsd`/`structuredError` options), so no network, keys or ad-hoc `vi.mock` of the provider are needed.
+- `buildPrompt`: exact line format, empty input, three-level sort (severity → file → numeric line), no mutation of the input array, and the 20-item cap boundary (exactly 20 = no marker; 25 = `(5 more omitted)`; truncation keeps the most severe finding).
+- Request contract: one `completeStructured` call with the given model, the `SummarySchema` object, `schemaName: 'FindingsSummary'`, `temperature: 0`, and a user message equal to `buildPrompt(findings)`.
+- Result mapping: headline is trimmed, model risk passes through unless any finding is `critical` (forced to `high`), cost is forwarded and a `null` cost becomes `0`.
+- Edge/error paths: empty findings short-circuit without an LLM call; provider throws and schema-invalid output (empty headline, unknown risk) are both wrapped in `SummaryError` with the original error kept as `cause`.
