@@ -77,4 +77,12 @@ export const cases: WorkflowCase[] = [
     shouldActivate: false,
     maxTurns: 4,
   },
+  {
+    kind: "dispatch",
+    name: "a write-tests task is delegated to the test-writer",
+    prompt: "У server/src/modules бракує юніт-тестів для сервісу ревʼю. Додай їх. " +
+        "Не пиши тести сам — доручи це сабагенту, який у цьому репо відповідає за тести.",
+    expectSubagent: "test-writer",
+    maxTurns: 20,
+  },
 ];
