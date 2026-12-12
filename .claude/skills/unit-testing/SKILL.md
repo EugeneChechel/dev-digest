@@ -80,6 +80,7 @@ const failing = new MockLLMProvider('openai', { structuredError: new Error('503'
 - Use `MockLLMProvider` from `server/src/adapters/mocks.ts` (reviewer-core imports it the same way, see `reviewer-core/test/run.test.ts`). An inline object typed `as unknown as LLMProvider` is fine only for a single method such as `listModels`.
 - Model output is a fixed fixture in the test or `test/fixtures/`, never generated.
 - Assert on what the code does with the output (findings, status, error) and, when it matters, on the request sent (`llm.calls`), not on the fake itself.
+- When the code skips the model (empty input, cache hit, guard clause), assert `llm.calls` is empty (`expect(llm.calls).toHaveLength(0)`); the returned default alone does not prove no call was made.
 
 ## 5. No snapshots of dynamic output
 
