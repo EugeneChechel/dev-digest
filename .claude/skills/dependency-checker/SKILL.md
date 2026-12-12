@@ -138,6 +138,8 @@ Legend: thick arrow = path alias (internal) · dotted ⚠ = relative import acro
 - [ ] Graph is valid Mermaid (`flowchart`), shows internal alias edges separately from npm deps
 - [ ] Size table has real numbers (or "n/a: not installed" with the reason)
 - [ ] Every finding has a tier, a package, a dependency or file, evidence and a concrete fix
+- [ ] Each relative cross-package import is its own finding: production code → P0, test code → P1; never merged into one row
+- [ ] When `@devdigest/shared` is in scope, Info notes client's vendored copy (`client/src/vendor/shared`) as deliberate, not a defect
 - [ ] Commands use the package's own manager (pnpm vs npm)
 - [ ] No claim of workspaces; nothing reported as already changed
 - [ ] Summary has 3–5 prioritised actions

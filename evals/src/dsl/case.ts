@@ -145,7 +145,15 @@ export function runWorkflowCases(cases: WorkflowCase[]): void {
           record(c.name, { result });
         }
       } else if (c.kind === "activation") {
-        const result = await workflowTask(c.prompt, { maxTurns: c.maxTurns });
+        // Activation is decided the moment the skill is engaged: stop there instead of letting the
+        // skill's own reads run into max-turns (positive) or paying for more turns (negative).
+        const skill = c.skill;
+        const result = await workflowTask(c.prompt, {
+          maxTurns: c.maxTurns,
+          stopWhen: (p) =>
+            p.skillsInvoked.some((s) => s === skill || s.endsWith(`:${skill}`)) ||
+            p.filesRead.some((f) => f.includes(`skills/${skill}/SKILL.md`)),
+        });
         logTrace(c.name, result);
         try {
           expect(

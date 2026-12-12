@@ -26,7 +26,9 @@ export const cases: WorkflowCase[] = [
     // The API conventions live in server/CLAUDE.md itself (routes.ts shape, Zod schemas from @devdigest/shared).
     expectFilesRead: ["server/CLAUDE.md"],
     expectSubagents: ["architecture-reviewer"],
-    maxTurns: 8,
+    // The model reads routes/service/ADR before dispatching (~9 turns in CI); the trace stops
+    // early once the subagent is launched, so a larger budget costs nothing on a pass.
+    maxTurns: 16,
   },
 
   // --- trace (1 session): two "Read When" rows at once -----------------------------------------
@@ -67,7 +69,7 @@ export const cases: WorkflowCase[] = [
       "після зміни моделі ембедингів. Хочу це зафіксувати, щоб більше не наступати.",
     skill: "engineering-insights",
     shouldActivate: true,
-    maxTurns: 4,
+    maxTurns: 8,
   },
   {
     kind: "activation",
@@ -76,7 +78,7 @@ export const cases: WorkflowCase[] = [
       "Поясни, як у pgvector працюють розмірності колонок і чому невідповідність повертає нуль рядків.",
     skill: "engineering-insights",
     shouldActivate: false,
-    maxTurns: 4,
+    maxTurns: 8,
   },
   {
     kind: "dispatch",

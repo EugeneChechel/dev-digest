@@ -86,6 +86,7 @@ const failing = new MockLLMProvider('openai', { structuredError: new Error('503'
 
 - Do not use `toMatchSnapshot` / `toMatchInlineSnapshot` on output that contains time, ids, UUIDs, random values, costs, durations, paths or model text.
 - Assert on the fields that define the behaviour: `toEqual` on a projected object, `toMatchObject`, `expect.any(String)` for ids.
+- Prompt builders and formatters (`buildPrompt`, markdown renderers) get no snapshot either: write the expected string literally with `toBe`, or assert the lines that matter with `toContain` / `toMatch`. A snapshot hides the expectation and gets regenerated with `-u` instead of reviewed.
 - Never update snapshots to turn a test green (`vitest -u`).
 
 ## 6. Comment with the expected behaviour before every assertion

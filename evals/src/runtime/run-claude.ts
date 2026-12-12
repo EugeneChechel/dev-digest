@@ -150,8 +150,10 @@ export async function runClaude(prompt: string, opts: RunOptions = {}): Promise<
     }
   } catch (err) {
     isError = true;
-    if (!resultText && textParts.length === 0) {
-      throw err; // nothing usable collected — surface the failure
+    // Nothing usable collected — surface the failure. A run that made tool calls before hitting
+    // max-turns still has a trace the assertions can judge, so it falls through with isError=true.
+    if (!resultText && textParts.length === 0 && toolCallCount === 0) {
+      throw err;
     }
   }
 
