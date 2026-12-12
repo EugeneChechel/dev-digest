@@ -32,12 +32,30 @@ function parseVerdict(text: string): Verdict["results"] {
   return obj.results;
 }
 
+/**
+ * A provider rate limit (OpenRouter's new-account cap is 20 req/min per model, and the CI jobs run
+ * in parallel) comes back as the judge's TEXT, not as a thrown error. That is infrastructure, not
+ * a verdict, so wait and ask again instead of failing the case with "judge returned no JSON".
+ */
+const RATE_LIMIT_TEXT = /\b429\b|rate limit/i;
+const JUDGE_RETRY_DELAYS_MS = [15_000, 30_000, 45_000];
+
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+async function judgeText(prompt: string, model: string): Promise<string> {
+  for (let attempt = 0; ; attempt++) {
+    const res = await runContent(prompt, { allowedTools: [], maxTurns: 1, model });
+    const rateLimited = !res.text.includes("{") && RATE_LIMIT_TEXT.test(res.text);
+    if (!rateLimited || attempt >= JUDGE_RETRY_DELAYS_MS.length) return res.text;
+    await sleep(JUDGE_RETRY_DELAYS_MS[attempt]);
+  }
+}
+
 /** Judge an output against a list of practices. Model defaults to the stronger judge family. */
 export async function llmJudge(output: string, practices: string[], model = EVAL_JUDGE_MODEL): Promise<Verdict> {
   const listed = practices.map((p, i) => `${i + 1}. ${p}`).join("\n");
   const prompt = `${JUDGE_RUBRIC}\n\n## PRACTICES\n${listed}\n\n## OUTPUT\n${output}\n\nReturn the JSON now.`;
-  const res = await runContent(prompt, { allowedTools: [], maxTurns: 1, model });
-  const results = parseVerdict(res.text);
+  const results = parseVerdict(await judgeText(prompt, model));
   const total = results.length || 1;
   const passed = results.filter((r) => r.passed).length;
   return { results, passed, total, score: passed / total };

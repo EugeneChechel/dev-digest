@@ -90,6 +90,9 @@ jobs:
     timeout-minutes: 30
     strategy:
       fail-fast: false
+      # One suite at a time: OpenRouter caps new accounts at 20 req/min per model, and parallel
+      # suites (plus the workflow job) exceeded it, failing judges with 429.
+      max-parallel: 1
       matrix:
         name: ${{ fromJSON(needs.changes.outputs.skills) }}
     env:
@@ -129,6 +132,9 @@ jobs:
     timeout-minutes: 45
     strategy:
       fail-fast: false
+      # One suite at a time: OpenRouter caps new accounts at 20 req/min per model, and parallel
+      # suites (plus the workflow job) exceeded it, failing judges with 429.
+      max-parallel: 1
       matrix:
         name: ${{ fromJSON(needs.changes.outputs.agents) }}
     env:
