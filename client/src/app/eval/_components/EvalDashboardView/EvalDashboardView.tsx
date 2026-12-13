@@ -27,7 +27,7 @@ export function EvalDashboardView() {
   }
   if (query.isLoading || !query.data) {
     return shell(
-      <div className="flex flex-col gap-3 p-6" aria-busy="true">
+      <div className="flex flex-col gap-3 p-6" role="status" aria-busy="true" aria-label={t("common.loading")}>
         <Skeleton height={28} width={240} />
         <Skeleton height={64} />
         <Skeleton height={64} />

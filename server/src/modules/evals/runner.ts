@@ -30,12 +30,13 @@ export class EvalRunner {
 
   async execute(workspaceId: string, runId: string): Promise<void> {
     const { store } = this.deps;
-    const run = await store.getRun(workspaceId, runId);
-    if (!run) return;
-    if (!(await store.markRunning(runId, this.deps.now()))) return;
+    let run: EvalRunRecord | undefined;
     const startedMs = this.deps.now().getTime();
 
     try {
+      run = await store.getRun(workspaceId, runId);
+      if (!run) return;
+      if (!(await store.markRunning(runId, this.deps.now()))) return;
       const results = await store.runResults(runId);
       let llm: LLMProvider;
       try {
@@ -63,7 +64,12 @@ export class EvalRunner {
       const message = redactErrorText((err as Error).message);
       this.deps.log.warn({ eval_run_id: runId, err: message }, 'evals: run crashed');
       try {
-        await this.finish(run, startedMs, [], message);
+        // A start failure leaves `run` unread: `finish` needs the record, so go straight to the plain UPDATE.
+        if (!run) {
+          await this.markFailedBestEffort(workspaceId, runId, message);
+        } else {
+          await this.finish(run, startedMs, [], message);
+        }
       } catch {
         await this.markFailedBestEffort(workspaceId, runId, message);
       }

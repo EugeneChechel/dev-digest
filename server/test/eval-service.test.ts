@@ -16,6 +16,7 @@
 //   - AC-40: a running run's summary shows cases_finished; AC-56: dashboard recent_runs = 20 newest with agent_name
 //   - CR-1: an expectation over the line-span cap is 422 on expectations[i].end_line (create and update)
 //   - CR-4: when finishing fails the runner calls markRunFailed, retries once after the pause, then logs a warning
+//   - CR-5: a storage error while reading or starting the run (getRun / markRunning) closes the queued run and execute does not throw
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { EvalCaseInput } from '@devdigest/shared';
 import { MockLLMProvider, MockUnitOfWork } from '../src/adapters/mocks.js';
@@ -893,5 +894,65 @@ describe('EvalRunner when finishing the run fails (CR-4)', () => {
     // the give-up is logged once with the run id
     expect(warned).toHaveLength(1);
     expect(JSON.stringify(warned[0]![0])).toContain(id);
+  });
+});
+
+describe('EvalRunner when the run cannot be started (CR-5)', () => {
+  async function queued(h: Harness) {
+    await seedCase(h);
+    return (await h.service.startRun(WS, AGENT)).id;
+  }
+
+  it('closes a queued run through markRunFailed when getRun throws, without throwing or a 409 afterwards', async () => {
+    const h = harness();
+    const id = await queued(h);
+    const read = vi.spyOn(h.store, 'getRun').mockRejectedValue(new Error('db down on read'));
+    const { runner, llm } = h.runner();
+    const mark = vi.spyOn(h.store, 'markRunFailed');
+    // the run was still queued when execute began
+    expect(h.store.runs.get(id)!.status).toBe('queued');
+
+    // execute swallows the storage error
+    await expect(runner.execute(WS, id)).resolves.toBeUndefined();
+
+    // the unread run is closed by the plain UPDATE, which accepts a queued run
+    expect(mark).toHaveBeenCalledTimes(1);
+    expect(h.store.runs.get(id)).toMatchObject({ status: 'failed' });
+    expect(h.store.runs.get(id)!.error).toContain('db down on read');
+    // no model call was made
+    expect(llm.calls).toHaveLength(0);
+    read.mockRestore();
+    // the agent is not blocked: a new start does not get 409
+    expect((await h.service.startRun(WS, AGENT)).status).toBe('queued');
+  });
+
+  it('closes the run when markRunning throws, without throwing or a 409 afterwards', async () => {
+    const h = harness();
+    const id = await queued(h);
+    vi.spyOn(h.store, 'markRunning').mockRejectedValue(new Error('db down on start'));
+
+    // execute swallows the storage error
+    await expect(h.runner().runner.execute(WS, id)).resolves.toBeUndefined();
+
+    // the run left `queued` and keeps the storage error
+    expect(h.store.runs.get(id)).toMatchObject({ status: 'failed' });
+    expect(h.store.runs.get(id)!.error).toContain('db down on start');
+    // the agent is not blocked: a new start does not get 409
+    expect((await h.service.startRun(WS, AGENT)).status).toBe('queued');
+  });
+
+  it('falls back to markRunFailed when markRunning throws and finishing the run fails too', async () => {
+    const h = harness();
+    const id = await queued(h);
+    vi.spyOn(h.store, 'markRunning').mockRejectedValue(new Error('db down on start'));
+    vi.spyOn(h.store, 'finishRun').mockRejectedValue(new Error('db down on finish'));
+    const mark = vi.spyOn(h.store, 'markRunFailed');
+
+    // execute still settles without throwing
+    await expect(h.runner().runner.execute(WS, id)).resolves.toBeUndefined();
+
+    // the fallback UPDATE closed the run
+    expect(mark).toHaveBeenCalledTimes(1);
+    expect(h.store.runs.get(id)).toMatchObject({ status: 'failed' });
   });
 });

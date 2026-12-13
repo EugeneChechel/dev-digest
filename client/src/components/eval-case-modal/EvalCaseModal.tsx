@@ -5,6 +5,7 @@
 "use client";
 
 import React from "react";
+import { createPortal } from "react-dom";
 import Link from "next/link";
 import { useFormatter, useTranslations } from "next-intl";
 import { Button, FormField, Modal, TextInput } from "@devdigest/ui";
@@ -57,8 +58,12 @@ const FIELD =
   "w-full rounded-md border border-border-strong bg-bg-elevated px-3 py-2 text-sm text-text-primary";
 const KB = 1024;
 
+/** Rendered in a portal: the opener can sit inside a muted card (opacity = own stacking context). */
 export function EvalCaseModal(props: EvalCaseModalProps) {
-  return props.mode === "draft" ? <DraftModal {...props} /> : <EditModal {...props} />;
+  return createPortal(
+    props.mode === "draft" ? <DraftModal {...props} /> : <EditModal {...props} />,
+    document.body,
+  );
 }
 
 type T = ReturnType<typeof useTranslations<"eval">>;
@@ -69,10 +74,12 @@ interface FormErrors {
   message: string | null;
 }
 
-/** Message of an API error: a known code gets its own text, otherwise the server text (plain). */
+/** Message of an API error: a known code gets its localized text, an unknown one the server text (plain).
+    A field error (`details.field`) keeps the server text: it says which value is wrong. */
 function errorText(err: unknown, t: T): string {
   if (err instanceof ApiError) {
-    if (err.code && (KNOWN_ERROR_CODES as readonly string[]).includes(err.code) && !err.message) {
+    const field = (err.details as { field?: unknown } | undefined)?.field;
+    if (field === undefined && err.code && (KNOWN_ERROR_CODES as readonly string[]).includes(err.code)) {
       return t(`errors.${err.code}` as never);
     }
     return err.message || t("errors.generic");

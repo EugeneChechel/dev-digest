@@ -113,8 +113,8 @@ describe("EvalCaseModal (draft)", () => {
     const save = await screen.findByRole("button", { name: "Save" });
     await waitFor(() => expect(save).toBeEnabled());
     fireEvent.click(save);
-    // the server message is shown and the user can reload the draft
-    expect(await screen.findByRole("alert")).toHaveTextContent("The pull request head moved since the draft.");
+    // the localized message for the code is shown and the user can reload the draft
+    expect(await screen.findByRole("alert")).toHaveTextContent("The PR head moved since this draft was loaded.");
     expect(screen.getByRole("button", { name: "Reload draft" })).toBeInTheDocument();
     // the modal stays open so edits are not lost
     expect(onClose).not.toHaveBeenCalled();

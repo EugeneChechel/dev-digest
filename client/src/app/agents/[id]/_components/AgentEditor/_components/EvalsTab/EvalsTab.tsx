@@ -46,7 +46,7 @@ export function EvalsTab({ agent }: { agent: Agent }) {
 
   if (cases.isLoading || runs.isLoading) {
     return (
-      <div className="flex max-w-[960px] flex-col gap-3" aria-busy="true">
+      <div className="flex max-w-[960px] flex-col gap-3" role="status" aria-busy="true" aria-label={t("common.loading")}>
         <Skeleton height={24} width={200} />
         <Skeleton height={64} />
         <Skeleton height={64} />
