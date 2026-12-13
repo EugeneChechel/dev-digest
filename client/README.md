@@ -28,12 +28,13 @@ flowchart TD
   PULLS --> PR["/pulls/:number<br/>review detail<br/>(overview · diff · findings)"]
   TOUR["/repos/:repoId/tour<br/>onboarding tour"] -->|"GET · POST /repos/:id/onboarding"| API
 
-  AGENTS["/agents"] --> AGENT["/agents/:id<br/>editor (config)"]
+  AGENTS["/agents"] --> AGENT["/agents/:id<br/>editor (config · skills · evals)"]
+  EVALDASH["/eval<br/>Eval Dashboard"] -->|"GET /eval/dashboard"| API
   SETTINGS["/settings/:section<br/>API keys · models"]
 
   PULLS -->|"GET /repos/:id/pulls · /repos/:id/index-state"| API
   PR -->|"GET /pulls/:id · /reviews · /pulls/:id/comments · /pulls/:id/smart-diff · /pulls/:id/blast · /pulls/:id/history · GET · POST /pulls/:id/brief<br/>POST /repos/:id/resync · POST /pulls/:id/review · /findings/:id/(accept|dismiss)"| API
-  AGENTS -->|"/agents · /agents/:id"| API
+  AGENTS -->|"/agents · /agents/:id · /agents/:id/eval-cases · /agents/:id/eval-runs · /eval-runs/:id · /eval-runs/compare"| API
   SETTINGS -->|"/settings · /providers"| API
 ```
 
@@ -164,6 +165,20 @@ The card (`.../PrBrief/_components/BlastRadiusCard/`) shows:
 
 All copy comes from `messages/en/blast.json`. Links use the index's `ref`
 (its last indexed commit), so line numbers may differ from the PR head.
+
+## Eval pipeline
+
+Three places use the eval API (server side: [../server/README.md](../server/README.md#eval-pipeline)).
+Every call goes through `src/lib/hooks/eval.ts`; constants and formatters are in `src/lib/eval.ts`
+(the runtime constants mirror the server, because `client/` imports only types from `@devdigest/shared`).
+Specs: [client](../specs/client/M6-eval-pipeline.md), [server](../specs/server/M6-eval-pipeline.md).
+
+- **Finding card** (`FindingCard/_components/EvalCaseAction`). A decided finding shows **Add to eval set**; a finding with `eval_case_id` shows **In eval set**, a link to `/agents/:id?tab=evals`. The agent of the case is read lazily with `GET /eval-cases/:id` (`useEvalCase`).
+- **Eval case modal** (`src/components/eval-case-modal/`). In `draft` mode it loads `GET /findings/:id/eval-case-draft` (`useEvalDraft`) with a scope toggle (`file` or `pr`), an agent picker and a confirmation box for `must_not_flag`. Save sends `head_sha` and `input_sha256` from the draft. On 409 `eval_case_head_changed` it offers **Reload draft**. In `edit` mode it changes name, notes and expectations; the input stays frozen. Known server error codes have their own messages in `messages/en/eval.json` (`KNOWN_ERROR_CODES` in `constants.ts`).
+- **Evals tab** (`/agents/:id?tab=evals`, `AgentEditor/_components/EvalsTab/`). Run controls, metric cards with deltas against the previous `done` run, the case list (edit, delete), a stale banner, and run history with a **Compare** modal (`CompareModal`, two finished runs selected). **Run** starts `POST /agents/:id/eval-runs`; a 409 `eval_run_active` follows the run already going. `useEvalRun` polls `GET /eval-runs/:id` every 2 s (`EVAL_POLL_MS`) while the run is `queued` or `running`; `useEvalRunSync` then refreshes the cases, the history and the dashboard.
+- **Eval Dashboard** (`/eval`, `src/app/eval/_components/EvalDashboardView/`). One row per agent with its latest run, a Stale badge, and the recent runs. Nav item **Eval Dashboard** (`src/vendor/ui/nav.ts`).
+
+`use-focus-trap.ts` was moved to `src/lib/` and is shared by the eval case modal, the Compare modal and `CreateSkillModal`.
 
 ## Testing
 
