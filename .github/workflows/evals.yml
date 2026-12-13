@@ -122,7 +122,10 @@ jobs:
           cache-dependency-path: evals/pnpm-lock.yaml
       - &install
         run: pnpm install --frozen-lockfile
-      - run: pnpm exec vitest run "skills/${{ matrix.name }}/"
+      # Each case is a single model sample judged at a 1.0 threshold, so a case that passes ~85% of
+      # the time still turns CI red regularly. Retry a failing case up to 2 more times (pass if any
+      # attempt passes); only failing cases cost extra calls.
+      - run: pnpm exec vitest run --retry=2 "skills/${{ matrix.name }}/"
 
   agents:
     name: agent evals (${{ matrix.name }})
@@ -149,7 +152,10 @@ jobs:
       - *pnpm
       - *node
       - *install
-      - run: pnpm exec vitest run "agents/${{ matrix.name }}/"
+      # Each case is a single model sample judged at a 1.0 threshold, so a case that passes ~85% of
+      # the time still turns CI red regularly. Retry a failing case up to 2 more times (pass if any
+      # attempt passes); only failing cases cost extra calls.
+      - run: pnpm exec vitest run --retry=2 "agents/${{ matrix.name }}/"
 
   workflow:
     name: workflow evals (non-blocking)
