@@ -26,12 +26,21 @@ export type { ReviewDto, ReviewDtoFinding } from './helpers.js';
  * Also: the finding accept/dismiss actions. The bulky run execution lives in
  * run-executor; this class keeps the public method surface.
  */
+/** Collaborators wired in the composition root (OA-A2). */
+export interface ReviewServiceDeps {
+  /** finding id → eval case id, for the findings that became eval cases. */
+  caseIdsForFindings: (workspaceId: string, findingIds: string[]) => Promise<Map<string, string>>;
+}
+
 export class ReviewService {
   private repo: ReviewRepository;
   private agents: Container['agentsRepo'];
   private executor: ReviewRunExecutor;
 
-  constructor(private container: Container) {
+  constructor(
+    private container: Container,
+    private deps: ReviewServiceDeps,
+  ) {
     this.repo = new ReviewRepository(container.db);
     this.agents = container.agentsRepo;
     this.executor = new ReviewRunExecutor(container, this.repo, this.agents);
@@ -173,7 +182,7 @@ export class ReviewService {
       }
     }
     // One lookup for every finding of the PR (AC-23); the evals facade owns the case table.
-    const caseIds = await this.container.evals.caseIdsForFindings(
+    const caseIds = await this.deps.caseIdsForFindings(
       workspaceId,
       rows.flatMap(({ findings }) => findings.map((f) => f.id)),
     );

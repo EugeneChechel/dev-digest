@@ -18,6 +18,7 @@ import type {
 
 /** Key factory for new code; legacy hooks below still use inline keys. */
 export const reviewsKeys = {
+  all: ["reviews"] as const,
   pull: (prId: string) => ["reviews", prId] as const,
 };
 

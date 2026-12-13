@@ -12,6 +12,8 @@ export const EVAL_NAME_MAX = 120;
 export const EVAL_NOTES_MAX = 2000;
 /** Longest expectation file path, in characters. */
 export const EVAL_FILE_MAX = 500;
+/** Widest line range one expectation may cover (end_line - start_line); bounds grounding work. */
+export const EVAL_MAX_LINE_SPAN = 5000;
 /** Longest proposed (draft) case name. */
 export const EVAL_DRAFT_NAME_MAX = 60;
 /** Name proposed when a finding title has no usable characters. */
@@ -32,3 +34,5 @@ export const EVAL_RUN_LOG_MESSAGE = 'eval: run finished';
 export const EVAL_RUN_INTERRUPTED = 'eval_run_interrupted';
 /** Run-creation cap per workspace (see routes). */
 export const EVAL_RUN_RATE_MAX = 5;
+/** Pause before the single retry of the best-effort mark-failed update. */
+export const EVAL_MARK_FAILED_RETRY_MS = 500;

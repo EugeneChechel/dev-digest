@@ -382,6 +382,13 @@ export class EvalsRepository implements EvalStore {
       .where(and(eq(t.evalRuns.id, runId), ACTIVE));
   }
 
+  async markRunFailed(workspaceId: string, runId: string, error: string, now: Date): Promise<void> {
+    await this.db
+      .update(t.evalRuns)
+      .set({ status: 'failed', error, finishedAt: now })
+      .where(and(eq(t.evalRuns.workspaceId, workspaceId), eq(t.evalRuns.id, runId), ACTIVE));
+  }
+
   async getRun(workspaceId: string, id: string): Promise<EvalRunRecord | undefined> {
     const [row] = await this.db
       .select()

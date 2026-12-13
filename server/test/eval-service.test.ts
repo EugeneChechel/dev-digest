@@ -12,6 +12,10 @@
 //   - runner: a case still running past the case timeout is errored; 1 ms earlier it is not
 //   - compare: same run or unfinished run -> 422; reapInterrupted fails queued / running runs
 //   - dashboard: agent is stale after its dataset changes since the last done run
+//   - AC-18: updateCase leaves the frozen input diff, PR title and body untouched
+//   - AC-40: a running run's summary shows cases_finished; AC-56: dashboard recent_runs = 20 newest with agent_name
+//   - CR-1: an expectation over the line-span cap is 422 on expectations[i].end_line (create and update)
+//   - CR-4: when finishing fails the runner calls markRunFailed, retries once after the pause, then logs a warning
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { EvalCaseInput } from '@devdigest/shared';
 import { MockLLMProvider, MockUnitOfWork } from '../src/adapters/mocks.js';
@@ -37,7 +41,10 @@ import type {
 import {
   EVAL_CASE_TIMEOUT_MS,
   EVAL_INPUT_MAX_BYTES,
+  EVAL_MARK_FAILED_RETRY_MS,
   EVAL_MAX_CASES,
+  EVAL_MAX_LINE_SPAN,
+  EVAL_RECENT_RUNS,
   EVAL_RUN_INTERRUPTED,
   EVAL_RUN_LOG_MESSAGE,
 } from '../src/modules/evals/constants.js';
@@ -213,6 +220,11 @@ class FakeStore implements EvalStore {
     const r = this.runs.get(runId)!;
     if (r.status !== 'queued' && r.status !== 'running') return;
     this.runs.set(runId, { ...r, ...f });
+  }
+  async markRunFailed(ws: string, runId: string, error: string, now: Date) {
+    const r = this.runs.get(runId);
+    if (!r || r.workspaceId !== ws || (r.status !== 'queued' && r.status !== 'running')) return;
+    this.runs.set(runId, { ...r, status: 'failed', error, finishedAt: now });
   }
   async getRun(ws: string, id: string) {
     const r = this.runs.get(id);
@@ -743,5 +755,143 @@ describe('EvalsService reads', () => {
     // an agent of no workspace cannot have cases or runs
     expect(await code(h.service.listCases(WS, 'missing'))).toBeInstanceOf(NotFoundError);
     expect(await code(h.service.startRun(WS, 'missing'))).toBeInstanceOf(NotFoundError);
+  });
+});
+
+// ---- follow-up coverage: SPEC-21 AC-18, AC-40, AC-56 and fix round 1 (CR-1, CR-4) ----
+
+describe('EvalsService follow-ups', () => {
+  it('AC-18: updating a case changes name, notes and expectations only, never the frozen input', async () => {
+    const h = harness();
+    const created = await seedCase(h);
+    const before = h.store.cases.get(created.id)!;
+    const moved = [{ kind: 'must_find' as const, file: 'src/a.ts', start_line: 2, end_line: 3 }];
+    const updated = await h.service.updateCase(WS, created.id, { name: 'renamed', notes: 'n', expectations: moved });
+    const after = h.store.cases.get(created.id)!;
+    // the editable fields are stored
+    expect(updated).toMatchObject({ name: 'renamed', notes: 'n', expectations: moved });
+    // the frozen input diff is unchanged
+    expect(after.inputDiff).toBe(before.inputDiff);
+    // the frozen PR title and body are unchanged
+    expect([after.prTitle, after.prBody, after.headSha]).toEqual([before.prTitle, before.prBody, before.headSha]);
+  });
+
+  it('CR-1: an expectation spanning more than the line cap is a 422 on that end_line field', async () => {
+    const h = harness();
+    const wide = [{ kind: 'must_find' as const, file: 'src/a.ts', start_line: 2, end_line: 2 + EVAL_MAX_LINE_SPAN + 1 }];
+    // create refuses it with eval_case_invalid naming expectations[0].end_line
+    expect(await code(seedCase(h, { expectations: wide }))).toMatchObject({
+      code: 'eval_case_invalid',
+      statusCode: 422,
+      details: { field: 'expectations[0].end_line' },
+    });
+    const created = await seedCase(h);
+    // update applies the same rule
+    expect(await code(h.service.updateCase(WS, created.id, { name: 'x', expectations: wide }))).toMatchObject({
+      code: 'eval_case_invalid',
+      details: { field: 'expectations[0].end_line' },
+    });
+  });
+
+  it('AC-40: a running run reports cases_finished in its summary before it is done', async () => {
+    const h = harness();
+    await seedCase(h);
+    h.findings.set('finding-2', view({ finding: { ...view().finding, id: 'finding-2' } }));
+    await seedCase(h, { source_finding_id: 'finding-2' });
+    const { id } = await h.service.startRun(WS, AGENT);
+
+    const base = new MockLLMProvider('openai', { structured: REVIEW_FIXTURE });
+    const original = base.completeStructured.bind(base);
+    let release: () => void = () => undefined;
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    let secondStarted: () => void = () => undefined;
+    const reachedSecond = new Promise<void>((resolve) => (secondStarted = resolve));
+    let n = 0;
+    vi.spyOn(base, 'completeStructured').mockImplementation(async (req) => {
+      if (++n === 2) {
+        secondStarted();
+        await gate;
+      }
+      return original(req);
+    });
+    const done = h.runner(base).runner.execute(WS, id);
+    await reachedSecond;
+
+    const mid = (await h.service.getRun(WS, id)).summary;
+    // while the second case is in flight the run is running with one case finished
+    expect(mid).toMatchObject({ status: 'running', case_count: 2, cases_finished: 1 });
+    release();
+    await done;
+    // after the last case the same field reaches the case count
+    expect((await h.service.getRun(WS, id)).summary).toMatchObject({ status: 'done', cases_finished: 2 });
+  });
+
+  it('AC-56: the dashboard lists the 20 newest runs of the workspace, each with its agent name', async () => {
+    const h = harness();
+    await seedCase(h);
+    const ids: string[] = [];
+    for (let i = 0; i < EVAL_RECENT_RUNS + 2; i++) {
+      const { id } = await h.service.startRun(WS, AGENT);
+      await h.runner().runner.execute(WS, id);
+      ids.push(id);
+    }
+    const recent = (await h.service.dashboard(WS)).recent_runs;
+    // only the newest EVAL_RECENT_RUNS runs are returned, newest first
+    expect(recent.map((r) => r.id)).toEqual(ids.slice(-EVAL_RECENT_RUNS).reverse());
+    // every entry carries the name of its agent
+    expect(recent.every((r) => r.agent_name === 'Reviewer')).toBe(true);
+  });
+});
+
+describe('EvalRunner when finishing the run fails (CR-4)', () => {
+  async function queued(h: Harness) {
+    await seedCase(h);
+    return (await h.service.startRun(WS, AGENT)).id;
+  }
+
+  it('marks the run failed through markRunFailed so the agent is not blocked', async () => {
+    const h = harness();
+    const id = await queued(h);
+    vi.spyOn(h.store, 'finishRun').mockRejectedValue(new Error('db down'));
+    await h.runner().runner.execute(WS, id);
+    // the run left `running` and keeps the storage error
+    expect(h.store.runs.get(id)).toMatchObject({ status: 'failed' });
+    expect(h.store.runs.get(id)!.error).toContain('db down');
+    // so a new run can be queued for the agent (no 409)
+    expect((await h.service.startRun(WS, AGENT)).status).toBe('queued');
+  });
+
+  it('retries the update once after the pause, and not before it', async () => {
+    const h = harness();
+    const id = await queued(h);
+    vi.spyOn(h.store, 'finishRun').mockRejectedValue(new Error('db down'));
+    const mark = vi.spyOn(h.store, 'markRunFailed').mockRejectedValueOnce(new Error('still down'));
+    const done = h.runner().runner.execute(WS, id);
+
+    await vi.advanceTimersByTimeAsync(EVAL_MARK_FAILED_RETRY_MS - 1);
+    // 1 ms before the pause ends only the first attempt happened
+    expect(mark).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(1);
+    await done;
+    // the second attempt ran and closed the run
+    expect(mark).toHaveBeenCalledTimes(2);
+    expect(h.store.runs.get(id)).toMatchObject({ status: 'failed' });
+  });
+
+  it('logs a warning and gives up after two failed attempts', async () => {
+    const h = harness();
+    const id = await queued(h);
+    vi.spyOn(h.store, 'finishRun').mockRejectedValue(new Error('db down'));
+    const mark = vi.spyOn(h.store, 'markRunFailed').mockRejectedValue(new Error('still down'));
+    const done = h.runner().runner.execute(WS, id);
+    await vi.advanceTimersByTimeAsync(EVAL_MARK_FAILED_RETRY_MS);
+    // execute still settles without throwing
+    await expect(done).resolves.toBeUndefined();
+    // exactly two attempts were made
+    expect(mark).toHaveBeenCalledTimes(2);
+    const warned = h.log.warn.mock.calls.filter((c) => c[1] === 'evals: could not mark crashed run as failed');
+    // the give-up is logged once with the run id
+    expect(warned).toHaveLength(1);
+    expect(JSON.stringify(warned[0]![0])).toContain(id);
   });
 });

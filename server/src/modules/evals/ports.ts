@@ -68,6 +68,8 @@ export interface EvalStore {
   ): Promise<void>;
   /** Only while the run is still `queued` or `running`. */
   finishRun(runId: string, fields: RunFinish, tx?: TxHandle): Promise<void>;
+  /** Best-effort single statement, outside any transaction; only while `queued` or `running`. */
+  markRunFailed(workspaceId: string, runId: string, error: string, now: Date): Promise<void>;
   getRun(workspaceId: string, id: string): Promise<EvalRunRecord | undefined>;
   /** Newest first. */
   listRuns(workspaceId: string, agentId: string, limit: number): Promise<EvalRunRecord[]>;

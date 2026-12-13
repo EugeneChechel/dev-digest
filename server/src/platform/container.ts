@@ -59,6 +59,7 @@ import { ConfigError } from './errors.js';
 import { loadPromptTemplate } from './prompts.js';
 import { AgentsRepository } from '../modules/agents/repository.js';
 import { ReviewRepository } from '../modules/reviews/repository.js';
+import { ReviewService } from '../modules/reviews/service.js';
 import type { RepoIntel } from '../modules/repo-intel/types.js';
 import { RepoIntelService } from '../modules/repo-intel/service.js';
 import { type DepGraph, DepCruiseGraph } from '../adapters/depgraph/index.js';
@@ -108,6 +109,7 @@ export class Container {
   // `container.agentsRepo` instead of reaching into another module's folder.
   private _agentsRepo?: AgentsRepository;
   private _reviewRepo?: ReviewRepository;
+  private _reviews?: ReviewService;
   private _repoIntel?: RepoIntel;
   private _depgraph?: DepGraph;
   private _tokenizer?: Tokenizer;
@@ -313,6 +315,13 @@ export class Container {
 
   get agentsRepo(): AgentsRepository {
     return (this._agentsRepo ??= new AgentsRepository(this.db));
+  }
+
+  /** Review use cases, wired in the composition root (OA-A2). */
+  get reviews(): ReviewService {
+    return (this._reviews ??= new ReviewService(this, {
+      caseIdsForFindings: (workspaceId, findingIds) => this.evals.caseIdsForFindings(workspaceId, findingIds),
+    }));
   }
 
   get reviewRepo(): ReviewRepository {

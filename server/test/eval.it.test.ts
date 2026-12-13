@@ -10,6 +10,9 @@
 //   - a run left running when the server stops is failed on the next boot (reaper)
 //   - no key for the provider -> 400 no_api_key and no run row; no cases -> 422 eval_no_cases
 //   - POST eval-runs is capped at 5 per minute per workspace (rate limit active under development env)
+//   - AC-18: PUT ignores input_diff / pr_title / pr_body; CR-1: end_line over the span cap is 422
+//   - AC-56: dashboard recent_runs holds the 20 newest runs with agent_name
+//   - CR-4: markRunFailed changes only queued / running runs of its own workspace
 // The model is MockLLMProvider; GitHub is never reached. Real timers are used on purpose: the
 // runner is a background job on a real database, so polling replaces a frozen clock here.
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
@@ -27,6 +30,7 @@ import {
   MockLLMProvider,
   MockSecretsProvider,
 } from '../src/adapters/mocks.js';
+import { EvalsRepository } from '../src/modules/evals/repository.js';
 import type { RepoIntel } from '../src/modules/repo-intel/types.js';
 import * as t from '../src/db/schema.js';
 
@@ -349,5 +353,98 @@ d('evals routes (Testcontainers pg)', () => {
     // five requests pass the limiter (here 422: no cases), the sixth is rate limited
     expect(codes.slice(0, 5).every((c) => c === 422)).toBe(true);
     expect(codes[5]).toBe(429);
+  });
+
+  it('AC-18: PUT stores name, notes and expectations but never the frozen input, PR title or body', async () => {
+    const a = await app();
+    const created = (await createCase(a)).json() as { id: string; input_diff: string; pr_title: string; pr_body: string };
+    const put = await a.inject({
+      method: 'PUT',
+      url: `/eval-cases/${created.id}`,
+      payload: {
+        name: 'renamed',
+        notes: 'why',
+        expectations: [EXPECTATION],
+        input_diff: 'tampered',
+        pr_title: 'tampered title',
+        pr_body: 'tampered body',
+      },
+    });
+    // the edit itself is accepted
+    expect(put.statusCode).toBe(200);
+    const [row] = await pg.handle.db.select().from(t.evalCases).where(eq(t.evalCases.id, created.id));
+    // name and notes are updated
+    expect([row!.name, row!.notes]).toEqual(['renamed', 'why']);
+    // the stored input diff is still the one frozen at creation
+    expect(row!.inputDiff).toBe(created.input_diff);
+    // the stored PR title and body are still the frozen ones
+    expect([row!.prTitle, row!.prBody]).toEqual([created.pr_title, created.pr_body]);
+  });
+
+  it('CR-1: an expectation spanning more than the line cap is 422 on end_line', async () => {
+    const a = await app();
+    const res = await createCase(a, { expectations: [{ ...EXPECTATION, end_line: 2 + 5000 + 1 }] });
+    // the range is refused and the field names the offending end_line
+    expect(res.statusCode).toBe(422);
+    expect(res.json()).toMatchObject({ error: { code: 'eval_case_invalid', details: { field: 'expectations[0].end_line' } } });
+  });
+
+  it('AC-56: the dashboard returns the 20 newest runs of the workspace with agent_name', async () => {
+    const a = await app();
+    const name = `dash-${randomUUID()}`;
+    const named = await newAgent(name);
+    const base = Date.UTC(2099, 0, 1);
+    const config = { agent_version: 1, provider: 'openai', model: 'gpt-4.1', system_prompt: 'p', strategy: 'single-pass', skills: [] };
+    const rows = await pg.handle.db
+      .insert(t.evalRuns)
+      .values(
+        Array.from({ length: 21 }, (_, i) => ({
+          workspaceId, agentId: named, status: 'done' as const, config, datasetVersion: 1, snapshotHash: `h${i}`,
+          caseCount: 1, casesFinished: 1, createdAt: new Date(base + i * 1000),
+        })),
+      )
+      .returning();
+    const newestFirst = [...rows].sort((x, y) => y.createdAt.getTime() - x.createdAt.getTime()).map((r) => r.id);
+    const res = await a.inject({ method: 'GET', url: '/eval/dashboard' });
+    const recent = (res.json() as { recent_runs: { id: string; agent_name: string }[] }).recent_runs;
+    // only 20 runs come back, the newest first (the oldest of the 21 is cut)
+    expect(recent.map((r) => r.id)).toEqual(newestFirst.slice(0, 20));
+    // each entry carries the agent's name
+    expect(recent.every((r) => r.agent_name === name)).toBe(true);
+  });
+
+  it('CR-4: markRunFailed closes only queued or running runs of its own workspace', async () => {
+    const repo = new EvalsRepository(pg.handle.db);
+    const [other] = await pg.handle.db.insert(t.workspaces).values({ name: `other-${randomUUID()}` }).returning();
+    const config = { agent_version: 1, provider: 'openai', model: 'gpt-4.1', system_prompt: 'p', strategy: 'single-pass', skills: [] };
+    const mk = async (status: 'queued' | 'running' | 'done' | 'failed', ws = workspaceId) => {
+      const [row] = await pg.handle.db
+        .insert(t.evalRuns)
+        .values({ workspaceId: ws, agentId: await newAgent(), status, config, datasetVersion: 1, snapshotHash: 'h', caseCount: 1 })
+        .returning();
+      return row!.id;
+    };
+    const ids = {
+      queued: await mk('queued'),
+      running: await mk('running'),
+      done: await mk('done'),
+      failed: await mk('failed'),
+      foreign: await mk('running', other!.id),
+    };
+    const at = new Date('2026-01-15T10:00:00Z');
+    for (const id of Object.values(ids)) await repo.markRunFailed(workspaceId, id, 'boom', at);
+    const statusOf = async (id: string) =>
+      (await pg.handle.db.select().from(t.evalRuns).where(eq(t.evalRuns.id, id)))[0]!;
+
+    // a queued and a running run are failed with the error and the given finish time
+    for (const id of [ids.queued, ids.running]) {
+      expect(await statusOf(id)).toMatchObject({ status: 'failed', error: 'boom', finishedAt: at });
+    }
+    // a finished run keeps its status
+    expect((await statusOf(ids.done)).status).toBe('done');
+    // an already failed run keeps its original (null) error
+    expect(await statusOf(ids.failed)).toMatchObject({ status: 'failed', error: null });
+    // a run of another workspace is not touched
+    expect((await statusOf(ids.foreign)).status).toBe('running');
   });
 });

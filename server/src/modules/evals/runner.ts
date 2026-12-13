@@ -3,7 +3,7 @@ import { parseUnifiedDiff, reviewPullRequest } from '@devdigest/reviewer-core';
 import { withTimeout } from '../../platform/resilience.js';
 import type { UnitOfWork } from '../../platform/unit-of-work.js';
 import { renderSkills } from '../_shared/skills-prompt.js';
-import { EVAL_CASE_TIMEOUT_MS, EVAL_RUN_LOG_MESSAGE } from './constants.js';
+import { EVAL_CASE_TIMEOUT_MS, EVAL_MARK_FAILED_RETRY_MS, EVAL_RUN_LOG_MESSAGE } from './constants.js';
 import { evalTaskLine } from './domain/draft.js';
 import { redactErrorText } from './domain/redact.js';
 import { aggregateRun, scoreCase } from './domain/scoring.js';
@@ -60,8 +60,35 @@ export class EvalRunner {
       await this.finish(run, startedMs, outcomes, null);
     } catch (err) {
       // Storage failure mid-run: close the run instead of leaving it `running`.
-      await this.finish(run, startedMs, [], redactErrorText((err as Error).message)).catch(() => undefined);
-      this.deps.log.warn({ eval_run_id: runId, err: redactErrorText((err as Error).message) }, 'evals: run crashed');
+      const message = redactErrorText((err as Error).message);
+      this.deps.log.warn({ eval_run_id: runId, err: message }, 'evals: run crashed');
+      try {
+        await this.finish(run, startedMs, [], message);
+      } catch {
+        await this.markFailedBestEffort(workspaceId, runId, message);
+      }
+    }
+  }
+
+  /**
+   * Last resort when `finish` itself failed: one plain UPDATE (no transaction), retried
+   * once after a pause, so the run does not stay `running` and block the agent with 409.
+   */
+  private async markFailedBestEffort(workspaceId: string, runId: string, message: string): Promise<void> {
+    for (let attempt = 1; attempt <= 2; attempt++) {
+      try {
+        await this.deps.store.markRunFailed(workspaceId, runId, message, this.deps.now());
+        return;
+      } catch (err) {
+        if (attempt === 2) {
+          this.deps.log.warn(
+            { eval_run_id: runId, err: redactErrorText((err as Error).message) },
+            'evals: could not mark crashed run as failed',
+          );
+          return;
+        }
+        await new Promise((resolve) => setTimeout(resolve, EVAL_MARK_FAILED_RETRY_MS));
+      }
     }
   }
 

@@ -4,6 +4,7 @@
 //   - fileDiffBlock / scopedInput: only the finding's file for scope file, whole diff for scope pr
 //   - locationInDiff: true only for a line shared with a hunk of the file in the input diff
 //   - validateCase: first violated rule wins (name, expectations count, path, line order, location in diff)
+//   - validateCase: an expectation spanning more than EVAL_MAX_LINE_SPAN lines is rejected on end_line (exactly the cap is accepted)
 //   - findOverlap: must_find and must_not_flag on shared lines of one file
 //   - evalTaskLine: PR title is whitespace-collapsed and capped
 //   - labelCases / metricDeltas / sameDataset: compare labels, null-safe deltas, dataset identity
@@ -32,6 +33,7 @@ import {
   EVAL_DRAFT_NAME_FALLBACK,
   EVAL_ERROR_TEXT_MAX,
   EVAL_MAX_EXPECTATIONS,
+  EVAL_MAX_LINE_SPAN,
   EVAL_NAME_MAX,
   EVAL_TASK_TITLE_MAX,
 } from '../src/modules/evals/constants.js';
@@ -278,5 +280,22 @@ describe('snapshotHash', () => {
     expect(snapshotHash([c('a')])).not.toBe(snapshotHash([c('a', 'other')]));
     // the hash is a sha256 hex digest
     expect(snapshotHash([c('a')])).toMatch(/^[0-9a-f]{64}$/);
+  });
+});
+
+describe('validateCase line span (CR-1)', () => {
+  const at = (end: number) => ({
+    name: 'case',
+    expectations: [{ kind: 'must_find' as const, file: 'src/a.ts', start_line: 2, end_line: end }],
+  });
+
+  it('accepts a range of exactly EVAL_MAX_LINE_SPAN lines past the start', () => {
+    // the cap itself is still a valid range
+    expect(validateCase(at(2 + EVAL_MAX_LINE_SPAN), DIFF)).toBeNull();
+  });
+
+  it('rejects a range one line over the cap on the end_line field of that expectation', () => {
+    // one line past the cap is refused and names expectations[0].end_line
+    expect(validateCase(at(2 + EVAL_MAX_LINE_SPAN + 1), DIFF)?.field).toBe('expectations[0].end_line');
   });
 });

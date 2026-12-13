@@ -1,6 +1,7 @@
 import type { EvalExpectation } from '@devdigest/shared';
 import {
   EVAL_FILE_MAX,
+  EVAL_MAX_LINE_SPAN,
   EVAL_MAX_EXPECTATIONS,
   EVAL_NAME_MAX,
   EVAL_NOTES_MAX,
@@ -54,6 +55,12 @@ export function validateCase(input: CaseFields, inputDiff: string): CaseViolatio
     }
     if (!Number.isInteger(e.end_line) || e.end_line < e.start_line) {
       return { field: `${at}.end_line`, message: 'end_line must be an integer not below start_line' };
+    }
+    if (e.end_line - e.start_line > EVAL_MAX_LINE_SPAN) {
+      return {
+        field: `${at}.end_line`,
+        message: `end_line must be at most ${EVAL_MAX_LINE_SPAN} lines past start_line`,
+      };
     }
     if (!locationInDiff(inputDiff, e)) {
       return {

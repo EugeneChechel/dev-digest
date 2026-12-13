@@ -32,9 +32,6 @@ export const evalKeys = {
   dashboard: ["eval", "dashboard"] as const,
 };
 
-/** Every PR review list (a deleted case clears `eval_case_id` on findings of any PR). */
-const REVIEWS_ALL = ["reviews"] as const;
-
 // ---- Reads ----
 
 /** Draft of an eval case from a finding. Keeps the previous draft while another scope loads. */
@@ -153,7 +150,7 @@ export function useDeleteEvalCase(agentId: string | null | undefined) {
       if (agentId) void qc.invalidateQueries({ queryKey: evalKeys.cases(agentId) });
       qc.removeQueries({ queryKey: evalKeys.case(caseId) });
       void qc.invalidateQueries({ queryKey: evalKeys.dashboard });
-      void qc.invalidateQueries({ queryKey: REVIEWS_ALL });
+      void qc.invalidateQueries({ queryKey: reviewsKeys.all });
     },
   });
 }
@@ -189,8 +186,9 @@ export function useStartEvalRun(agentId: string | null | undefined) {
 
 /**
  * Refresh the case list, the run history and the dashboard once a polled run leaves
- * `queued`/`running` (SPEC-22 AC-26). Fires on the transition only, not on first sight
- * of an already finished run.
+ * `queued`/`running` (SPEC-22 AC-26). Fires on the transition; on first sight of an
+ * already finished run it fires only when the cached run list still shows an active run
+ * (the run finished between polls), so a plain revisit does not refetch.
  */
 export function useEvalRunSync(agentId: string | null | undefined, status: string | null | undefined) {
   const qc = useQueryClient();
@@ -198,7 +196,12 @@ export function useEvalRunSync(agentId: string | null | undefined, status: strin
   React.useEffect(() => {
     const was = previous.current;
     previous.current = status;
-    if (!agentId || !status || !isActiveRunStatus(was) || isActiveRunStatus(status)) return;
+    if (!agentId || !status || isActiveRunStatus(status)) return;
+    const transitioned = isActiveRunStatus(was);
+    const listStale =
+      was === undefined &&
+      (qc.getQueryData<EvalRunSummary[]>(evalKeys.runs(agentId)) ?? []).some((r) => isActiveRunStatus(r.status));
+    if (!transitioned && !listStale) return;
     void qc.invalidateQueries({ queryKey: evalKeys.cases(agentId) });
     void qc.invalidateQueries({ queryKey: evalKeys.runs(agentId) });
     void qc.invalidateQueries({ queryKey: evalKeys.dashboard });
