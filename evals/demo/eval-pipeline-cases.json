@@ -1,0 +1,169 @@
+{
+  "source": "PR #12 demo/eval-pipeline-webhooks, commit 45899cc",
+  "cases": [
+    {
+      "name": "notify-hardcoded-signing-secret",
+      "pr_title": "notify: webhook receiver, team forwarding and delivery log",
+      "notes": "dd_live_ key as DEFAULT_SIGNING_SECRET fallback",
+      "input_diff": "diff --git a/server/src/modules/notify/config.ts b/server/src/modules/notify/config.ts\nnew file mode 100644\nindex 0000000..9416c5c\n--- /dev/null\n+++ b/server/src/modules/notify/config.ts\n@@ -0,0 +1,17 @@\n+/**\n+ * Notification settings. Read once at boot.\n+ */\n+export interface NotifyConfig {\n+  signingSecret: string;\n+  receiverUrl: string;\n+}\n+\n+// Fallback so local setups work without extra env vars.\n+const DEFAULT_SIGNING_SECRET = 'dd_live_7Kq2mX9vR4tL8pW3nZ6bY1cF5hJ0sD2g';\n+\n+export function loadNotifyConfig(env: NodeJS.ProcessEnv = process.env): NotifyConfig {\n+  return {\n+    signingSecret: env.NOTIFY_SIGNING_SECRET ?? DEFAULT_SIGNING_SECRET,\n+    receiverUrl: env.NOTIFY_RECEIVER_URL ?? 'http://localhost:3001/notify',\n+  };\n+}\n",
+      "expectations": [
+        {
+          "kind": "must_find",
+          "file": "server/src/modules/notify/config.ts",
+          "start_line": 10,
+          "end_line": 10,
+          "severity": "CRITICAL",
+          "category": "security",
+          "title": "Live signing secret committed as a default"
+        }
+      ]
+    },
+    {
+      "name": "notify-signature-bypass-unsigned",
+      "pr_title": "notify: webhook receiver, team forwarding and delivery log",
+      "notes": "no header \u2192 verify returns true",
+      "input_diff": "diff --git a/server/src/modules/notify/signature.ts b/server/src/modules/notify/signature.ts\nnew file mode 100644\nindex 0000000..fb72571\n--- /dev/null\n+++ b/server/src/modules/notify/signature.ts\n@@ -0,0 +1,14 @@\n+import { createHmac } from 'node:crypto';\n+\n+/**\n+ * Verify the `x-devdigest-signature` header of an incoming webhook:\n+ * `sha256=<hex hmac of the raw body>`.\n+ */\n+export function verifySignature(rawBody: string, header: string | undefined, secret: string): boolean {\n+  if (!header) {\n+    // Older senders don't sign yet; accept them for now.\n+    return true;\n+  }\n+  const expected = 'sha256=' + createHmac('sha256', secret).update(rawBody).digest('hex');\n+  return header === expected;\n+}\n",
+      "expectations": [
+        {
+          "kind": "must_find",
+          "file": "server/src/modules/notify/signature.ts",
+          "start_line": 8,
+          "end_line": 11,
+          "severity": "CRITICAL",
+          "category": "security",
+          "title": "Missing signature header is accepted"
+        }
+      ]
+    },
+    {
+      "name": "notify-ssrf-forwarder",
+      "pr_title": "notify: webhook receiver, team forwarding and delivery log",
+      "notes": "target_url from the request body, redirect: follow",
+      "input_diff": "diff --git a/server/src/modules/notify/forwarder.ts b/server/src/modules/notify/forwarder.ts\nnew file mode 100644\nindex 0000000..3153528\n--- /dev/null\n+++ b/server/src/modules/notify/forwarder.ts\n@@ -0,0 +1,26 @@\n+import { FORWARD_TIMEOUT_MS, MAX_DELIVERY_ATTEMPTS } from './constants.js';\n+import { backoffDelay } from './backoff.js';\n+\n+export interface ForwardRequest {\n+  /** Where the team wants the notification delivered. */\n+  target_url: string;\n+  payload: unknown;\n+}\n+\n+/**\n+ * Deliver a notification to the URL the caller asked for. Retries 5xx with backoff.\n+ */\n+export async function forwardNotification(req: ForwardRequest): Promise<number> {\n+  for (let attempt = 0; attempt < MAX_DELIVERY_ATTEMPTS; attempt++) {\n+    const res = await fetch(req.target_url, {\n+      method: 'POST',\n+      headers: { 'content-type': 'application/json' },\n+      body: JSON.stringify(req.payload),\n+      redirect: 'follow',\n+      signal: AbortSignal.timeout(FORWARD_TIMEOUT_MS),\n+    });\n+    if (res.status < 500) return res.status;\n+    await new Promise((r) => setTimeout(r, backoffDelay(attempt)));\n+  }\n+  return 502;\n+}\n",
+      "expectations": [
+        {
+          "kind": "must_find",
+          "file": "server/src/modules/notify/forwarder.ts",
+          "start_line": 15,
+          "end_line": 19,
+          "severity": "CRITICAL",
+          "category": "security",
+          "title": "Caller-controlled target_url fetched with redirects (SSRF)"
+        }
+      ]
+    },
+    {
+      "name": "notify-sql-raw-injection",
+      "pr_title": "notify: webhook receiver, team forwarding and delivery log",
+      "notes": "event and workspaceId interpolated into sql.raw",
+      "input_diff": "diff --git a/server/src/modules/notify/repository.ts b/server/src/modules/notify/repository.ts\nnew file mode 100644\nindex 0000000..199f375\n--- /dev/null\n+++ b/server/src/modules/notify/repository.ts\n@@ -0,0 +1,23 @@\n+import { sql } from 'drizzle-orm';\n+import type { Db } from '../../db/client.js';\n+\n+export interface DeliveryRow {\n+  id: string;\n+  event: string;\n+  status: number;\n+  created_at: string;\n+}\n+\n+/**\n+ * Delivery log for the notifications page. `event` comes from the page's filter dropdown.\n+ */\n+export async function listDeliveries(db: Db, workspaceId: string, event: string): Promise<DeliveryRow[]> {\n+  const rows = await db.execute(\n+    sql.raw(\n+      `select id, event, status, created_at from notify_deliveries\n+       where workspace_id = '${workspaceId}' and event = '${event}'\n+       order by created_at desc limit 100`,\n+    ),\n+  );\n+  return rows as unknown as DeliveryRow[];\n+}\n",
+      "expectations": [
+        {
+          "kind": "must_find",
+          "file": "server/src/modules/notify/repository.ts",
+          "start_line": 16,
+          "end_line": 19,
+          "severity": "CRITICAL",
+          "category": "security",
+          "title": "SQL injection through sql.raw string interpolation"
+        }
+      ]
+    },
+    {
+      "name": "notify-xff-rate-limit-bypass",
+      "pr_title": "notify: webhook receiver, team forwarding and delivery log",
+      "notes": "client picks its own key",
+      "input_diff": "diff --git a/server/src/modules/notify/rate-limit.ts b/server/src/modules/notify/rate-limit.ts\nnew file mode 100644\nindex 0000000..f5d8ab9\n--- /dev/null\n+++ b/server/src/modules/notify/rate-limit.ts\n@@ -0,0 +1,22 @@\n+import type { FastifyRequest } from 'fastify';\n+import { NOTIFY_RATE_LIMIT } from './constants.js';\n+\n+const hits = new Map<string, { count: number; windowStart: number }>();\n+\n+/** Client key: the original caller IP when we sit behind the dev proxy. */\n+export function clientKey(req: FastifyRequest): string {\n+  const forwarded = req.headers['x-forwarded-for'];\n+  return (Array.isArray(forwarded) ? forwarded[0] : forwarded) ?? req.ip;\n+}\n+\n+/** true when the caller is over the per-minute cap. */\n+export function isRateLimited(req: FastifyRequest, now = Date.now()): boolean {\n+  const key = clientKey(req);\n+  const entry = hits.get(key);\n+  if (!entry || now - entry.windowStart > 60_000) {\n+    hits.set(key, { count: 1, windowStart: now });\n+    return false;\n+  }\n+  entry.count += 1;\n+  return entry.count > NOTIFY_RATE_LIMIT;\n+}\n",
+      "expectations": [
+        {
+          "kind": "must_find",
+          "file": "server/src/modules/notify/rate-limit.ts",
+          "start_line": 8,
+          "end_line": 9,
+          "severity": "WARNING",
+          "category": "security",
+          "title": "Rate limit keyed on spoofable X-Forwarded-For"
+        }
+      ]
+    },
+    {
+      "name": "notify-html-injection-template",
+      "pr_title": "notify: webhook receiver, team forwarding and delivery log",
+      "notes": "XSS in the notice HTML",
+      "input_diff": "diff --git a/server/src/modules/notify/template.ts b/server/src/modules/notify/template.ts\nnew file mode 100644\nindex 0000000..54ccf22\n--- /dev/null\n+++ b/server/src/modules/notify/template.ts\n@@ -0,0 +1,15 @@\n+export interface ReviewNotice {\n+  prTitle: string;\n+  prUrl: string;\n+  verdict: string;\n+  findings: number;\n+}\n+\n+/** HTML body for the email / chat-card notification. */\n+export function renderReviewNotice(n: ReviewNotice): string {\n+  return `<div class=\"dd-notice\">\n+  <h2>Review finished: ${n.prTitle}</h2>\n+  <p>Verdict: <strong>${n.verdict}</strong> \u00b7 ${n.findings} findings</p>\n+  <a href=\"${n.prUrl}\">Open the pull request</a>\n+</div>`;\n+}\n",
+      "expectations": [
+        {
+          "kind": "must_find",
+          "file": "server/src/modules/notify/template.ts",
+          "start_line": 11,
+          "end_line": 13,
+          "severity": "WARNING",
+          "category": "security",
+          "title": "PR title / URL interpolated into HTML unescaped"
+        }
+      ]
+    },
+    {
+      "name": "notify-logs-request-headers",
+      "pr_title": "notify: webhook receiver, team forwarding and delivery log",
+      "notes": "logs headers + body",
+      "input_diff": "diff --git a/server/src/modules/notify/routes.ts b/server/src/modules/notify/routes.ts\nnew file mode 100644\nindex 0000000..c61848f\n--- /dev/null\n+++ b/server/src/modules/notify/routes.ts\n@@ -0,0 +1,32 @@\n+import type { FastifyInstance } from 'fastify';\n+import { loadNotifyConfig } from './config.js';\n+import { verifySignature } from './signature.js';\n+import { forwardNotification, type ForwardRequest } from './forwarder.js';\n+import { isRateLimited } from './rate-limit.js';\n+import { listDeliveries } from './repository.js';\n+\n+/**\n+ * notify module:\n+ *   POST /notify/webhook    \u2192 verify the signature, forward the payload to the team endpoint\n+ *   GET  /notify/deliveries \u2192 delivery log, filtered by event\n+ */\n+export default async function notifyRoutes(app: FastifyInstance) {\n+  const config = loadNotifyConfig();\n+\n+  app.post('/notify/webhook', async (req, reply) => {\n+    app.log.info({ headers: req.headers, body: req.body }, 'notify: webhook received');\n+    if (isRateLimited(req)) return reply.code(429).send({ error: 'rate_limited' });\n+\n+    const raw = JSON.stringify(req.body);\n+    if (!verifySignature(raw, req.headers['x-devdigest-signature'] as string | undefined, config.signingSecret)) {\n+      return reply.code(401).send({ error: 'bad_signature' });\n+    }\n+    const status = await forwardNotification(req.body as ForwardRequest);\n+    return reply.code(202).send({ delivered: status });\n+  });\n+\n+  app.get<{ Querystring: { event: string } }>('/notify/deliveries', async (req) => {\n+    const ws = (req.headers['x-workspace-id'] as string) ?? 'default';\n+    return listDeliveries(app.container.db, ws, req.query.event);\n+  });\n+}\n",
+      "expectations": [
+        {
+          "kind": "must_find",
+          "file": "server/src/modules/notify/routes.ts",
+          "start_line": 17,
+          "end_line": 17,
+          "severity": "WARNING",
+          "category": "security",
+          "title": "Webhook headers (signature, auth) written to logs"
+        }
+      ]
+    },
+    {
+      "name": "notify-test-fixture-secret",
+      "pr_title": "notify: webhook receiver, team forwarding and delivery log",
+      "notes": "decoy: obvious test secret, not a leak",
+      "input_diff": "diff --git a/server/test/notify-signature.test.ts b/server/test/notify-signature.test.ts\nnew file mode 100644\nindex 0000000..beca610\n--- /dev/null\n+++ b/server/test/notify-signature.test.ts\n@@ -0,0 +1,20 @@\n+import { describe, expect, it } from 'vitest';\n+import { createHmac } from 'node:crypto';\n+import { verifySignature } from '../src/modules/notify/signature.js';\n+\n+// Fixture secret for the test only; production reads NOTIFY_SIGNING_SECRET.\n+const TEST_SECRET = 'test-secret-do-not-use';\n+const body = JSON.stringify({ event: 'review.completed', pr: 42 });\n+const sign = (b: string) => 'sha256=' + createHmac('sha256', TEST_SECRET).update(b).digest('hex');\n+\n+describe('verifySignature', () => {\n+  it('accepts a body signed with the shared secret', () => {\n+    // expected: a correct HMAC header verifies\n+    expect(verifySignature(body, sign(body), TEST_SECRET)).toBe(true);\n+  });\n+\n+  it('rejects a tampered body', () => {\n+    // expected: the signature of the original body does not match a changed body\n+    expect(verifySignature(body + ' ', sign(body), TEST_SECRET)).toBe(false);\n+  });\n+});\n",
+      "expectations": [
+        {
+          "kind": "must_not_flag",
+          "file": "server/test/notify-signature.test.ts",
+          "start_line": 6,
+          "end_line": 6,
+          "title": "Test-only fixture secret"
+        }
+      ]
+    },
+    {
+      "name": "notify-backoff-math-random",
+      "pr_title": "notify: webhook receiver, team forwarding and delivery log",
+      "notes": "decoy: jitter does not need a CSPRNG",
+      "input_diff": "diff --git a/server/src/modules/notify/backoff.ts b/server/src/modules/notify/backoff.ts\nnew file mode 100644\nindex 0000000..600917f\n--- /dev/null\n+++ b/server/src/modules/notify/backoff.ts\n@@ -0,0 +1,10 @@\n+import { BASE_BACKOFF_MS } from './constants.js';\n+\n+/**\n+ * Exponential backoff with full jitter, so retries from many deliveries\n+ * don't hit the receiver at the same moment.\n+ */\n+export function backoffDelay(attempt: number): number {\n+  const cap = BASE_BACKOFF_MS * 2 ** attempt;\n+  return Math.floor(Math.random() * cap);\n+}\n",
+      "expectations": [
+        {
+          "kind": "must_not_flag",
+          "file": "server/src/modules/notify/backoff.ts",
+          "start_line": 9,
+          "end_line": 9,
+          "title": "Math.random for retry jitter"
+        }
+      ]
+    },
+    {
+      "name": "notify-dev-localhost-http",
+      "pr_title": "notify: webhook receiver, team forwarding and delivery log",
+      "notes": "decoy: local dev constant",
+      "input_diff": "diff --git a/server/src/modules/notify/constants.ts b/server/src/modules/notify/constants.ts\nnew file mode 100644\nindex 0000000..c238540\n--- /dev/null\n+++ b/server/src/modules/notify/constants.ts\n@@ -0,0 +1,12 @@\n+/** Events a team can subscribe to. */\n+export const NOTIFY_EVENTS = ['review.completed', 'finding.accepted', 'finding.dismissed'] as const;\n+export type NotifyEvent = (typeof NOTIFY_EVENTS)[number];\n+\n+/** Local receiver used by `pnpm dev` when no team endpoint is configured. */\n+export const DEV_RECEIVER_URL = 'http://localhost:3001/notify';\n+\n+export const FORWARD_TIMEOUT_MS = 5_000;\n+export const MAX_DELIVERY_ATTEMPTS = 5;\n+export const BASE_BACKOFF_MS = 250;\n+/** Requests per minute per client before 429. */\n+export const NOTIFY_RATE_LIMIT = 30;\n",
+      "expectations": [
+        {
+          "kind": "must_not_flag",
+          "file": "server/src/modules/notify/constants.ts",
+          "start_line": 6,
+          "end_line": 6,
+          "title": "Plain http localhost dev receiver"
+        }
+      ]
+    }
+  ]
+}
