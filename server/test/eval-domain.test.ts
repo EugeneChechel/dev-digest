@@ -6,6 +6,7 @@
 //   - validateCase: first violated rule wins (name, expectations count, path, line order, location in diff)
 //   - validateCase: an expectation spanning more than EVAL_MAX_LINE_SPAN lines is rejected on end_line (exactly the cap is accepted)
 //   - CR-11: git-quoted non-ASCII paths (octal escapes) are decoded: block found, location grounded, mixed header, ASCII unchanged
+//   - CR-14: header-looking lines inside a hunk stay byte for byte (and hash as raw); quoted paths decoding to \n / \t stay quoted; header state re-arms on the next diff --git
 //   - findOverlap: must_find and must_not_flag on shared lines of one file
 //   - evalTaskLine: PR title is whitespace-collapsed and capped
 //   - labelCases / metricDeltas / sameDataset: compare labels, null-safe deltas, dataset identity
@@ -13,6 +14,7 @@
 //   - redactErrorText: keys and absolute paths are removed, text is capped
 //   - snapshotHash: stable under key order and case order, changes with content
 // Pure domain code: no doubles, no clock.
+import { createHash } from 'node:crypto';
 import { describe, it, expect } from 'vitest';
 import type { EvalRunSummary } from '@devdigest/shared';
 import {
@@ -20,7 +22,9 @@ import {
   evalTaskLine,
   fileDiffBlock,
   inputBytes,
+  inputSha256,
   locationInDiff,
+  normalizeDiffPaths,
   proposeExpectation,
   scopedInput,
 } from '../src/modules/evals/domain/draft.js';
@@ -376,5 +380,93 @@ describe('git-quoted (non-ASCII) paths (CR-11)', () => {
     expect(fileDiffBlock(DIFF, 'src/a.ts')).toBe(DIFF.split('diff --git a/src/b.ts')[0]);
     // the whole-PR input of an unquoted diff is unchanged
     expect(scopedInput(DIFF, 'pr', 'src/a.ts')).toBe(DIFF);
+  });
+});
+
+// CR-14: header decoding is only valid between `diff --git` and the first `@@`.
+describe('normalizeDiffPaths header state (CR-14)', () => {
+  const HUNK_LOOKALIKES = ['--- "old \\\\ name"', '+++ "x"'];
+
+  it('leaves header-looking lines inside a hunk byte for byte, and the input hash equals the raw hash', () => {
+    const raw = [
+      'diff --git a/db/q.sql b/db/q.sql',
+      'index 111..222 100644',
+      '--- a/db/q.sql',
+      '+++ b/db/q.sql',
+      '@@ -1,2 +1,2 @@',
+      ...HUNK_LOOKALIKES,
+      ' select 1;',
+      '',
+    ].join('\n');
+    const out = normalizeDiffPaths(raw);
+    // a removed SQL comment and an added line that look like headers are not rewritten
+    expect(out).toBe(raw);
+    // the stored input of a whole-PR draft hashes exactly like the raw diff
+    expect(inputSha256(scopedInput(raw, 'pr', 'db/q.sql'))).toBe(createHash('sha256').update(raw, 'utf8').digest('hex'));
+  });
+
+  it('keeps hunk lookalikes untouched next to a decoded non-ASCII header', () => {
+    const raw = [
+      'diff --git "a/src/caf\\303\\251.sql" "b/src/caf\\303\\251.sql"',
+      '--- "a/src/caf\\303\\251.sql"',
+      '+++ "b/src/caf\\303\\251.sql"',
+      '@@ -1,2 +1,2 @@',
+      ...HUNK_LOOKALIKES,
+      ' select 1;',
+      '',
+    ].join('\n');
+    const lines = normalizeDiffPaths(raw).split('\n');
+    // the file headers are decoded
+    expect(lines.slice(0, 3)).toEqual([
+      'diff --git a/src/café.sql b/src/café.sql',
+      '--- a/src/café.sql',
+      '+++ b/src/café.sql',
+    ]);
+    // the hunk body is exactly what it was
+    expect(lines.slice(3)).toEqual(raw.split('\n').slice(3));
+  });
+
+  it('keeps a quoted path that decodes to a newline or tab quoted, without splitting the header', () => {
+    const raw = [
+      'diff --git "a/src/x\\ny.ts" "b/src/x\\ny.ts"',
+      '--- "a/src/x\\ny.ts"',
+      '+++ "b/src/x\\ty.ts"',
+      '@@ -1,1 +1,2 @@',
+      ' a',
+      '+b',
+      '',
+    ].join('\n');
+    const out = normalizeDiffPaths(raw);
+    // every header stays quoted as git wrote it
+    expect(out).toBe(raw);
+    // no header was broken into several lines
+    expect(out.split('\n')).toHaveLength(raw.split('\n').length);
+  });
+
+  it('decodes the second non-ASCII file too: header state is armed again on each diff --git', () => {
+    const raw = [
+      'diff --git "a/src/caf\\303\\251.ts" "b/src/caf\\303\\251.ts"',
+      '--- "a/src/caf\\303\\251.ts"',
+      '+++ "b/src/caf\\303\\251.ts"',
+      '@@ -1,1 +1,2 @@',
+      ' a',
+      '+b',
+      'diff --git "a/src/na\\303\\257ve.ts" "b/src/na\\303\\257ve.ts"',
+      '--- "a/src/na\\303\\257ve.ts"',
+      '+++ "b/src/na\\303\\257ve.ts"',
+      '@@ -1,1 +1,2 @@',
+      ' c',
+      '+d',
+      '',
+    ].join('\n');
+    const out = normalizeDiffPaths(raw);
+    // both files' three header lines are decoded
+    expect(out).toContain('diff --git a/src/café.ts b/src/café.ts');
+    expect(out).toContain('+++ b/src/naïve.ts');
+    expect(out).toContain('--- a/src/naïve.ts');
+    // no octal escape survives
+    expect(out).not.toContain('\\303');
+    // the second file's block is found by its decoded name
+    expect(fileDiffBlock(raw, 'src/naïve.ts')).toContain('+d');
   });
 });

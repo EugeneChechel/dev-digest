@@ -66,25 +66,40 @@ function unquoteCPath(inner: string): string {
   return Buffer.from(bytes).toString('utf8');
 }
 
+/** A decoded path with control characters (`\n`, `\t`, `\0`…) would corrupt the header, so it stays quoted. */
+const CONTROL_CHARS = /[\u0000-\u001f\u007f]/;
+
 /**
  * Rewrites git's C-quoted path headers (`diff --git "a/caf\303\251.ts" …`, `+++ "b/…"`)
  * to plain UTF-8 paths, so file lookup and the review engine's diff parser see the real
- * path. Lines without quotes are untouched.
+ * path. Only file-header lines change: `diff --git`, and the `---`/`+++` lines between it
+ * and the file's first `@@`. Hunk bodies and paths that decode to control characters are
+ * left as they are.
  */
 export function normalizeDiffPaths(raw: string): string {
   if (!raw.includes('"')) return raw;
+  let inHeader = false;
   return raw
     .split('\n')
     .map((line) => {
       if (line.startsWith('diff --git ')) {
+        inHeader = true;
         const m = QUOTED_GIT_HEADER.exec(line);
         if (!m || (m[1] === undefined && m[3] === undefined)) return line;
         const a = m[1] !== undefined ? unquoteCPath(m[1]) : m[2]!;
         const b = m[3] !== undefined ? unquoteCPath(m[3]) : m[4]!;
+        if (CONTROL_CHARS.test(a) || CONTROL_CHARS.test(b)) return line;
         return `diff --git ${a} ${b}`;
       }
+      if (!inHeader) return line;
+      if (line.startsWith('@@')) {
+        inHeader = false;
+        return line;
+      }
       const m = QUOTED_PATH_LINE.exec(line);
-      return m ? `${m[1]} ${unquoteCPath(m[2]!)}${m[3] ?? ''}` : line;
+      if (!m) return line;
+      const path = unquoteCPath(m[2]!);
+      return CONTROL_CHARS.test(path) ? line : `${m[1]} ${path}${m[3] ?? ''}`;
     })
     .join('\n');
 }
