@@ -15,6 +15,7 @@ Never edit or delete entries in a session; supersede with a new dated entry. Pru
 - **2026-12-06 · Any growth of a baselined fat page.tsx fails `pnpm arch` (FUA-P1 ratchet)** → the baseline pins the current non-empty line count of pulls/[number]/page.tsx, so even a 4-line deep-link addition goes red → ALWAYS keep legacy-page edits to net zero lines or add `// fua-allow: FUA-P1 <reason>` on line 1; sed -i with a bracketed path also fails on macOS BSD sed. _(evidence: client/src/app/repos/[repoId]/pulls/[number]/page.tsx)_
 - **2026-12-10 · scratchpad build copy with symlinked node_modules fails typecheck on src/test/blast-harness.tsx** → TS2742 'inferred type cannot be named' because @testing-library/dom resolves outside the copy → ALWAYS delete src/test and *.test.* from the copy before `pnpm build` (compile is otherwise green). Also vendored `Button` is not ref-forwarding, so wrap it in a span ref to restore focus. _(evidence: src/test/blast-harness.tsx, src/vendor/ui/primitives/Button.tsx)_
 - **2026-12-10 · cancelQueries in onMutate strands a polled page** → it also cancels refetches started by invalidateQueries and nothing restarts them (refetchOnWindowFocus is off), so the list stays stale → ALWAYS pair it with invalidateQueries in onSettled. _(evidence: client/src/lib/hooks/conventions.ts `useUpdateCandidate`)_
+- **2026-12-13 · Local state under a dynamic `[id]` page survives an id change** → when the next entity is already cached the page swaps props without remounting, so state like a started run id leaks to the other agent → ALWAYS give per-entity stateful children `key={entity.id}`. _(evidence: client/src/app/agents/[id]/_components/AgentEditor/AgentEditor.tsx `EvalsTab`)_
 
 ## Codebase Patterns
 - **`@devdigest/shared` is a vendored copy** (`src/vendor/shared`) that has drifted from `server/src/vendor/shared` → contract changes need both copies updated.
@@ -47,5 +48,6 @@ Never edit or delete entries in a session; supersede with a new dated entry. Pru
 - **2026-11-29** · L03 Smart Diff: role groups (core→tests→wiring→docs→boilerplate) + findings in diff via renderFinding slot, useSmartDiff, live invalidation; full planner→implementer→test-writer→reviewers→doc-writer pipeline.
 - **2026-12-05** · L05 spec-creator agent (two-phase, spec-writer hook) + all M1–M4 specs migrated to the SPEC-NN / EARS template.
 - **2026-12-10** · L02 Conventions Extractor (SPEC-19/20): conventions page, scan, accept/reject, skill from accepted; two fix rounds.
+- **2026-12-13** · /run-plan eval-pipeline: EvalsTab keyed by agent id after a state leak between agents.
 
 ## Open Questions
