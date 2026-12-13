@@ -1,0 +1,5 @@
+- Froze the clock with `vi.useFakeTimers()` + `vi.setSystemTime(NOW)` in `beforeEach` and restored it with `vi.useRealTimers()` in `afterEach`, because the function reads `Date.now()`; all `createdAt` values are derived from that fixed `NOW` so the tests are deterministic.
+- Covered the threshold boundary precisely: 1 ms before 7 days (not stale), exactly 7 days (stale, since the check is `>=`), and well past it.
+- Covered the status guard: `merged` and `dismissed` are never stale, both for very old reviews and at the exact boundary (via `it.each`).
+- Edge cases: a review created "now" and one with a future `createdAt` (clock skew, negative age) are not stale; advancing fake time by one day flips a 6-day-old review to stale.
+- Pinned `STALE_AFTER_DAYS === 7` so a silent change to the constant is caught, and checked the function does not mutate its input. No server mocks were needed: the function has no I/O.

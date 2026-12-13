@@ -91,6 +91,9 @@ flowchart TB
   subgraph OnboardingG["Onboarding"]
     onboarding["onboarding<br/>/repos/:id/onboarding"]
   end
+  subgraph EvalsG["Eval pipeline"]
+    evals["evals<br/>/findings/:id/eval-case-draft · /agents/:id/eval-cases(/manual) · /eval-cases/:id<br/>/agents/:id/eval-runs · /eval-runs/compare · /eval-runs/:id · /eval/dashboard"]
+  end
   subgraph Agents["Agents & skills"]
     agents["agents<br/>/agents · /agents/:id · /agents/:id/skills"]
     skills["skills<br/>/skills · /skills/:id · /skills/:id/versions<br/>/skills/import/preview"]
@@ -301,6 +304,64 @@ flowchart LR
 
 Diagram checked by hand against the Mermaid syntax, not rendered.
 
+## Eval pipeline
+
+The `evals` module (`src/modules/evals/`, wired as `container.evals` in
+`src/platform/container.ts`) turns accepted and dismissed findings into eval cases,
+runs an agent on a frozen copy of its cases, and scores the result without a model.
+Why runs read a snapshot and not live rows: [docs/adr/0005-eval-run-snapshot-storage.md](docs/adr/0005-eval-run-snapshot-storage.md).
+Specs: [server](../specs/server/M6-eval-pipeline.md), [client](../specs/client/M6-eval-pipeline.md).
+
+| Route | Returns | Errors | Rate limit |
+|---|---|---|---|
+| `GET /findings/:id/eval-case-draft` (query `scope`: `file` or `pr`) | `EvalCaseDraft`: proposed expectation (`must_find` for an accepted finding, `must_not_flag` for a dismissed one), frozen `input_diff`, `input_bytes`, `input_sha256`, `too_large`, `head_sha`, `location_in_diff`, `existing_case_id`. Stores nothing. | 404; 422 `eval_finding_undecided` | global limit |
+| `POST /agents/:id/eval-cases` | 201 `EvalCase`. The server rebuilds the input diff itself; the client sends `head_sha` and `input_sha256` from the draft. | 404; 409 `eval_case_head_changed` (head moved, or the diff changed at the same head); 409 `eval_case_exists` (one case per finding); 422 `eval_case_too_large`, `eval_confirmation_required`, `eval_case_invalid` (with `field`), `eval_expectations_overlap` | global limit |
+| `POST /agents/:id/eval-cases/manual` | 201 `EvalCase` from a pasted unified diff (Case Editor): no source finding, scope `pr`, `head_sha` `manual`, CRLF folded to LF. | 404; 422 `eval_case_invalid` (`field` `input_diff` / `pr_title` or a case rule), `eval_case_too_large`, `eval_confirmation_required`, `eval_expectations_overlap` | global limit |
+| `GET /agents/:id/eval-cases` | `dataset_version` and the cases with their latest status | 404 | global limit |
+| `GET`, `PUT`, `DELETE /eval-cases/:id` | One case. `PUT` edits name, notes and expectations only (the input stays frozen). `DELETE` answers 204. | 404; 422 as for create | global limit |
+| `POST /agents/:id/eval-runs` | 202 `EvalRunSummary` (`queued`). Copies the cases and the agent config in one transaction, then starts the run in the background. | 404; 400 `no_api_key`; 409 `eval_run_active` (`details.id` is the active run); 422 `eval_no_cases`, `eval_too_many_cases` (over 50) | 5/min per workspace |
+| `GET /agents/:id/eval-runs` | The 50 newest run summaries | 404 | global limit |
+| `GET /eval-runs/:id` | `EvalRunDetail`: summary, the config snapshot, per-case results | 404 | global limit |
+| `GET /eval-runs/compare?base=&head=` | `EvalCompare`: metric deltas, per-case labels (`fixed`, `regressed`, `unchanged_pass`, `unchanged_fail`, `only_base`, `only_head`), `same_dataset` | 404; 422 `eval_compare_invalid` (same run, other agents, or a run that is not `done`) | global limit |
+| `GET /eval/dashboard` | One row per agent that is enabled or has cases or runs (latest run, latest `done` run, `stale`) and the 20 newest runs | none | global limit |
+
+Rules of the case and the scorer:
+
+- **Limits** (`src/modules/evals/constants.ts`): 200 KB of input per case, 50 cases per run, 20 expectations per case, a name of 1-120 characters, notes up to 2,000 characters, a path up to 500 characters, and a line range of at most `EVAL_MAX_LINE_SPAN` (5,000) lines past `start_line`. The checks are in `domain/validation.ts`. Every expectation must share a changed line with the frozen diff (`locationInDiff`, which uses the review engine's own grounding).
+- **Paths.** The review engine keeps a non-ASCII path C-quoted (`"b/caf\303\251.ts"`). `decodeFindingPath` and `normalizeDiffPaths` (`domain/draft.ts`) decode it to the plain UTF-8 path, so the file block lookup and the stored input use the real path. A path that decodes to control characters stays quoted.
+- **Stored input.** `input_sha256` is the SHA-256 of the input diff shown in the draft. `POST` rebuilds the input and answers 409 `eval_case_head_changed` when the hash differs, so a case never stores a diff the user did not see.
+- **Concurrency.** Case writes and run creation lock the agent's `eval_sets` row (`lockSet`) inside one `uow.run`. A unique index on `eval_cases.source_finding_id` and a partial unique index `eval_runs_active_agent_uq` (one `queued` or `running` run per agent) settle two parallel requests with a 409.
+- **Scoring** (`domain/scoring.ts`, no model): a grounded finding matches an expectation when the file is equal and the line ranges share a line. A matched `must_find` is a true positive. An unmatched finding on a `must_not_flag` is a false positive. Any other finding is `unlabelled`. Each dropped finding is one invalid citation. `recall` = found / `must_find` total, `precision` = found / (found + false positives), `citation_pass_rate` = grounded / (grounded + invalid). A rate with a zero denominator is `null`. A case passes when every `must_find` is found and there is no false positive.
+- **Stale** (`domain/stale.ts`): an agent is stale when its agent version, the dataset version or the enabled linked skill versions differ from its newest `done` run. Without a `done` run it is not stale.
+
+How a run executes (`runner.ts`):
+
+1. `startRun` stores the run, the config (`agent_version`, provider, model, system prompt, strategy, enabled skills) and one `eval_run_results` row per case with a copy of the case. The run reads only these copies afterwards, so deleting a case or editing the agent does not change a run in flight or a past run.
+2. `EvalRunner.execute` marks the run `running` and scores the cases one after another through `reviewPullRequest` from `reviewer-core`. The PR body goes only through the engine's `prDescription` channel. No intent call and no repo-intel are used.
+3. Each case has a 300 s limit (`EVAL_CASE_TIMEOUT_MS`). On a timeout or an error the case is saved as `errored` (redacted error text, up to 500 characters) and the run continues. After the timeout the case's `AbortSignal` is aborted: the next model call is refused, and an in-flight `completeStructured` request is cancelled (see the limit below).
+4. `finish` writes the aggregates and one `info` log line, `eval: run finished`, with counts and ids only. The run is `failed` when no case was scored, otherwise `done`.
+5. If the runner itself fails (for example, a storage error), it tries `finish`, then falls back to `markRunFailed` (one plain `UPDATE`, retried once after 500 ms), so the run does not stay `running` and block the agent with a 409.
+6. On boot, `buildApp` (`src/app.ts`) fails every run left `queued` or `running` with `eval_run_interrupted` (`EvalsService.reapInterrupted`).
+
+Known limits:
+
+- `LLMProvider.complete` has no `signal`, so a `complete` call already in flight at a case timeout is not cancelled. Only `completeStructured` forwards it. Planned as a follow-up.
+- Cases run one at a time; there is no parallelism.
+- The performance budgets (NFR-1: p95 under 300 ms) are not covered by a test. Measure them in a demo.
+
+```mermaid
+flowchart LR
+  R["routes.ts<br/>eval routes"] --> S["service.ts<br/>EvalsService"]
+  S -->|lockSet · insertRunWithSnapshot| P["repository.ts<br/>EvalsRepository"]
+  S -->|schedule| C["platform/container.ts<br/>container.evals"]
+  C -->|execute| N["runner.ts<br/>EvalRunner"]
+  N -->|reviewPullRequest| E["reviewer-core<br/>engine"]
+  N -->|scoreCase · aggregateRun| D["domain/scoring.ts<br/>scorer"]
+  N -->|saveCaseResult · finishRun · markRunFailed| P
+```
+
+Diagram checked by hand against the Mermaid syntax, not rendered.
+
 ## Environment
 
 `server/.env` (copied from `.env.example`):
@@ -369,6 +430,16 @@ hermetic:
   the app, migrates + seeds, and exercises routes end-to-end. They self-skip when
   Docker is absent.
 - `pnpm test` runs both.
+
+`pnpm verify:l06` runs the eval suite (`vitest run test/eval`): `eval-contract-parity`,
+`eval-domain`, `eval-scoring`, `eval-sensitivity`, `eval-service` and `eval.it`. The
+last one needs Docker.
+
+The same command is the hard gate before `git push` in Claude Code sessions: the
+`PreToolUse` Bash hook [`../.claude/hooks/push-gate.sh`](../.claude/hooks/push-gate.sh) runs it
+when a command calls `git push` and denies the push when it fails (only failing file names go
+back to the agent; decisions are logged to the gitignored `.claude/hooks/push-gate.log`).
+Table test: `bash .claude/hooks/test_push_gate.sh`.
 
 A DB-backed test (one that imports `test/helpers/pg.ts`) **must** use the
 `*.it.test.ts` suffix so the split stays correct. See [`../TESTING.md`](../TESTING.md).

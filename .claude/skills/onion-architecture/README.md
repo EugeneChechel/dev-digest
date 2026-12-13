@@ -60,6 +60,8 @@ onion-architecture/
   references/migration.md        the 19 legacy violations and fix order
   scripts/new-module.mjs         scaffold a module in the reference shape (+ container getter, registry entry, service test)
   evals/triggers.json            should/shouldn't-trigger queries
+  evals/evals.json               behaviour evals (1–4 basic, 5–9 hard) for skill-creator
+  evals/files/                   fixtures the evals point to (review snippets)
   README.md                      this file
 ```
 

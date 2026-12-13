@@ -14,11 +14,13 @@ Reusable AI skills that provide specialized knowledge and workflows. Canonical l
 | [react-best-practices](react-best-practices/SKILL.md) | Frontend | React anti-patterns, state management, hooks rules |
 | [frontend-ui-architecture](frontend-ui-architecture/SKILL.md) | Frontend | Where code lives in `client/`: pages, `_components`, `lib`, constants/helpers, data layer, imports, Tailwind, i18n; enforced by `pnpm arch` (v1.1.0) |
 | [react-testing-library](react-testing-library/SKILL.md) | Frontend | General-purpose React Testing Library guide with Vitest |
+| [unit-testing](unit-testing/SKILL.md) | Full-stack | Rules for ordinary `*.test.ts(x)`: fixed clock, cleanup, doubles only at I/O boundaries, LLM via `MockLLMProvider`, no snapshots of dynamic output, behaviour comment before each assertion; companions `react-testing-library`, `engineering-insights` |
 | [zod](zod/SKILL.md) | Full-stack | Zod schema validation, parsing, error handling, type inference |
 | [typescript-expert](typescript-expert/SKILL.md) | Full-stack | Type-level programming, performance, tooling, migrations |
 | [security](security/SKILL.md) | Full-stack | OWASP Top 10:2025, auth, injection, uploads, secrets |
 | [spec-writing](spec-writing/SKILL.md) | Specs | Feature specs in `specs/<module>/`: what vs how, EARS `AC-n`, quality and analysis checklists; scripts `lint-spec.mjs` (lint + next SPEC-ID) and `read-design.mjs` (reads the design bundle) |
 | [mermaid-diagram](mermaid-diagram/SKILL.md) | Shared | Mermaid diagrams in markdown (flowcharts, sequence, ERD, …) |
+| [dependency-checker](dependency-checker/SKILL.md) | Shared | Repo-wide dependency report: Mermaid graph, sizes, importance, P0–Info findings with fixes; script `collect-deps.mjs` (offline, read-only) |
 | [engineering-insights](engineering-insights/SKILL.md) | Shared | Read/append module `INSIGHTS.md` — append-only learnings loop |
 | [sdd](sdd/SKILL.md) | Orchestration | `/sdd [requirements] [--spec …] [--design …]` (user-only): whole SDD pipeline — intake → spec → plan → execution → review → fix rounds → docs, six user gates, resumable |
 | [new-spec](new-spec/SKILL.md) | Orchestration | `/new-spec <feature>` (user-only): spec-creator analysis → researchers in parallel → user answers → write → lint → approval |

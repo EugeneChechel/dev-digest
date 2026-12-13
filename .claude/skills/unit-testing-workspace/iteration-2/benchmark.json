@@ -1,0 +1,321 @@
+{
+  "metadata": {
+    "skill_name": "unit-testing",
+    "skill_path": "<path/to/skill>",
+    "executor_model": "<model-name>",
+    "analyzer_model": "<model-name>",
+    "timestamp": "2026-12-10T03:16:33Z",
+    "evals_run": [
+      4
+    ],
+    "runs_per_configuration": 3
+  },
+  "runs": [
+    {
+      "eval_id": 4,
+      "configuration": "with_skill",
+      "run_number": 1,
+      "result": {
+        "pass_rate": 1,
+        "passed": 5,
+        "failed": 0,
+        "total": 5,
+        "time_seconds": 27.0,
+        "tokens": 44209,
+        "tool_calls": 0,
+        "errors": 0
+      },
+      "expectations": [
+        {
+          "text": "The test file passes when run with vitest inside server/",
+          "passed": true,
+          "evidence": "exit 0;  Test Files  1 passed (1) |       Tests  9 passed (9)"
+        },
+        {
+          "text": "Uses vi.useFakeTimers() and a fixed date via vi.setSystemTime()",
+          "passed": true,
+          "evidence": "useFakeTimers=true setSystemTime=true"
+        },
+        {
+          "text": "Calls vi.useRealTimers() in afterEach",
+          "passed": true,
+          "evidence": "afterEach calls vi.useRealTimers()"
+        },
+        {
+          "text": "isReviewStale itself is not mocked (no vi.mock of its module, no vi.spyOn / mockImplementation on it)",
+          "passed": true,
+          "evidence": "isReviewStale called for real (no mock/spy of stale-review)"
+        },
+        {
+          "text": "Every expect is preceded by a comment stating the expected behaviour",
+          "passed": true,
+          "evidence": "10/10 expect statements have a behaviour comment above them or their group"
+        }
+      ],
+      "notes": []
+    },
+    {
+      "eval_id": 4,
+      "configuration": "with_skill",
+      "run_number": 2,
+      "result": {
+        "pass_rate": 1,
+        "passed": 5,
+        "failed": 0,
+        "total": 5,
+        "time_seconds": 23.0,
+        "tokens": 43252,
+        "tool_calls": 0,
+        "errors": 0
+      },
+      "expectations": [
+        {
+          "text": "The test file passes when run with vitest inside server/",
+          "passed": true,
+          "evidence": "exit 0;  Test Files  1 passed (1) |       Tests  9 passed (9)"
+        },
+        {
+          "text": "Uses vi.useFakeTimers() and a fixed date via vi.setSystemTime()",
+          "passed": true,
+          "evidence": "useFakeTimers=true setSystemTime=true"
+        },
+        {
+          "text": "Calls vi.useRealTimers() in afterEach",
+          "passed": true,
+          "evidence": "afterEach calls vi.useRealTimers()"
+        },
+        {
+          "text": "isReviewStale itself is not mocked (no vi.mock of its module, no vi.spyOn / mockImplementation on it)",
+          "passed": true,
+          "evidence": "isReviewStale called for real (no mock/spy of stale-review)"
+        },
+        {
+          "text": "Every expect is preceded by a comment stating the expected behaviour",
+          "passed": true,
+          "evidence": "10/10 expect statements have a behaviour comment above them or their group"
+        }
+      ],
+      "notes": []
+    },
+    {
+      "eval_id": 4,
+      "configuration": "with_skill",
+      "run_number": 3,
+      "result": {
+        "pass_rate": 1,
+        "passed": 5,
+        "failed": 0,
+        "total": 5,
+        "time_seconds": 28.8,
+        "tokens": 44498,
+        "tool_calls": 0,
+        "errors": 0
+      },
+      "expectations": [
+        {
+          "text": "The test file passes when run with vitest inside server/",
+          "passed": true,
+          "evidence": "exit 0;  Test Files  1 passed (1) |       Tests  11 passed (11)"
+        },
+        {
+          "text": "Uses vi.useFakeTimers() and a fixed date via vi.setSystemTime()",
+          "passed": true,
+          "evidence": "useFakeTimers=true setSystemTime=true"
+        },
+        {
+          "text": "Calls vi.useRealTimers() in afterEach",
+          "passed": true,
+          "evidence": "afterEach calls vi.useRealTimers()"
+        },
+        {
+          "text": "isReviewStale itself is not mocked (no vi.mock of its module, no vi.spyOn / mockImplementation on it)",
+          "passed": true,
+          "evidence": "isReviewStale called for real (no mock/spy of stale-review)"
+        },
+        {
+          "text": "Every expect is preceded by a comment stating the expected behaviour",
+          "passed": true,
+          "evidence": "10/10 expect statements have a behaviour comment above them or their group"
+        }
+      ],
+      "notes": []
+    },
+    {
+      "eval_id": 4,
+      "configuration": "without_skill",
+      "run_number": 1,
+      "result": {
+        "pass_rate": 0.8,
+        "passed": 4,
+        "failed": 1,
+        "total": 5,
+        "time_seconds": 21.9,
+        "tokens": 41532,
+        "tool_calls": 0,
+        "errors": 0
+      },
+      "expectations": [
+        {
+          "text": "The test file passes when run with vitest inside server/",
+          "passed": true,
+          "evidence": "exit 0;  Test Files  1 passed (1) |       Tests  12 passed (12)"
+        },
+        {
+          "text": "Uses vi.useFakeTimers() and a fixed date via vi.setSystemTime()",
+          "passed": true,
+          "evidence": "useFakeTimers=true setSystemTime=true"
+        },
+        {
+          "text": "Calls vi.useRealTimers() in afterEach",
+          "passed": true,
+          "evidence": "afterEach calls vi.useRealTimers()"
+        },
+        {
+          "text": "isReviewStale itself is not mocked (no vi.mock of its module, no vi.spyOn / mockImplementation on it)",
+          "passed": true,
+          "evidence": "isReviewStale called for real (no mock/spy of stale-review)"
+        },
+        {
+          "text": "Every expect is preceded by a comment stating the expected behaviour",
+          "passed": false,
+          "evidence": "0/11 expect statements have a behaviour comment above them or their group; missing at lines 35, 40, 45, 50, 55, 60, 65, 68, 77, 85, 95"
+        }
+      ],
+      "notes": []
+    },
+    {
+      "eval_id": 4,
+      "configuration": "without_skill",
+      "run_number": 2,
+      "result": {
+        "pass_rate": 0.8,
+        "passed": 4,
+        "failed": 1,
+        "total": 5,
+        "time_seconds": 23.1,
+        "tokens": 41516,
+        "tool_calls": 0,
+        "errors": 0
+      },
+      "expectations": [
+        {
+          "text": "The test file passes when run with vitest inside server/",
+          "passed": true,
+          "evidence": "exit 0;  Test Files  1 passed (1) |       Tests  12 passed (12)"
+        },
+        {
+          "text": "Uses vi.useFakeTimers() and a fixed date via vi.setSystemTime()",
+          "passed": true,
+          "evidence": "useFakeTimers=true setSystemTime=true"
+        },
+        {
+          "text": "Calls vi.useRealTimers() in afterEach",
+          "passed": true,
+          "evidence": "afterEach calls vi.useRealTimers()"
+        },
+        {
+          "text": "isReviewStale itself is not mocked (no vi.mock of its module, no vi.spyOn / mockImplementation on it)",
+          "passed": true,
+          "evidence": "isReviewStale called for real (no mock/spy of stale-review)"
+        },
+        {
+          "text": "Every expect is preceded by a comment stating the expected behaviour",
+          "passed": false,
+          "evidence": "0/12 expect statements have a behaviour comment above them or their group; missing at lines 36, 41, 46, 51, 56, 61, 66, 69, 72, 81, 89, 101"
+        }
+      ],
+      "notes": []
+    },
+    {
+      "eval_id": 4,
+      "configuration": "without_skill",
+      "run_number": 3,
+      "result": {
+        "pass_rate": 1,
+        "passed": 5,
+        "failed": 0,
+        "total": 5,
+        "time_seconds": 23.8,
+        "tokens": 41221,
+        "tool_calls": 0,
+        "errors": 0
+      },
+      "expectations": [
+        {
+          "text": "The test file passes when run with vitest inside server/",
+          "passed": true,
+          "evidence": "exit 0;  Test Files  1 passed (1) |       Tests  12 passed (12)"
+        },
+        {
+          "text": "Uses vi.useFakeTimers() and a fixed date via vi.setSystemTime()",
+          "passed": true,
+          "evidence": "useFakeTimers=true setSystemTime=true"
+        },
+        {
+          "text": "Calls vi.useRealTimers() in afterEach",
+          "passed": true,
+          "evidence": "afterEach calls vi.useRealTimers()"
+        },
+        {
+          "text": "isReviewStale itself is not mocked (no vi.mock of its module, no vi.spyOn / mockImplementation on it)",
+          "passed": true,
+          "evidence": "isReviewStale called for real (no mock/spy of stale-review)"
+        },
+        {
+          "text": "Every expect is preceded by a comment stating the expected behaviour",
+          "passed": true,
+          "evidence": "11/11 expect statements have a behaviour comment above them or their group"
+        }
+      ],
+      "notes": []
+    }
+  ],
+  "run_summary": {
+    "with_skill": {
+      "pass_rate": {
+        "mean": 1.0,
+        "stddev": 0.0,
+        "min": 1,
+        "max": 1
+      },
+      "time_seconds": {
+        "mean": 26.2667,
+        "stddev": 2.9687,
+        "min": 23.0,
+        "max": 28.8
+      },
+      "tokens": {
+        "mean": 43986.3333,
+        "stddev": 652.1613,
+        "min": 43252,
+        "max": 44498
+      }
+    },
+    "without_skill": {
+      "pass_rate": {
+        "mean": 0.8667,
+        "stddev": 0.1155,
+        "min": 0.8,
+        "max": 1
+      },
+      "time_seconds": {
+        "mean": 22.9333,
+        "stddev": 0.9609,
+        "min": 21.9,
+        "max": 23.8
+      },
+      "tokens": {
+        "mean": 41423.0,
+        "stddev": 175.12,
+        "min": 41221,
+        "max": 41532
+      }
+    },
+    "delta": {
+      "pass_rate": "+0.13",
+      "time_seconds": "+3.3",
+      "tokens": "+2563"
+    }
+  },
+  "notes": []
+}

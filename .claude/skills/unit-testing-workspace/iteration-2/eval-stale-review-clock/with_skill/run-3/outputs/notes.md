@@ -1,0 +1,6 @@
+- **Frozen clock:** `isReviewStale` reads `Date.now()` and takes no `now` parameter, so every test runs with `vi.useFakeTimers()` + `vi.setSystemTime('2026-01-15T10:00:00Z')`. `afterEach` puts the real timers back and restores mocks. Each review's `createdAt` is computed from that fixed `NOW`, so no test depends on the real date or the time zone.
+- **Inclusive boundary:** exactly 7 days is stale and 7 days minus 1 ms is not. Together these catch an off-by-one regression where `>=` becomes `>`, and a change of the threshold.
+- **Status rule:** `merged` and `dismissed` reviews are never stale, whether a year old or exactly at the threshold (`it.each`). These tests fail if the `status !== 'open'` guard is removed.
+- **Time moving:** `vi.advanceTimersByTime` moves the clock across the threshold and the same review changes from fresh to stale. This shows the function reads the current clock on each call and does not cache the time. No real waits are used.
+- **Edge cases:** a review created right now, and a `createdAt` in the future (clock skew, negative age), are both not stale. One test pins `STALE_AFTER_DAYS === 7` so a change to the window is deliberate.
+- **No doubles:** this is a pure domain helper, so nothing is mocked except the clock, and there are no snapshots. Every `expect` has a behaviour comment above it. The tests were not run (task constraint).

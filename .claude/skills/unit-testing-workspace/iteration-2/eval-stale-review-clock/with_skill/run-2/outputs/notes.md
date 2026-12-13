@@ -1,0 +1,6 @@
+- Fixed clock per the skill: `vi.useFakeTimers()` + `vi.setSystemTime('2026-01-15T10:00:00Z')` in `beforeEach`, `vi.useRealTimers()` / `vi.restoreAllMocks()` in `afterEach`; `createdAt` is always derived from the frozen NOW, so results never depend on wall-clock time or time zone.
+- Boundary of the inclusive `>=` rule: exactly 7 days -> stale, 7 days minus 1 ms -> fresh. Catches a regression to `>` or an off-by-one in the day-to-ms conversion.
+- Status gate: `merged` and `dismissed` reviews 30 days old are never stale (`it.each`); catches removal of the `status !== "open"` early return.
+- Edge inputs: brand-new review (age 0) and a future-dated `createdAt` (clock skew) are not stale; a 30-day open review is stale.
+- Time progression: the same review is advanced with `vi.advanceTimersByTime` from 6 days to 7 days - 1 ms (fresh) and then 7 days (stale), proving the function reads the current clock instead of a cached value.
+- No doubles: `isReviewStale` is a pure domain helper, so no mocks/fakes are used beyond the clock; every assertion has a behaviour comment above it. Tests were not run (per task instructions).

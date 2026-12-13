@@ -3,6 +3,7 @@
 
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { api } from "../api";
+import { evalKeys } from "./eval";
 import type { Agent, AgentSkillLink, ModelInfo, Provider, ReviewStrategy } from "@devdigest/shared";
 
 export function useAgents() {
@@ -65,6 +66,8 @@ export function useUpdateAgent() {
     onSuccess: (data) => {
       qc.invalidateQueries({ queryKey: ["agents"] });
       qc.setQueryData(["agent", data.id], data);
+      // The eval dashboard's stale flag depends on the agent version.
+      qc.invalidateQueries({ queryKey: evalKeys.dashboard });
     },
   });
 }
@@ -111,6 +114,10 @@ export function useSetAgentSkills(agentId: string) {
   return useMutation({
     mutationFn: (skillIds: string[]) =>
       api.post<AgentSkillLink[]>(`/agents/${agentId}/skills`, { skill_ids: skillIds }),
-    onSuccess: (links) => qc.setQueryData(agentSkillsKeys.byAgent(agentId), links),
+    onSuccess: (links) => {
+      qc.setQueryData(agentSkillsKeys.byAgent(agentId), links);
+      // Skills are part of the agent version the eval dashboard compares against.
+      qc.invalidateQueries({ queryKey: evalKeys.dashboard });
+    },
   });
 }

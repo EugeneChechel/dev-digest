@@ -1,0 +1,5 @@
+- Fixed the clock with `vi.useFakeTimers()` + `vi.setSystemTime(NOW)` in `beforeEach` and restored real timers in `afterEach`, because `isReviewStale` reads `Date.now()` directly; all `createdAt` values are derived from the same `NOW`, so tests are deterministic.
+- Covered the 7-day boundary precisely: 0 ms old, 7d − 1 ms (not stale), exactly 7d (stale; `>=` is inclusive), 7d + 1 ms and 365d (stale).
+- Covered the status gate: `merged` and `dismissed` are never stale, both well past and exactly at the threshold (via `it.each`).
+- Added edge cases: a future `createdAt` (clock skew → negative age → not stale) and a time-progression test using `vi.advanceTimersByTime` to show the same review flips to stale exactly when 7 days elapse.
+- Pinned `STALE_AFTER_DAYS === 7` and checked the function does not mutate its input; no I/O, so no server mocks (`mocks.ts`) were needed.

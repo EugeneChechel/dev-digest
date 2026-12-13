@@ -8,6 +8,7 @@ permissionMode: acceptEdits
 maxTurns: 60
 skills:
   - engineering-insights
+  - unit-testing
   - react-testing-library
 hooks:
   PreToolUse:
@@ -65,6 +66,16 @@ Implementation Report — лише підказка, де шукати код, �
 - mcp → SDK `Client` + `InMemoryTransport` проти `createServer` з фейковим `fetchImpl` (без живого API), чисті unit для `domain/*`;
 - client → RTL: запити за role/label/text, `userEvent`, мок на межі (`src/lib/api.ts` або хук), без асертів на внутрішній стан; тест поряд із компонентом;
 - головна подорож користувача → e2e flow лише з `--url`/`--text`/`find role|text|label`, на seeded `acme/payments-api` PR #482, без сабмітів і без `chat`, плюс рядок у coverage-таблиці `e2e/README.md`.
+
+## Обов'язкове в кожному unit-тесті
+
+Повні правила — у скілі `unit-testing` (передзавантажений); мінімум, який не можна пропустити:
+
+- **Шапка.** Файл тесту починається з блоку коментарів `// Covers:` — по рядку на кожну перевірену поведінку (`//   - open review exactly 7 days old → stale`).
+- **Фіксований годинник.** Код читає `Date.now()` / `new Date()` / таймери → у `beforeEach` `vi.useFakeTimers()` і `vi.setSystemTime(new Date('2026-01-15T10:00:00Z'))` — фіксований ISO-рядок із `Z`, ніколи `Date.now()` чи `new Date()` без аргументу.
+- **Прибирання.** `afterEach` повертає все: `vi.useRealTimers()`, `vi.restoreAllMocks()` (плюс `unstubAllGlobals` / `unstubAllEnvs`, якщо стабиш).
+- **Межа часу** (`>= 7 днів`, TTL) — два кейси: рівно на межі й на 1 ms менше.
+- **Без моку тестованого коду.** Двійники лише на межі I/O; функцію під тестом і модулі того ж пакета не мокаєш.
 
 Тести «typological, not exhaustive»: один happy path і одне суттєве граничне поводження на вимогу. Не пиши тестів для випадків, які не можуть статися, і тестів, що перевіряють самі моки.
 

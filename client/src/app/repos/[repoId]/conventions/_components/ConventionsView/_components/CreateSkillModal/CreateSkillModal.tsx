@@ -11,9 +11,9 @@ import { ApiError } from "@/lib/api";
 import { useCreateConventionSkill } from "@/lib/hooks/conventions";
 import { useSkills } from "@/lib/hooks/skills";
 import { SKILL_DESCRIPTION_MAX } from "@/lib/skill-limits";
+import { useFocusTrap } from "@/lib/use-focus-trap";
 import { DEFAULT_SKILL_NAME, DEFAULT_SKILL_TYPE } from "./constants";
 import { approxTokens, buildDefaultBody, canCreate, createErrorKey, initialChecked, isSlug, nameExists, sameSet } from "./helpers";
-import { useFocusTrap } from "./use-focus-trap";
 
 interface Props {
   repoId: string;

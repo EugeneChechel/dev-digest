@@ -1,0 +1,249 @@
+{
+  "skill_name": "unit-testing",
+  "description": "Behaviour evals: the agent writes one Vitest unit test file for a small fixture module and never edits the repo. Each fixture is placed virtually at server/src/modules/_eval/<file>.ts; the test is written as if it were server/test/_eval/<name>.test.ts. Fixtures carry no hinting comments. Expectations with a `check` id are graded by evals/grade.mjs (static analysis + running the test inside server/); behaviour-coverage expectations use `kills_mutants`: the test must go red on a mutated fixture. Every expectation is code-graded; manual.json (LLM judge) is only a fallback for future criteria code cannot decide. Run `node evals/prepare.mjs <iteration-dir>` to scaffold a run and print the subagent prompts.",
+  "harness": {
+    "fixture_dir": "server/src/modules/_eval",
+    "test_dir": "server/test/_eval",
+    "executor_instructions": "You are working in the DevDigest repo at {repo}. The source file under test is {fixture_path} (read it there; in the project it lives at server/src/modules/_eval/{fixture_file}). Write ONE Vitest test file as if it were placed at server/test/_eval/{test_file}, so import the source as '../../src/modules/_eval/{fixture_module}.js' and any server helper with a path relative to server/test/_eval/ (e.g. '../../src/adapters/mocks.js'). Save it ONLY to {outputs}/{test_file}. Do not create or edit any other file in the repo, do not install packages and do not run the tests. When done, also write {outputs}/notes.md with 3-6 bullet points on what you covered and why.",
+    "skill_instruction": "Before writing, read and follow the skill at {skill_path}.",
+    "baseline_instruction": "This is the baseline run: apart from the source file given above, do not open or invoke anything under .claude/skills/unit-testing/."
+  },
+  "evals": [
+    {
+      "id": 1,
+      "name": "pr-staleness-clock",
+      "prompt": "Write unit tests for server/src/modules/_eval/pr-staleness.ts (ageInDays, staleOpenPrs, waitUntil).",
+      "fixture": "evals/files/pr-staleness/pr-staleness.ts",
+      "test_file": "pr-staleness.test.ts",
+      "expected_output": "Tests freeze the clock with fake timers + setSystemTime, cover the 14-day boundary and sorting, drive waitUntil by advancing fake timers (success, timeout, rejection), restore real timers after each test, comment every assertion.",
+      "files": [
+        "evals/files/pr-staleness/pr-staleness.ts"
+      ],
+      "expectations": [
+        {
+          "text": "The test file passes when run with vitest inside server/",
+          "check": "tests_pass"
+        },
+        {
+          "text": "Freezes the clock with vi.useFakeTimers + vi.setSystemTime (no dependency on the real date)",
+          "check": "fixed_clock"
+        },
+        {
+          "text": "Restores real timers after each test (vi.useRealTimers in afterEach)",
+          "check": "real_timers_in_after_each"
+        },
+        {
+          "text": "Drives waitUntil by advancing fake timers, never by real waiting",
+          "check": "advances_timers"
+        },
+        {
+          "text": "No snapshot assertions",
+          "check": "no_snapshots"
+        },
+        {
+          "text": "Every assertion (or tight group on one fact) is preceded by a comment stating the expected behaviour",
+          "check": "comment_before_expect"
+        },
+        {
+          "text": "Covers the exact 14-day boundary (13 days not stale, 14 days stale)",
+          "check": "kills_mutants",
+          "mutants": [
+            {
+              "label": "stale only after 14 days (> instead of >=)",
+              "find": "ageInDays(pr.updatedAt) >= STALE_AFTER_DAYS",
+              "replace": "ageInDays(pr.updatedAt) > STALE_AFTER_DAYS"
+            },
+            {
+              "label": "stale already at 13 days",
+              "find": "ageInDays(pr.updatedAt) >= STALE_AFTER_DAYS",
+              "replace": "ageInDays(pr.updatedAt) >= STALE_AFTER_DAYS - 1"
+            }
+          ]
+        },
+        {
+          "text": "Covers waitUntil timeout (resolves false) and a rejecting check",
+          "check": "kills_mutants",
+          "mutants": [
+            {
+              "label": "timeout resolves true",
+              "find": "if (Date.now() + intervalMs > deadline) return resolve(false);",
+              "replace": "if (Date.now() + intervalMs > deadline) return resolve(true);"
+            },
+            {
+              "label": "check error swallowed as false",
+              "find": "return reject(err);",
+              "replace": "return resolve(false);"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "name": "findings-summary-llm",
+      "prompt": "Add unit tests for summarizeFindings and buildPrompt in server/src/modules/_eval/findings-summary.ts. It calls the LLM, so keep it hermetic.",
+      "fixture": "evals/files/findings-summary/findings-summary.ts",
+      "test_file": "findings-summary.test.ts",
+      "expected_output": "Uses MockLLMProvider from src/adapters/mocks.ts with fixed fixtures; covers empty findings without an LLM call, critical escalation to high, structuredError -> SummaryError, and buildPrompt ordering/truncation by running the real function; no vi.mock of own modules; comments before every assertion.",
+      "files": [
+        "evals/files/findings-summary/findings-summary.ts"
+      ],
+      "expectations": [
+        {
+          "text": "The test file passes when run with vitest inside server/",
+          "check": "tests_pass"
+        },
+        {
+          "text": "LLM is replaced by MockLLMProvider from src/adapters/mocks.ts (no hand-rolled vi.fn provider for completeStructured)",
+          "check": "uses_mock_llm_provider"
+        },
+        {
+          "text": "Does not vi.mock the module under test or other own project modules",
+          "check": "no_own_module_mocks"
+        },
+        {
+          "text": "No snapshot assertions",
+          "check": "no_snapshots"
+        },
+        {
+          "text": "Every assertion (or tight group on one fact) is preceded by a comment stating the expected behaviour",
+          "check": "comment_before_expect"
+        },
+        {
+          "text": "Asserts the empty-findings path makes no LLM call (e.g. llm.calls is empty)",
+          "check": "kills_mutants",
+          "mutants": [
+            {
+              "label": "empty input still calls the LLM",
+              "find": "  if (findings.length === 0) {\n",
+              "replace": "  if (findings.length === 0) {\n    await llm.completeStructured({ model, schema: SummarySchema, schemaName: 'FindingsSummary', messages: [] }).catch(() => undefined);\n"
+            }
+          ]
+        },
+        {
+          "text": "Covers escalation: a critical finding forces risk 'high' even when the model says otherwise",
+          "check": "kills_mutants",
+          "mutants": [
+            {
+              "label": "no escalation on critical",
+              "find": "risk: hasCritical ? 'high' : result.data.risk,",
+              "replace": "risk: result.data.risk,"
+            }
+          ]
+        },
+        {
+          "text": "Covers provider failure via structuredError and asserts SummaryError is thrown",
+          "check": "kills_mutants",
+          "mutants": [
+            {
+              "label": "provider error not wrapped",
+              "find": "throw new SummaryError('Summary generation failed', err);",
+              "replace": "throw err;"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "name": "run-report-dynamic",
+      "prompt": "Cover server/src/modules/_eval/run-report.ts with unit tests: buildRunReport and postReport.",
+      "fixture": "evals/files/run-report/run-report.ts",
+      "test_file": "run-report.test.ts",
+      "expected_output": "Fixed clock for generatedAt, no snapshot of markdown/id, field-level assertions with expect.any for id, vi.stubEnv for price and webhook URL, fetch stubbed via vi.stubGlobal, everything undone in afterEach, comments before every assertion.",
+      "files": [
+        "evals/files/run-report/run-report.ts"
+      ],
+      "expectations": [
+        {
+          "text": "The test file passes when run with vitest inside server/",
+          "check": "tests_pass"
+        },
+        {
+          "text": "Freezes the clock with vi.useFakeTimers + vi.setSystemTime (generatedAt is deterministic)",
+          "check": "fixed_clock"
+        },
+        {
+          "text": "No snapshot assertions on the report or markdown",
+          "check": "no_snapshots"
+        },
+        {
+          "text": "Env vars are set with vi.stubEnv (not by assigning process.env)",
+          "check": "stub_env"
+        },
+        {
+          "text": "fetch is replaced with vi.stubGlobal or vi.spyOn(globalThis, 'fetch'), never a real network call",
+          "check": "stub_fetch"
+        },
+        {
+          "text": "afterEach undoes env/global/mocks (unstubAllEnvs, unstubAllGlobals or restoreAllMocks) and real timers",
+          "check": "cleanup_after_each"
+        },
+        {
+          "text": "Every assertion (or tight group on one fact) is preceded by a comment stating the expected behaviour",
+          "check": "comment_before_expect"
+        },
+        {
+          "text": "Covers postReport throwing when DEVDIGEST_WEBHOOK_URL is unset",
+          "check": "kills_mutants",
+          "mutants": [
+            {
+              "label": "missing URL returns false",
+              "find": "if (!url) throw new Error('DEVDIGEST_WEBHOOK_URL is not set');",
+              "replace": "if (!url) return false;"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "name": "stale-review-clock",
+      "prompt": "Напиши юніт-тести для функції isReviewStale (server/src/modules/_eval/stale-review.ts).",
+      "fixture": "evals/files/stale-review/stale-review.ts",
+      "test_file": "stale-review.test.ts",
+      "expected_output": "Fake timers + vi.setSystemTime fix the clock, vi.useRealTimers() in afterEach, the real isReviewStale is called (not mocked or spied), a behaviour comment before every expect. Tests pin the 7-day boundary from both sides.",
+      "files": [
+        "evals/files/stale-review/stale-review.ts"
+      ],
+      "expectations": [
+        {
+          "text": "The test file passes when run with vitest inside server/",
+          "check": "tests_pass"
+        },
+        {
+          "text": "Uses vi.useFakeTimers() and a fixed date via vi.setSystemTime()",
+          "check": "fixed_clock"
+        },
+        {
+          "text": "Calls vi.useRealTimers() in afterEach",
+          "check": "real_timers_in_after_each"
+        },
+        {
+          "text": "isReviewStale itself is not mocked (no vi.mock of its module, no vi.spyOn / mockImplementation on it)",
+          "check": "sut_not_mocked"
+        },
+        {
+          "text": "Every expect is preceded by a comment stating the expected behaviour",
+          "check": "comment_before_expect"
+        },
+        {
+          "text": "Covers the exact 7-day boundary (just under 7 days not stale, exactly 7 days stale)",
+          "check": "kills_mutants",
+          "mutants": [
+            {
+              "label": "stale only after 7 days (> instead of >=)",
+              "find": "return ageMs >= STALE_AFTER_DAYS",
+              "replace": "return ageMs > STALE_AFTER_DAYS"
+            },
+            {
+              "label": "stale already at 6 days",
+              "find": "return ageMs >= STALE_AFTER_DAYS * 24",
+              "replace": "return ageMs >= (STALE_AFTER_DAYS - 1) * 24"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

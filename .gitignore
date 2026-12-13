@@ -27,3 +27,6 @@ test-results/
 
 # /run-plan and /new-spec run state and agent reports (local)
 .claude/runs/
+
+# push-gate hook decisions (local evidence, see .claude/hooks/push-gate.sh)
+.claude/hooks/push-gate.log

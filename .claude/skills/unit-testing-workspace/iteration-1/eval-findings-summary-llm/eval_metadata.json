@@ -1,0 +1,15 @@
+{
+  "eval_id": 2,
+  "eval_name": "findings-summary-llm",
+  "prompt": "Add unit tests for summarizeFindings and buildPrompt in server/src/modules/_eval/findings-summary.ts. It calls the LLM, so keep it hermetic.",
+  "assertions": [
+    "The test file passes when run with vitest inside server/",
+    "LLM is replaced by MockLLMProvider from src/adapters/mocks.ts (no hand-rolled vi.fn provider for completeStructured)",
+    "Does not vi.mock the module under test or other own project modules",
+    "No snapshot assertions",
+    "Every assertion (or tight group on one fact) is preceded by a comment stating the expected behaviour",
+    "Asserts the empty-findings path makes no LLM call (e.g. llm.calls is empty)",
+    "Covers escalation: a critical finding forces risk 'high' even when the model says otherwise",
+    "Covers provider failure via structuredError and asserts SummaryError is thrown"
+  ]
+}

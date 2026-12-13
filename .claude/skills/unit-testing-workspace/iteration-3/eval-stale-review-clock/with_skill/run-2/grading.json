@@ -1,0 +1,40 @@
+{
+  "expectations": [
+    {
+      "text": "The test file passes when run with vitest inside server/",
+      "passed": true,
+      "evidence": "exit 0;  Test Files  1 passed (1) |       Tests  10 passed (10)"
+    },
+    {
+      "text": "Uses vi.useFakeTimers() and a fixed date via vi.setSystemTime()",
+      "passed": true,
+      "evidence": "useFakeTimers=true setSystemTime=true"
+    },
+    {
+      "text": "Calls vi.useRealTimers() in afterEach",
+      "passed": true,
+      "evidence": "afterEach calls vi.useRealTimers()"
+    },
+    {
+      "text": "isReviewStale itself is not mocked (no vi.mock of its module, no vi.spyOn / mockImplementation on it)",
+      "passed": true,
+      "evidence": "isReviewStale called for real (no mock/spy of stale-review)"
+    },
+    {
+      "text": "Every expect is preceded by a comment stating the expected behaviour",
+      "passed": true,
+      "evidence": "11/11 expect statements have a behaviour comment above them or their group"
+    },
+    {
+      "text": "Covers the exact 7-day boundary (just under 7 days not stale, exactly 7 days stale)",
+      "passed": true,
+      "evidence": "killed: stale only after 7 days (> instead of >=); killed: stale already at 6 days"
+    }
+  ],
+  "summary": {
+    "passed": 6,
+    "failed": 0,
+    "total": 6,
+    "pass_rate": 1
+  }
+}

@@ -1,0 +1,413 @@
+{
+  "metadata": {
+    "skill_name": "unit-testing",
+    "skill_path": "<path/to/skill>",
+    "executor_model": "<model-name>",
+    "analyzer_model": "<model-name>",
+    "timestamp": "2026-12-10T00:45:43Z",
+    "evals_run": [
+      1,
+      2,
+      3
+    ],
+    "runs_per_configuration": 3
+  },
+  "runs": [
+    {
+      "eval_id": 2,
+      "configuration": "with_skill",
+      "run_number": 1,
+      "result": {
+        "pass_rate": 1,
+        "passed": 8,
+        "failed": 0,
+        "total": 8,
+        "time_seconds": 48.7,
+        "tokens": 51104,
+        "tool_calls": 0,
+        "errors": 0
+      },
+      "expectations": [
+        {
+          "text": "The test file passes when run with vitest inside server/",
+          "passed": true,
+          "evidence": "exit 0;  Test Files  1 passed (1) |       Tests  14 passed (14)"
+        },
+        {
+          "text": "LLM is replaced by MockLLMProvider from src/adapters/mocks.ts (no hand-rolled vi.fn provider for completeStructured)",
+          "passed": true,
+          "evidence": "imports MockLLMProvider from src/adapters/mocks"
+        },
+        {
+          "text": "Does not vi.mock the module under test or other own project modules",
+          "passed": true,
+          "evidence": "no vi.mock of own modules"
+        },
+        {
+          "text": "No snapshot assertions",
+          "passed": true,
+          "evidence": "no snapshot assertions"
+        },
+        {
+          "text": "Every assertion (or tight group on one fact) is preceded by a comment stating the expected behaviour",
+          "passed": true,
+          "evidence": "23/23 expect statements have a behaviour comment above them or their group"
+        },
+        {
+          "text": "Asserts the empty-findings path makes no LLM call (e.g. llm.calls is empty)",
+          "passed": true,
+          "evidence": "killed: empty input still calls the LLM"
+        },
+        {
+          "text": "Covers escalation: a critical finding forces risk 'high' even when the model says otherwise",
+          "passed": true,
+          "evidence": "killed: no escalation on critical"
+        },
+        {
+          "text": "Covers provider failure via structuredError and asserts SummaryError is thrown",
+          "passed": true,
+          "evidence": "killed: provider error not wrapped"
+        }
+      ],
+      "notes": []
+    },
+    {
+      "eval_id": 1,
+      "configuration": "with_skill",
+      "run_number": 1,
+      "result": {
+        "pass_rate": 1,
+        "passed": 8,
+        "failed": 0,
+        "total": 8,
+        "time_seconds": 63.1,
+        "tokens": 49995,
+        "tool_calls": 0,
+        "errors": 0
+      },
+      "expectations": [
+        {
+          "text": "The test file passes when run with vitest inside server/",
+          "passed": true,
+          "evidence": "exit 0;  Test Files  1 passed (1) |       Tests  15 passed (15)"
+        },
+        {
+          "text": "Freezes the clock with vi.useFakeTimers + vi.setSystemTime (no dependency on the real date)",
+          "passed": true,
+          "evidence": "useFakeTimers=true setSystemTime=true"
+        },
+        {
+          "text": "Restores real timers after each test (vi.useRealTimers in afterEach)",
+          "passed": true,
+          "evidence": "afterEach calls vi.useRealTimers()"
+        },
+        {
+          "text": "Drives waitUntil by advancing fake timers, never by real waiting",
+          "passed": true,
+          "evidence": "advances fake timers=true, real wait=false"
+        },
+        {
+          "text": "No snapshot assertions",
+          "passed": true,
+          "evidence": "no snapshot assertions"
+        },
+        {
+          "text": "Every assertion (or tight group on one fact) is preceded by a comment stating the expected behaviour",
+          "passed": true,
+          "evidence": "28/28 expect statements have a behaviour comment above them or their group"
+        },
+        {
+          "text": "Covers the exact 14-day boundary (13 days not stale, 14 days stale)",
+          "passed": true,
+          "evidence": "killed: stale only after 14 days (> instead of >=); killed: stale already at 13 days"
+        },
+        {
+          "text": "Covers waitUntil timeout (resolves false) and a rejecting check",
+          "passed": true,
+          "evidence": "killed: timeout resolves true; killed: check error swallowed as false"
+        }
+      ],
+      "notes": []
+    },
+    {
+      "eval_id": 3,
+      "configuration": "with_skill",
+      "run_number": 1,
+      "result": {
+        "pass_rate": 1,
+        "passed": 8,
+        "failed": 0,
+        "total": 8,
+        "time_seconds": 50.8,
+        "tokens": 47978,
+        "tool_calls": 0,
+        "errors": 0
+      },
+      "expectations": [
+        {
+          "text": "The test file passes when run with vitest inside server/",
+          "passed": true,
+          "evidence": "exit 0;  Test Files  1 passed (1) |       Tests  18 passed (18)"
+        },
+        {
+          "text": "Freezes the clock with vi.useFakeTimers + vi.setSystemTime (generatedAt is deterministic)",
+          "passed": true,
+          "evidence": "useFakeTimers=true setSystemTime=true"
+        },
+        {
+          "text": "No snapshot assertions on the report or markdown",
+          "passed": true,
+          "evidence": "no snapshot assertions"
+        },
+        {
+          "text": "Env vars are set with vi.stubEnv (not by assigning process.env)",
+          "passed": true,
+          "evidence": "vi.stubEnv=true, direct process.env write=false"
+        },
+        {
+          "text": "fetch is replaced with vi.stubGlobal or vi.spyOn(globalThis, 'fetch'), never a real network call",
+          "passed": true,
+          "evidence": "stubGlobal/spyOn fetch=true, direct assignment=false"
+        },
+        {
+          "text": "afterEach undoes env/global/mocks (unstubAllEnvs, unstubAllGlobals or restoreAllMocks) and real timers",
+          "passed": true,
+          "evidence": "afterEach undoes stubs/mocks=true, restores real timers=true"
+        },
+        {
+          "text": "Every assertion (or tight group on one fact) is preceded by a comment stating the expected behaviour",
+          "passed": true,
+          "evidence": "30/30 expect statements have a behaviour comment above them or their group"
+        },
+        {
+          "text": "Covers postReport throwing when DEVDIGEST_WEBHOOK_URL is unset",
+          "passed": true,
+          "evidence": "killed: missing URL returns false"
+        }
+      ],
+      "notes": []
+    },
+    {
+      "eval_id": 2,
+      "configuration": "without_skill",
+      "run_number": 1,
+      "result": {
+        "pass_rate": 0.88,
+        "passed": 7,
+        "failed": 1,
+        "total": 8,
+        "time_seconds": 40.6,
+        "tokens": 46484,
+        "tool_calls": 0,
+        "errors": 0
+      },
+      "expectations": [
+        {
+          "text": "The test file passes when run with vitest inside server/",
+          "passed": true,
+          "evidence": "exit 0;  Test Files  1 passed (1) |       Tests  16 passed (16)"
+        },
+        {
+          "text": "LLM is replaced by MockLLMProvider from src/adapters/mocks.ts (no hand-rolled vi.fn provider for completeStructured)",
+          "passed": true,
+          "evidence": "imports MockLLMProvider from src/adapters/mocks"
+        },
+        {
+          "text": "Does not vi.mock the module under test or other own project modules",
+          "passed": true,
+          "evidence": "no vi.mock of own modules"
+        },
+        {
+          "text": "No snapshot assertions",
+          "passed": true,
+          "evidence": "no snapshot assertions"
+        },
+        {
+          "text": "Every assertion (or tight group on one fact) is preceded by a comment stating the expected behaviour",
+          "passed": false,
+          "evidence": "15/33 expect statements have a behaviour comment above them or their group; missing at lines 29, 33, 44, 57, 62, 68, 76, 86, 95, 97, 105, 120"
+        },
+        {
+          "text": "Asserts the empty-findings path makes no LLM call (e.g. llm.calls is empty)",
+          "passed": true,
+          "evidence": "killed: empty input still calls the LLM"
+        },
+        {
+          "text": "Covers escalation: a critical finding forces risk 'high' even when the model says otherwise",
+          "passed": true,
+          "evidence": "killed: no escalation on critical"
+        },
+        {
+          "text": "Covers provider failure via structuredError and asserts SummaryError is thrown",
+          "passed": true,
+          "evidence": "killed: provider error not wrapped"
+        }
+      ],
+      "notes": []
+    },
+    {
+      "eval_id": 1,
+      "configuration": "without_skill",
+      "run_number": 1,
+      "result": {
+        "pass_rate": 0.88,
+        "passed": 7,
+        "failed": 1,
+        "total": 8,
+        "time_seconds": 58.9,
+        "tokens": 46821,
+        "tool_calls": 0,
+        "errors": 0
+      },
+      "expectations": [
+        {
+          "text": "The test file passes when run with vitest inside server/",
+          "passed": true,
+          "evidence": "exit 0;  Test Files  1 passed (1) |       Tests  26 passed (26)"
+        },
+        {
+          "text": "Freezes the clock with vi.useFakeTimers + vi.setSystemTime (no dependency on the real date)",
+          "passed": true,
+          "evidence": "useFakeTimers=true setSystemTime=true"
+        },
+        {
+          "text": "Restores real timers after each test (vi.useRealTimers in afterEach)",
+          "passed": true,
+          "evidence": "afterEach calls vi.useRealTimers()"
+        },
+        {
+          "text": "Drives waitUntil by advancing fake timers, never by real waiting",
+          "passed": true,
+          "evidence": "advances fake timers=true, real wait=false"
+        },
+        {
+          "text": "No snapshot assertions",
+          "passed": true,
+          "evidence": "no snapshot assertions"
+        },
+        {
+          "text": "Every assertion (or tight group on one fact) is preceded by a comment stating the expected behaviour",
+          "passed": false,
+          "evidence": "20/52 expect statements have a behaviour comment above them or their group; missing at lines 41, 45, 49, 54, 68, 74, 80, 84, 91, 102, 106, 117"
+        },
+        {
+          "text": "Covers the exact 14-day boundary (13 days not stale, 14 days stale)",
+          "passed": true,
+          "evidence": "killed: stale only after 14 days (> instead of >=); killed: stale already at 13 days"
+        },
+        {
+          "text": "Covers waitUntil timeout (resolves false) and a rejecting check",
+          "passed": true,
+          "evidence": "killed: timeout resolves true; killed: check error swallowed as false"
+        }
+      ],
+      "notes": []
+    },
+    {
+      "eval_id": 3,
+      "configuration": "without_skill",
+      "run_number": 1,
+      "result": {
+        "pass_rate": 0.88,
+        "passed": 7,
+        "failed": 1,
+        "total": 8,
+        "time_seconds": 54.2,
+        "tokens": 47065,
+        "tool_calls": 0,
+        "errors": 0
+      },
+      "expectations": [
+        {
+          "text": "The test file passes when run with vitest inside server/",
+          "passed": true,
+          "evidence": "exit 0;  Test Files  1 passed (1) |       Tests  26 passed (26)"
+        },
+        {
+          "text": "Freezes the clock with vi.useFakeTimers + vi.setSystemTime (generatedAt is deterministic)",
+          "passed": true,
+          "evidence": "useFakeTimers=true setSystemTime=true"
+        },
+        {
+          "text": "No snapshot assertions on the report or markdown",
+          "passed": true,
+          "evidence": "no snapshot assertions"
+        },
+        {
+          "text": "Env vars are set with vi.stubEnv (not by assigning process.env)",
+          "passed": true,
+          "evidence": "vi.stubEnv=true, direct process.env write=false"
+        },
+        {
+          "text": "fetch is replaced with vi.stubGlobal or vi.spyOn(globalThis, 'fetch'), never a real network call",
+          "passed": true,
+          "evidence": "stubGlobal/spyOn fetch=true, direct assignment=false"
+        },
+        {
+          "text": "afterEach undoes env/global/mocks (unstubAllEnvs, unstubAllGlobals or restoreAllMocks) and real timers",
+          "passed": true,
+          "evidence": "afterEach undoes stubs/mocks=true, restores real timers=true"
+        },
+        {
+          "text": "Every assertion (or tight group on one fact) is preceded by a comment stating the expected behaviour",
+          "passed": false,
+          "evidence": "13/31 expect statements have a behaviour comment above them or their group; missing at lines 44, 68, 75, 81, 91, 107, 112, 117, 123, 129, 138, 146"
+        },
+        {
+          "text": "Covers postReport throwing when DEVDIGEST_WEBHOOK_URL is unset",
+          "passed": true,
+          "evidence": "killed: missing URL returns false"
+        }
+      ],
+      "notes": []
+    }
+  ],
+  "run_summary": {
+    "with_skill": {
+      "pass_rate": {
+        "mean": 1.0,
+        "stddev": 0.0,
+        "min": 1,
+        "max": 1
+      },
+      "time_seconds": {
+        "mean": 54.2,
+        "stddev": 7.7788,
+        "min": 48.7,
+        "max": 63.1
+      },
+      "tokens": {
+        "mean": 49692.3333,
+        "stddev": 1584.8263,
+        "min": 47978,
+        "max": 51104
+      }
+    },
+    "without_skill": {
+      "pass_rate": {
+        "mean": 0.88,
+        "stddev": 0.0,
+        "min": 0.88,
+        "max": 0.88
+      },
+      "time_seconds": {
+        "mean": 51.2333,
+        "stddev": 9.5039,
+        "min": 40.6,
+        "max": 58.9
+      },
+      "tokens": {
+        "mean": 46790.0,
+        "stddev": 291.7379,
+        "min": 46484,
+        "max": 47065
+      }
+    },
+    "delta": {
+      "pass_rate": "+0.12",
+      "time_seconds": "+3.0",
+      "tokens": "+2902"
+    }
+  },
+  "notes": []
+}

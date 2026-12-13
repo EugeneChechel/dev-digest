@@ -1,0 +1,50 @@
+{
+  "expectations": [
+    {
+      "text": "The test file passes when run with vitest inside server/",
+      "passed": true,
+      "evidence": "exit 0;  Test Files  1 passed (1) |       Tests  16 passed (16)"
+    },
+    {
+      "text": "LLM is replaced by MockLLMProvider from src/adapters/mocks.ts (no hand-rolled vi.fn provider for completeStructured)",
+      "passed": true,
+      "evidence": "imports MockLLMProvider from src/adapters/mocks"
+    },
+    {
+      "text": "Does not vi.mock the module under test or other own project modules",
+      "passed": true,
+      "evidence": "no vi.mock of own modules"
+    },
+    {
+      "text": "No snapshot assertions",
+      "passed": true,
+      "evidence": "no snapshot assertions"
+    },
+    {
+      "text": "Every assertion (or tight group on one fact) is preceded by a comment stating the expected behaviour",
+      "passed": false,
+      "evidence": "15/33 expect statements have a behaviour comment above them or their group; missing at lines 29, 33, 44, 57, 62, 68, 76, 86, 95, 97, 105, 120"
+    },
+    {
+      "text": "Asserts the empty-findings path makes no LLM call (e.g. llm.calls is empty)",
+      "passed": true,
+      "evidence": "killed: empty input still calls the LLM"
+    },
+    {
+      "text": "Covers escalation: a critical finding forces risk 'high' even when the model says otherwise",
+      "passed": true,
+      "evidence": "killed: no escalation on critical"
+    },
+    {
+      "text": "Covers provider failure via structuredError and asserts SummaryError is thrown",
+      "passed": true,
+      "evidence": "killed: provider error not wrapped"
+    }
+  ],
+  "summary": {
+    "passed": 7,
+    "failed": 1,
+    "total": 8,
+    "pass_rate": 0.88
+  }
+}

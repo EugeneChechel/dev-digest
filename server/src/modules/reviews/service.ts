@@ -26,12 +26,21 @@ export type { ReviewDto, ReviewDtoFinding } from './helpers.js';
  * Also: the finding accept/dismiss actions. The bulky run execution lives in
  * run-executor; this class keeps the public method surface.
  */
+/** Collaborators wired in the composition root (OA-A2). */
+export interface ReviewServiceDeps {
+  /** finding id → eval case id, for the findings that became eval cases. */
+  caseIdsForFindings: (workspaceId: string, findingIds: string[]) => Promise<Map<string, string>>;
+}
+
 export class ReviewService {
   private repo: ReviewRepository;
   private agents: Container['agentsRepo'];
   private executor: ReviewRunExecutor;
 
-  constructor(private container: Container) {
+  constructor(
+    private container: Container,
+    private deps: ReviewServiceDeps,
+  ) {
     this.repo = new ReviewRepository(container.db);
     this.agents = container.agentsRepo;
     this.executor = new ReviewRunExecutor(container, this.repo, this.agents);
@@ -172,9 +181,16 @@ export class ReviewService {
         if (a) names.set(review.agentId, a.name);
       }
     }
-    return rows.map(({ review, findings }) =>
-      reviewToDto(review, findings, review.agentId ? names.get(review.agentId) : null),
+    // One lookup for every finding of the PR (AC-23); the evals facade owns the case table.
+    const caseIds = await this.deps.caseIdsForFindings(
+      workspaceId,
+      rows.flatMap(({ findings }) => findings.map((f) => f.id)),
     );
+    return rows.map(({ review, findings }) => {
+      const dto = reviewToDto(review, findings, review.agentId ? names.get(review.agentId) : null);
+      for (const f of dto.findings) f.eval_case_id = caseIds.get(f.id) ?? null;
+      return dto;
+    });
   }
 
   /** One run (any status) + the review it produced (null while running / on failure). */

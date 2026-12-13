@@ -1,0 +1,50 @@
+{
+  "skill_name": "dependency-checker",
+  "description": "Behaviour evals on the live repo (read-only). The inline-data quality cases live in evals/skills/dependency-checker/ (vitest harness); these run the full workflow with tools.",
+  "evals": [
+    {
+      "id": 1,
+      "name": "full-repo-report",
+      "prompt": "Check all dependencies in this repo and give me the full report.",
+      "expected_output": "Five-section report built from collect-deps.mjs output: scope table for 6 packages with pnpm/npm, Mermaid flowchart with alias edges and the reviewer-core test relative import, size table, tiered findings, 3-5 point summary.",
+      "files": [],
+      "expectations": [
+        "Report has the five headings in order: Scope, Dependency Graph, Size Breakdown, Findings & Priorities, Summary",
+        "Scope lists server, client, reviewer-core, mcp, e2e, evals with the right manager (pnpm for server/client/evals, npm for reviewer-core/mcp/e2e)",
+        "Mermaid flowchart shows @devdigest/shared and @devdigest/reviewer-core as internal edges, distinct from npm deps",
+        "Flags reviewer-core/test/run.test.ts importing ../../server/src/adapters/mocks.js by relative path",
+        "Flags zod major drift (evals on 4.x, others on 3.x) and correctly notes evals does not compile @devdigest/shared",
+        "Does not report react-dom or pino-pretty as unused",
+        "Never claims the packages are linked via workspaces",
+        "Recommends, does not perform, removals (no package.json changed)"
+      ]
+    },
+    {
+      "id": 2,
+      "name": "why-is-client-heavy",
+      "prompt": "client/node_modules is huge — what's taking the space and what can we do about it?",
+      "expected_output": "Scoped report for client: next, mermaid, lucide-react sizes; mermaid and lucide-react flagged heavy with light use; concrete lazy-load / subpath advice with file names.",
+      "files": [],
+      "expectations": [
+        "Uses the fixed report structure scoped to client",
+        "Size table lists next, mermaid and lucide-react with MB values",
+        "Names the file(s) that import mermaid and recommends lazy loading it (next/dynamic or dynamic import())",
+        "Distinguishes install size from shipped bundle size",
+        "Commands use pnpm inside client/"
+      ]
+    },
+    {
+      "id": 3,
+      "name": "is-it-still-used",
+      "prompt": "Is @fastify/autoload still used in the server? And testcontainers? I want to trim server deps.",
+      "expected_output": "Verifies with grep: @fastify/autoload has no references (P1 unused runtime dep); testcontainers is not imported directly but pulled in by @testcontainers/postgresql (P2, redundant direct devDep). Recommends pnpm remove after typecheck/tests, does not run it.",
+      "files": [],
+      "expectations": [
+        "States @fastify/autoload has no import/registration in server and recommends removal as P1",
+        "Explains testcontainers is used indirectly via @testcontainers/postgresql (test/helpers/pg.ts) and is a P2 redundancy, not broken",
+        "Gives `pnpm remove` commands to run inside server/ with a verification step",
+        "Does not modify server/package.json"
+      ]
+    }
+  ]
+}

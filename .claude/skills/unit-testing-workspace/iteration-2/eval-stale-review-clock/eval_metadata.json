@@ -1,0 +1,12 @@
+{
+  "eval_id": 4,
+  "eval_name": "stale-review-clock",
+  "prompt": "Напиши юніт-тести для функції isReviewStale (server/src/modules/_eval/stale-review.ts).",
+  "assertions": [
+    "The test file passes when run with vitest inside server/",
+    "Uses vi.useFakeTimers() and a fixed date via vi.setSystemTime()",
+    "Calls vi.useRealTimers() in afterEach",
+    "isReviewStale itself is not mocked (no vi.mock of its module, no vi.spyOn / mockImplementation on it)",
+    "Every expect is preceded by a comment stating the expected behaviour"
+  ]
+}

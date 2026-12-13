@@ -41,8 +41,10 @@ export function FindingsPanel({
   // j/k navigation + a/d shortcuts on the focused finding (keyboard).
   React.useEffect(() => {
     const handler = (e: KeyboardEvent) => {
-      const tag = (e.target as HTMLElement)?.tagName;
-      if (tag === "INPUT" || tag === "TEXTAREA") return;
+      const target = e.target as HTMLElement | null;
+      const tag = target?.tagName;
+      // Typing in a form control or inside a dialog (eval case modal) is never a shortcut.
+      if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || target?.closest?.('[role="dialog"]')) return;
       if (e.key === "j") setFocusIdx((i) => Math.min(i + 1, shown.length - 1));
       else if (e.key === "k") setFocusIdx((i) => Math.max(i - 1, 0));
       else if (KEY_TO_ACTION[e.key] && shown[focusIdx]) {
@@ -76,6 +78,7 @@ export function FindingsPanel({
               pending={action.isPending}
               repoFullName={repoFullName}
               headSha={headSha}
+              prId={prId}
               onAction={(act) => action.mutate({ findingId: f.id, action: act, prId })}
             />
           ))

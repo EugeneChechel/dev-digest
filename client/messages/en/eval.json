@@ -1,84 +1,289 @@
 {
-  "dashboard": {
-    "defaultTitle": "Eval Dashboard",
-    "loading": "Loading eval metrics…",
-    "casesSummary": "{count, plural, one {# eval case} other {# eval cases}} · gold set · {runs, plural, one {# run} other {# runs}}",
-    "configure": "Configure eval cases →",
-    "runEval": "Run eval ({count})",
-    "running": "Running…",
-    "metricTrend": "Metric trend",
-    "recentRuns": "Recent runs",
-    "noRuns": "No runs yet. Create an eval case and run it.",
-    "metrics": {
-      "recall": "RECALL",
-      "precision": "PRECISION",
-      "citationAccuracy": "CITATION ACCURACY"
+  "common": {
+    "na": "n/a",
+    "unknown": "unknown",
+    "retry": "Retry",
+    "cancel": "Cancel",
+    "close": "Close",
+    "loading": "Loading…",
+    "kind": {
+      "must_find": "Must find",
+      "must_not_flag": "Must not flag"
     },
-    "legend": {
+    "caseStatus": {
+      "pass": "pass",
+      "fail": "fail",
+      "errored": "errored",
+      "never_run": "never run"
+    },
+    "runStatus": {
+      "queued": "queued",
+      "running": "running",
+      "done": "done",
+      "failed": "failed"
+    },
+    "casesCount": "{count, plural, one {# case} other {# cases}}",
+    "runsCount": "{count, plural, one {# run} other {# runs}}",
+    "passedOf": "{passed}/{total}",
+    "version": "v{version}",
+    "datasetVersion": "d{version}"
+  },
+  "card": {
+    "add": "Turn into eval case",
+    "addAria": "Turn finding {title} into an eval case",
+    "inSet": "In eval set",
+    "inSetAria": "Finding {title} is in the eval set. Open the Evals tab",
+    "inSetLoading": "In eval set",
+    "chooseLabel": "Case expects:",
+    "chooseAria": "Choose the expectation for an eval case from finding {title}",
+    "chooseMustFind": "must_find (accept)",
+    "chooseMustNotFlag": "must_not_flag (dismiss)",
+    "chooseCancel": "Cancel",
+    "decideFailed": "Could not record the decision on this finding."
+  },
+  "caseModal": {
+    "titleDraft": "Add to eval set",
+    "titleEdit": "Edit eval case",
+    "subtitleDraft": "Review the case, edit it if needed and save it to the agent eval set.",
+    "subtitleEdit": "{name}",
+    "loadingDraft": "Loading draft…",
+    "loadError": "Could not load the eval case draft.",
+    "alreadyInSet": "Already in eval set",
+    "alreadyInSetBody": "This finding is already an eval case.",
+    "openInEvals": "Open Evals",
+    "fields": {
+      "name": "Name",
+      "agent": "Agent",
+      "agentPlaceholder": "Pick an agent",
+      "agentRequired": "Pick an agent to save the case.",
+      "agentsLoading": "Loading agents…",
+      "notes": "Notes",
+      "notesPlaceholder": "Why this case matters (optional)",
+      "scope": "Include whole PR diff",
+      "scopeHintFile": "Only the diff of the finding file is kept.",
+      "scopePr": "The whole PR diff is kept.",
+      "expectations": "Expectations",
+      "expectationN": "Expectation {n}",
+      "kind": "Kind",
+      "file": "File",
+      "startLine": "Start line",
+      "endLine": "End line",
+      "addExpectation": "Add expectation",
+      "removeExpectation": "Remove expectation {n}",
+      "input": "Input diff",
+      "inputSize": "{size} KB",
+      "prTitle": "PR title",
+      "prBody": "PR body",
+      "diff": "Unified diff",
+      "diffPlaceholder": "diff --git a/src/x.ts b/src/x.ts\n--- a/src/x.ts\n+++ b/src/x.ts\n@@ -1,2 +1,3 @@\n…",
+      "diffFiles": "Files: {files}"
+    },
+    "confirmMustNotFlag": "I confirm this location should not be flagged",
+    "locationNotInDiff": "This location is not in the diff anymore — adjust the lines or the PR has changed",
+    "tooLarge": "The input is {size} KB, over the {limit} KB limit. Narrow it to the file diff to save.",
+    "inputHidden": "The diff is not shown because it is over the limit.",
+    "headChanged": "The PR head moved since this draft was loaded.",
+    "reloadDraft": "Reload draft",
+    "save": "Save",
+    "saving": "Saving…",
+    "savedToast": "Added to {agent} eval set",
+    "savedToastAction": "Open Evals",
+    "updatedToast": "Eval case updated",
+    "dropdownErrorTitle": "Could not save the case",
+    "titleManual": "New eval case",
+    "subtitleManual": "Case Editor · paste a unified diff, then pick the expectation, file and line range",
+    "manualSavedToast": "Eval case saved"
+  },
+  "evalsTab": {
+    "loadError": "Could not load the evals of this agent.",
+    "empty": {
+      "title": "No eval cases yet",
+      "body": "Use Turn into eval case on a finding of a PR, or write a case by hand with New eval case."
+    },
+    "cases": {
+      "title": "Eval cases",
+      "datasetVersion": "Eval set d{version}",
+      "expectationSummary": "{mustFind, plural, =0 {} one {# must find} other {# must find}}{both, select, yes { · } other {}}{mustNot, plural, =0 {} one {# must not flag} other {# must not flag}}",
+      "latest": "found {found} of {total} · flagged {flagged}",
+      "noResult": "no result yet",
+      "edit": "Edit",
+      "editAria": "Edit eval case {name}",
+      "delete": "Delete",
+      "deleteAria": "Delete eval case {name}",
+      "deletePrompt": "Delete eval case {name}? Past runs keep their copy.",
+      "deleteConfirm": "Delete",
+      "deleteKeep": "Keep",
+      "deleteFailed": "Could not delete the eval case.",
+      "new": "New eval case",
+      "newAria": "Write a new eval case by hand"
+    },
+    "metrics": {
+      "recall": "Recall",
+      "precision": "Precision",
+      "citationAccuracy": "Citation accuracy",
+      "casesPassed": "Cases passed",
+      "invalidCitations": "Invalid citations: {count}",
+      "vsPrevious": "vs previous run",
+      "noDelta": "no previous run",
+      "noRuns": "No finished run yet"
+    },
+    "run": {
+      "button": "Run all evals ({count})",
+      "buttonAria": "Run all evals",
+      "hint": "v{agentVersion} · d{datasetVersion} · {count, plural, one {# case} other {# cases}} · at least {calls, plural, one {# model call} other {# model calls}}",
+      "starting": "Starting…",
+      "progress": "Running {finished} of {total} cases",
+      "queued": "Queued — waiting to start",
+      "failed": "The run failed: {error}",
+      "failedNoText": "The run failed.",
+      "noApiKey": "No API key for {provider}",
+      "noApiKeyLink": "Open Settings → API Keys",
+      "startFailed": "Could not start the run."
+    },
+    "stale": {
+      "banner": "Config or eval set changed since the last run",
+      "run": "Run"
+    },
+    "trend": {
+      "title": "Metric trend",
+      "notEnough": "The trend appears after two finished runs.",
+      "aria": "Recall, precision and citation pass rate over {count} finished runs",
+      "mixedSets": "These runs use different eval sets ({versions}). Points across a dashed line are not directly comparable.",
+      "series": {
+        "recall": "Recall",
+        "precision": "Precision",
+        "citation": "Citation (grounding)"
+      },
+      "tooltip": {
+        "versions": "prompt v{prompt} · eval set d{dataset}",
+        "metrics": "recall {recall} · precision {precision} · citation {citation}",
+        "trials": "{passed}/{total} cases passed",
+        "cost": "cost {cost}",
+        "setChanged": "Eval set changed since the previous run"
+      }
+    }
+  },
+  "history": {
+    "title": "Run history",
+    "empty": "No eval runs yet. Run all evals to see results here.",
+    "select": "Select run {when}",
+    "compare": "Compare",
+    "compareHint": "Select two finished runs to compare.",
+    "columns": {
+      "select": "Select",
+      "ranAt": "Ran at",
+      "agentVersion": "Agent",
+      "model": "Model",
+      "datasetVersion": "Eval set",
+      "recall": "Recall",
+      "precision": "Precision",
+      "citation": "Citation",
+      "invalidCitations": "Invalid citations",
+      "passed": "Passed",
+      "errored": "Errored",
+      "cost": "Cost",
+      "status": "Status"
+    },
+    "erroredCount": "{count} errored"
+  },
+  "compare": {
+    "title": "v{base} → v{head}",
+    "subtitle": "{agent}",
+    "loading": "Loading comparison…",
+    "loadError": "Could not load the comparison.",
+    "differentDatasets": "Different eval sets (d{base} vs d{head}) — deltas are not like for like",
+    "cards": {
+      "recall": "Recall",
+      "precision": "Precision",
+      "citationAccuracy": "Citation accuracy",
+      "cost": "Cost",
+      "change": "{old} → {new}"
+    },
+    "cases": {
+      "title": "Cases",
+      "fixed": "Fixed ({count})",
+      "regressed": "Regressed ({count})",
+      "none": "none",
+      "unchanged": "{pass} unchanged passing, {fail} unchanged failing",
+      "oneSide": "{onlyBase} only in the old run, {onlyHead} only in the new run"
+    },
+    "config": {
+      "title": "Config",
+      "model": "Model",
+      "provider": "Provider",
+      "dataset": "Eval set",
+      "cost": "Cost",
+      "skills": "Skills",
+      "noSkills": "no skills",
+      "differs": "differs",
+      "old": "Old",
+      "new": "New"
+    },
+    "prompt": {
+      "title": "System prompt",
+      "legend": "v{base} (old) · v{head} (new)",
+      "noChange": "No prompt change",
+      "added": "added line",
+      "removed": "removed line"
+    }
+  },
+  "dashboard": {
+    "title": "Eval Dashboard",
+    "subtitle": "Regression harness across all reviewer agents · pick an agent to see its runs.",
+    "breadcrumb": "Skills Lab",
+    "loadError": "Could not load the eval dashboard.",
+    "empty": {
+      "title": "No eval runs yet",
+      "body": "Turn findings on a PR into eval cases, or write one in an agent's Evals tab, then run the evals."
+    },
+    "agents": {
+      "title": "Agents",
+      "lastRun": "Last run v{version} · {date} · {passed}/{total} pass",
+      "neverRun": "Never run",
+      "cases": "{count, plural, one {# case} other {# cases}} · d{version}",
+      "stale": "Stale",
+      "staleHint": "Config or eval set changed since the last run",
+      "open": "Open Evals of {name}",
+      "running": "Run in progress"
+    },
+    "recent": {
+      "title": "Recent eval runs · all agents",
+      "empty": "No eval runs yet.",
+      "columns": {
+        "agent": "Agent",
+        "date": "Date",
+        "agentVersion": "Agent version",
+        "recall": "Recall",
+        "precision": "Precision",
+        "citation": "Citation",
+        "passed": "Passed"
+      }
+    },
+    "columns": {
+      "agent": "Agent",
+      "model": "Model",
+      "lastRun": "Last run",
       "recall": "Recall",
       "precision": "Precision",
       "citation": "Citation"
     },
-    "table": {
-      "ranAt": "Ran at",
-      "recall": "Recall",
-      "precision": "Precision",
-      "citation": "Citation",
-      "pass": "Pass",
-      "cost": "Cost"
-    },
-    "pass": "pass",
-    "fail": "fail"
+    "runAll": {
+      "button": "Run all agents ({count})",
+      "noneHint": "Add eval cases to an agent first (Turn into eval case on a finding, or New eval case in its Evals tab).",
+      "started": "Started {started, plural, one {# eval run} other {# eval runs}}{active, plural, =0 {} other { · # already running}}.",
+      "partial": "Started {started}, {failed} failed: {error}",
+      "failed": "Could not start the eval runs."
+    }
   },
-  "caseEditor": {
-    "newCase": "New eval case",
-    "caseTitle": "Eval case · {name}",
-    "runCase": "Run case",
-    "running": "Running…",
-    "save": "Save",
-    "saving": "Saving…",
-    "nameLabel": "Name",
-    "namePlaceholder": "stripe-key-leak",
-    "inputLabel": "Input",
-    "tabs": {
-      "diff": "Diff",
-      "prMeta": "PR meta"
-    },
-    "diffPlaceholder": "--- a/src/config.ts\n+++ b/src/config.ts\n@@ -10,6 +10,7 @@\n+  stripeKey: \"sk_live_...\"",
-    "titleLabel": "Title",
-    "titlePlaceholder": "Add Stripe integration",
-    "bodyLabel": "Body",
-    "bodyPlaceholder": "Wire up payments via Stripe SDK.",
-    "preview": "Preview",
-    "expectedOutput": "Expected output",
-    "validJson": "valid JSON",
-    "invalidJson": "invalid JSON",
-    "lastRunPassed": "Last run passed",
-    "lastRunFailed": "Last run failed",
-    "resultSummary": "recall {recall}% · precision {precision}% · citation {citation}% · {duration}s"
-  },
-  "evalsTab": {
-    "metricsTitle": "Eval metrics",
-    "metricsSubtitle": "Recall / Precision / Citation for this agent's eval cases",
-    "casesHeading": "Eval cases",
-    "newCase": "New case",
-    "loadingCases": "Loading cases…",
-    "emptyCases": "No eval cases yet. Create one to assert this agent's expected findings on a sample diff.",
-    "neverRun": "never run",
-    "passed": "passed",
-    "failed": "failed",
-    "recallSuffix": " · recall {recall}%",
-    "run": "Run",
-    "running": "Running…",
-    "edit": "Edit",
-    "delete": "Delete"
-  },
-  "page": {
-    "crumbSkillsLab": "Skills Lab",
-    "crumbEvalDashboard": "Eval Dashboard",
-    "crumbAgents": "Agents",
-    "crumbEvals": "Evals",
-    "crumbNewCase": "New case",
-    "crumbEvalCase": "Eval case"
+  "errors": {
+    "generic": "Something went wrong. Try again.",
+    "network": "Cannot reach the DevDigest engine.",
+    "eval_case_head_changed": "The PR head moved since this draft was loaded.",
+    "eval_case_exists": "This finding is already in the eval set.",
+    "eval_case_too_large": "The input is over the size limit.",
+    "eval_case_invalid": "The case is not valid.",
+    "eval_expectations_overlap": "A must find and a must not flag expectation overlap.",
+    "eval_confirmation_required": "Confirm the must not flag expectation.",
+    "eval_finding_undecided": "Accept or dismiss the finding first."
   }
 }
