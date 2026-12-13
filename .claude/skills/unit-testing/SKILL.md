@@ -31,6 +31,18 @@ afterEach(() => vi.useRealTimers());
 - Advance time explicitly (`vi.advanceTimersByTime`, `await vi.advanceTimersByTimeAsync`), never with real `setTimeout` waits or `sleep`.
 - Use an ISO timestamp with `Z`, so the result does not depend on the machine's time zone.
 - A time threshold (`>= 7 days`, `> 30s`, a TTL) is pinned from both sides against the frozen clock: one case exactly at the limit and one just short of it (1 ms or 1 unit less). "1 day old" does not test a 7-day limit; `>=` turning into `>` must make a test fail.
+  ```ts
+  // isTokenExpired: expired when age >= TOKEN_TTL_MS (frozen clock from the block above)
+  const NOW = new Date('2026-01-15T10:00:00Z').getTime();
+  it('expires exactly at the TTL', () => {
+    // a token exactly TOKEN_TTL_MS old is expired (pins >=)
+    expect(isTokenExpired({ issuedAt: new Date(NOW - TOKEN_TTL_MS) })).toBe(true);
+  });
+  it('is still valid 1 ms before the TTL', () => {
+    // a token 1 ms younger than the TTL is not expired
+    expect(isTokenExpired({ issuedAt: new Date(NOW - TOKEN_TTL_MS + 1) })).toBe(false);
+  });
+  ```
 - If the code accepts a `now` / clock parameter, pass a fixed value instead of faking timers.
 - With RTL + fake timers: `userEvent.setup({ advanceTimers: vi.advanceTimersByTime })`.
 

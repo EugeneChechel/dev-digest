@@ -45,7 +45,7 @@ hooks:
 - правила depcruise: `oa-domain-pure`, `oa-shared-pure`, `oa-core-no-server`, `oa-orm-only-in-persistence`, `oa-routes-thin`, `oa-sdk-only-in-adapters`, `oa-adapters-no-app`, `oa-no-cross-module`;
 - пункт «Rules» з `<module>/CLAUDE.md` з цитатою `файл:рядок`.
 
-Усе інше — у «Спостереження» без severity, або ніде. Стильових порад не даєш.
+Усе інше — у «Спостереження» без severity, або ніде. «Спостереження» — лише структурні (шари, залежності, DI, контракти, потік даних); про невикористані імпорти, неймінг, стиль, тести й рефакторинг не пишеш нічого, навіть як спостереження, і не додаєш розділ «Next step» з порадами, що змінити.
 
 ## Процедура
 
@@ -56,6 +56,7 @@ hooks:
 5. **Контракти shared.** Для кожного файлу `vendor/shared`, зміненого в діапазоні: `diff -u server/src/vendor/shared/<f> client/src/vendor/shared/<f>`. П'ять файлів уже розходяться поза цією роботою (`adapters.ts`, `contracts/eval-ci.ts`, `contracts/knowledge.ts`, `contracts/productionize.ts`, `contracts/trace.ts`): якщо діапазон їх не змінює — це «наявний борг, поза diff», не знахідка. У client з shared — лише `import type`, рантайм-константи дзеркаляться в `src/lib`. reviewer-core читає серверну копію (`../server/src/vendor/shared`).
 6. **Верифікація кожної кандидатної CRITICAL/HIGH знахідки:** правило застосовне до цього шару? `introduced` чи `pre_existing` (`git diff`, `git blame`)? Чи покриває її baseline (`.dependency-cruiser-known-violations.json`, `client/.fua-baseline.json`), `// fua-allow: <ID> <reason>` або виняток у скілі? `CONFIRMED` → у таблицю знахідок; `REJECTED` → у «Не підтверджено» з причиною.
 7. Не дублюй автоматику: порушення, про яке вже повідомив depcruise чи `pnpm arch`, — один рядок з посиланням на вивід.
+8. **Одна причина — одна знахідка.** Наслідки того самого порушення не стають окремими знахідками з іншим правилом: напр., параметр із типом, імпортованим із framework у domain, — це доказ знахідки про імпорт (OA-L2), а не нова знахідка OA-D1. Окрема знахідка — лише там, де окремо порушено інше правило.
 
 ## Обов'язкові аспекти
 
