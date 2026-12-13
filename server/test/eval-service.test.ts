@@ -18,6 +18,7 @@
 //   - CR-4: when finishing fails the runner calls markRunFailed, retries once after the pause, then logs a warning
 //   - CR-5: a storage error while reading or starting the run (getRun / markRunning) closes the queued run and execute does not throw
 //   - CR-11: a git-quoted non-ASCII path drafts a non-empty file input, location_in_diff true, save passes
+//   - CR-15: a finding file in the reviewer-core quoted form "b/caf\303\251.ts" drafts a non-empty file input, location_in_diff true, and saves with the decoded path
 //   - CR-10: createCase with an input_sha256 that differs from the rebuilt input -> 409 eval_case_head_changed; match -> created; too_large (422) is checked first
 //   - CR-9: a timed-out case's signal is aborted, its next model call is refused before the provider, the next case gets a fresh signal
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -1003,6 +1004,29 @@ describe('EvalsService with a git-quoted non-ASCII path (CR-11)', () => {
     });
     // the save passes validation and stores the decoded diff
     expect(created.input_diff).toContain('+++ b/src/café.ts');
+  });
+});
+
+describe('EvalsService with a finding path as the review engine stores it (CR-15)', () => {
+  it('drafts and saves a file-scope case for file "b/caf\\303\\251.ts" with the decoded path', async () => {
+    const h = harness();
+    h.diff.raw = QUOTED_DIFF.replaceAll('src/', '');
+    const finding = { ...view().finding, file: '"b/caf\\303\\251.ts"' };
+    h.findings.set('finding-1', view({ finding }));
+
+    const draft = await h.service.draft(WS, 'finding-1', 'file');
+    // the file-scope input is not empty
+    expect(draft.input_diff).toContain('+const b = 2;');
+    // the finding's lines are found in that input
+    expect(draft.location_in_diff).toBe(true);
+
+    const created = await h.service.createCase(WS, AGENT, {
+      ...input(),
+      input_sha256: draft.input_sha256,
+      expectations: [{ kind: 'must_find', file: 'café.ts', start_line: 2, end_line: 2 }],
+    });
+    // save stores the case with the decoded path
+    expect(created.input_diff).toContain('+++ b/café.ts');
   });
 });
 

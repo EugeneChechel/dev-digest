@@ -7,6 +7,8 @@
 //   - validateCase: an expectation spanning more than EVAL_MAX_LINE_SPAN lines is rejected on end_line (exactly the cap is accepted)
 //   - CR-11: git-quoted non-ASCII paths (octal escapes) are decoded: block found, location grounded, mixed header, ASCII unchanged
 //   - CR-14: header-looking lines inside a hunk stay byte for byte (and hash as raw); quoted paths decoding to \n / \t stay quoted; header state re-arms on the next diff --git
+//   - CR-15: decodeFindingPath strips quotes, decodes octal and the b/ prefix; unquoted and control-char paths unchanged
+//   - CR-16: fileDiffBlock matches the exact file (z.ts vs a b/z.ts, both orders), finds deleted and renamed files
 //   - findOverlap: must_find and must_not_flag on shared lines of one file
 //   - evalTaskLine: PR title is whitespace-collapsed and capped
 //   - labelCases / metricDeltas / sameDataset: compare labels, null-safe deltas, dataset identity
@@ -18,6 +20,7 @@ import { createHash } from 'node:crypto';
 import { describe, it, expect } from 'vitest';
 import type { EvalRunSummary } from '@devdigest/shared';
 import {
+  decodeFindingPath,
   draftName,
   evalTaskLine,
   fileDiffBlock,
@@ -468,5 +471,63 @@ describe('normalizeDiffPaths header state (CR-14)', () => {
     expect(out).not.toContain('\\303');
     // the second file's block is found by its decoded name
     expect(fileDiffBlock(raw, 'src/naïve.ts')).toContain('+d');
+  });
+});
+
+describe('decodeFindingPath (CR-15)', () => {
+  it('decodes the quoted path the review engine leaves on a finding and drops the b/ prefix', () => {
+    // quotes, octal escapes and the b/ prefix are removed
+    expect(decodeFindingPath('"b/caf\\303\\251.ts"')).toBe('café.ts');
+  });
+
+  it('leaves unquoted paths and paths decoding to control characters as they are', () => {
+    // a plain path is untouched, even with a b/ lookalike
+    expect(decodeFindingPath('b/src/a.ts')).toBe('b/src/a.ts');
+    // a path with an encoded newline would corrupt headers, so it stays quoted
+    expect(decodeFindingPath('"b/a\\nb.ts"')).toBe('"b/a\\nb.ts"');
+  });
+});
+
+describe('fileDiffBlock exact file match (CR-16)', () => {
+  const hunk = ['@@ -1,1 +1,2 @@', ' x', '+y'];
+  const block = (name: string, mark: string) => [
+    `diff --git a/${name} b/${name}`,
+    `--- a/${name}`,
+    `+++ b/${name}`,
+    ...hunk,
+    `+${mark}`,
+  ];
+
+  it('returns the z.ts block, not the a b/z.ts block, in both orders', () => {
+    const tricky = block('a b/z.ts', 'TRICKY');
+    const plain = block('z.ts', 'PLAIN');
+    for (const order of [[tricky, plain], [plain, tricky]]) {
+      const raw = order.flat().join('\n') + '\n';
+      const out = fileDiffBlock(raw, 'z.ts');
+      // the block of z.ts itself is returned
+      expect(out).toContain('+PLAIN');
+      // the block of the file whose name ends with b/z.ts is not
+      expect(out).not.toContain('TRICKY');
+    }
+  });
+
+  it('finds a deleted file by its old path and a renamed file by its new path', () => {
+    const raw = [
+      'diff --git a/gone.ts b/gone.ts',
+      'deleted file mode 100644',
+      '--- a/gone.ts',
+      '+++ /dev/null',
+      '@@ -1,1 +0,0 @@',
+      '-old',
+      'diff --git a/before.ts b/after.ts',
+      'similarity index 90%',
+      'rename from before.ts',
+      'rename to after.ts',
+      '',
+    ].join('\n');
+    // the deleted file's block is found
+    expect(fileDiffBlock(raw, 'gone.ts')).toContain('-old');
+    // the renamed file is found by its new name
+    expect(fileDiffBlock(raw, 'after.ts')).toContain('rename to after.ts');
   });
 });

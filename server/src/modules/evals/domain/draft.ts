@@ -66,6 +66,18 @@ function unquoteCPath(inner: string): string {
   return Buffer.from(bytes).toString('utf8');
 }
 
+/**
+ * A finding's file as the review engine's diff parser leaves it: a git C-quoted path
+ * (`"b/caf\303\251.ts"`, quotes and `b/` prefix kept) is decoded to the plain path
+ * (`café.ts`). Paths that are not quoted, or decode to control characters, stay as they are.
+ */
+export function decodeFindingPath(file: string): string {
+  if (file.length < 2 || !file.startsWith('"') || !file.endsWith('"')) return file;
+  const decoded = unquoteCPath(file.slice(1, -1));
+  if (CONTROL_CHARS.test(decoded)) return file;
+  return decoded.replace(/^b\//, '');
+}
+
 /** A decoded path with control characters (`\n`, `\t`, `\0`…) would corrupt the header, so it stays quoted. */
 const CONTROL_CHARS = /[\u0000-\u001f\u007f]/;
 
@@ -104,24 +116,55 @@ export function normalizeDiffPaths(raw: string): string {
     .join('\n');
 }
 
+/** The file a `diff --git` block is about: `+++ b/X`, else `--- a/X` (deleted), else `rename to X`, else an `a/X b/X` header. */
+function blockPath(block: string[]): string | null {
+  let minus: string | null = null;
+  let rename: string | null = null;
+  for (let i = 1; i < block.length; i++) {
+    const line = block[i]!;
+    if (line.startsWith('@@')) break;
+    if (line.startsWith('+++ ')) {
+      const p = line.slice(4).split('\t')[0]!;
+      if (p !== '/dev/null') return p.replace(/^b\//, '');
+    } else if (line.startsWith('--- ')) {
+      const p = line.slice(4).split('\t')[0]!;
+      if (p !== '/dev/null') minus = p.replace(/^a\//, '');
+    } else if (line.startsWith('rename to ')) {
+      rename = line.slice('rename to '.length);
+    }
+  }
+  if (minus !== null) return minus;
+  if (rename !== null) return rename;
+  const rest = block[0]!.slice('diff --git '.length);
+  const half = (rest.length - 1) / 2;
+  if (Number.isInteger(half) && rest[half] === ' ' && rest.startsWith('a/') && rest.slice(half + 1).startsWith('b/')) {
+    const a = rest.slice(2, half);
+    if (a === rest.slice(half + 3)) return a;
+  }
+  return null;
+}
+
 /**
- * The part of a raw unified diff that belongs to `path`: from its
- * `diff --git a/… b/<path>` header up to the next `diff --git` header.
- * Quoted (non-ASCII) paths are matched by their decoded form.
+ * The part of a raw unified diff that belongs to `path`: the `diff --git` block whose
+ * own file (new path; old path for a deletion) is exactly `path`, up to the next
+ * `diff --git` header. Quoted (non-ASCII) paths are matched by their decoded form.
  * Empty string when the file is not in the diff.
  */
 export function fileDiffBlock(raw: string, path: string): string {
   const lines = normalizeDiffPaths(raw).split('\n');
-  const suffix = ` b/${path}`;
-  const start = lines.findIndex((l) => l.startsWith('diff --git ') && l.endsWith(suffix));
-  if (start < 0) return '';
+  let start = -1;
   let end = lines.length;
-  for (let i = start + 1; i < lines.length; i++) {
-    if (lines[i]!.startsWith('diff --git ')) {
+  for (let i = 0; i < lines.length; i++) {
+    if (!lines[i]!.startsWith('diff --git ')) continue;
+    if (start >= 0) {
       end = i;
       break;
     }
+    let j = i + 1;
+    while (j < lines.length && !lines[j]!.startsWith('diff --git ')) j++;
+    if (blockPath(lines.slice(i, j)) === path) start = i;
   }
+  if (start < 0) return '';
   const block = lines.slice(start, end).join('\n');
   return block.endsWith('\n') ? block : `${block}\n`;
 }

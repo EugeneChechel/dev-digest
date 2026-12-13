@@ -25,6 +25,7 @@ import {
 import { labelCases, metricDeltas, sameDataset } from './domain/compare.js';
 import { toCaseResult, toEvalCaseDto, toRunSummary } from './domain/dto.js';
 import {
+  decodeFindingPath,
   draftName,
   inputBytes,
   locationInDiff,
@@ -365,7 +366,9 @@ export class EvalsService {
     if (view.decision === 'undecided') {
       throw new AppError('eval_finding_undecided', 'Accept or dismiss the finding first.', 422);
     }
-    return view as Decided;
+    // The engine's diff parser keeps a non-ASCII path C-quoted (`"b/caf\303\251.ts"`): decode it once here.
+    const finding = { ...view.finding, file: decodeFindingPath(view.finding.file) };
+    return { ...view, finding } as Decided;
   }
 
   private async requireCase(workspaceId: string, id: string): Promise<EvalCaseRecord> {

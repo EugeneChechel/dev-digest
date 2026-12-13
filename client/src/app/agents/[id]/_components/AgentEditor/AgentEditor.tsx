@@ -21,7 +21,7 @@ export function AgentEditor({ agent, tab, onTab }: { agent: Agent; tab: string; 
         <Tabs tabs={tabs} value={tab} onChange={onTab} pad="0 24px" />
       </div>
       <div style={s.body}>
-        {tab === "skills" ? <SkillsTab agent={agent} /> : tab === "evals" ? <EvalsTab agent={agent} /> : <ConfigTab agent={agent} />}
+        {tab === "skills" ? <SkillsTab agent={agent} /> : tab === "evals" ? <EvalsTab key={agent.id} agent={agent} /> : <ConfigTab agent={agent} />}
       </div>
     </div>
   );
