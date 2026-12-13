@@ -51,11 +51,27 @@ async function judgeText(prompt: string, model: string): Promise<string> {
   }
 }
 
+/**
+ * A malformed verdict is infrastructure too: the judge quotes code as evidence and sometimes leaves
+ * a `"` unescaped, so JSON.parse throws. Ask again (the verdict itself is independent per call)
+ * instead of failing a case whose OUTPUT was never actually judged.
+ */
+const JUDGE_PARSE_ATTEMPTS = 3;
+
 /** Judge an output against a list of practices. Model defaults to the stronger judge family. */
 export async function llmJudge(output: string, practices: string[], model = EVAL_JUDGE_MODEL): Promise<Verdict> {
   const listed = practices.map((p, i) => `${i + 1}. ${p}`).join("\n");
-  const prompt = `${JUDGE_RUBRIC}\n\n## PRACTICES\n${listed}\n\n## OUTPUT\n${output}\n\nReturn the JSON now.`;
-  const results = parseVerdict(await judgeText(prompt, model));
+  const prompt =
+    `${JUDGE_RUBRIC}\nEscape every double quote inside evidence as \\" so the JSON stays valid.` +
+    `\n\n## PRACTICES\n${listed}\n\n## OUTPUT\n${output}\n\nReturn the JSON now.`;
+  let results: Verdict["results"] | undefined;
+  for (let attempt = 1; !results; attempt++) {
+    try {
+      results = parseVerdict(await judgeText(prompt, model));
+    } catch (err) {
+      if (attempt >= JUDGE_PARSE_ATTEMPTS) throw err;
+    }
+  }
   const total = results.length || 1;
   const passed = results.filter((r) => r.passed).length;
   return { results, passed, total, score: passed / total };

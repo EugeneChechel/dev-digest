@@ -12,11 +12,11 @@ metadata:
 
 Turns the repo's dependency facts into **one report with a fixed shape**, so a developer can scan it in a minute and act on it. The facts come from a script; your job is to verify the candidates, rank them and say exactly what to change.
 
-The report is the whole output. Its five sections, their order and their tables are a contract: developers and the eval suite (`evals/skills/dependency-checker/`) rely on them.
+For a full report, the report is the whole output: its five sections, their order and their tables are a contract that developers and the eval suite (`evals/skills/dependency-checker/`) rely on. A narrow question gets the focused answer instead (below).
 
 **Pick the shape from the question:**
-- **Full report** (the template below, all five sections): the user asks to check, audit, analyse, map or clean up the dependencies, wants a report or a diagram, or asks what to fix first. When in doubt, use this.
-- **Focused answer**: the user asks one narrow question about one package or one dependency ("is `moment` still used?", "why is client's node_modules so big?", "which zod does reviewer-core get?"). Answer it in a few lines with the evidence (files, versions, sizes), then a findings table (`# | Finding | Where | Evidence | Fix`, tier in `#`) for only what bears on the question. No graph, no Scope or Size sections unless the question is about size. End with one line offering the full report.
+- **Full report** (the template below, all five sections): the user asks to check, audit, analyse, map or clean up the dependencies, wants a report or a diagram, or asks what to fix first. When a request is broad but vague, use this.
+- **Focused answer**: the user asks one narrow question about one package or one dependency ("is `moment` still used?", "why is client's node_modules so big?", "which zod does reviewer-core get?"). Answer it in a few lines with the evidence (files, versions, sizes), then a findings table (`# | Finding | Where | Evidence | Fix`, tier in `#`) for only what bears on the question. No graph, no Scope or Size sections unless the question is about size. When the answer is "remove it", name the last check before removal: grep for a dynamic `import()` / `require()` of it and its CLI use in scripts and workflows, then run the package's typecheck and tests. End with one line offering the full report. A question phrased as "quick question", "is X still used?" or "can I drop X?" is always narrow, even when the full script output is attached.
 
 ## Repo facts you must get right
 
