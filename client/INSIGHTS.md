@@ -16,6 +16,7 @@ Never edit or delete entries in a session; supersede with a new dated entry. Pru
 - **2026-12-10 · scratchpad build copy with symlinked node_modules fails typecheck on src/test/blast-harness.tsx** → TS2742 'inferred type cannot be named' because @testing-library/dom resolves outside the copy → ALWAYS delete src/test and *.test.* from the copy before `pnpm build` (compile is otherwise green). Also vendored `Button` is not ref-forwarding, so wrap it in a span ref to restore focus. _(evidence: src/test/blast-harness.tsx, src/vendor/ui/primitives/Button.tsx)_
 - **2026-12-10 · cancelQueries in onMutate strands a polled page** → it also cancels refetches started by invalidateQueries and nothing restarts them (refetchOnWindowFocus is off), so the list stays stale → ALWAYS pair it with invalidateQueries in onSettled. _(evidence: client/src/lib/hooks/conventions.ts `useUpdateCandidate`)_
 - **2026-12-13 · Local state under a dynamic `[id]` page survives an id change** → when the next entity is already cached the page swaps props without remounting, so state like a started run id leaks to the other agent → ALWAYS give per-entity stateful children `key={entity.id}`. _(evidence: client/src/app/agents/[id]/_components/AgentEditor/AgentEditor.tsx `EvalsTab`)_
+- **2026-12-13 · A react-query hook at the top of a FindingCard child breaks every card test** → FindingCard.test renders without a QueryClientProvider, so calling useFindingAction in EvalCaseAction for all findings failed 3 unrelated smoke tests → ALWAYS put mutation hooks of an on-demand UI (chooser, modal) in the sub-component that only mounts when opened. _(evidence: client/src/app/repos/[repoId]/pulls/[number]/_components/FindingCard/_components/EvalCaseAction/EvalCaseAction.tsx `ExpectationChooser`)_
 
 ## Codebase Patterns
 - **`@devdigest/shared` is a vendored copy** (`src/vendor/shared`) that has drifted from `server/src/vendor/shared` → contract changes need both copies updated.
@@ -49,5 +50,6 @@ Never edit or delete entries in a session; supersede with a new dated entry. Pru
 - **2026-12-05** · L05 spec-creator agent (two-phase, spec-writer hook) + all M1–M4 specs migrated to the SPEC-NN / EARS template.
 - **2026-12-10** · L02 Conventions Extractor (SPEC-19/20): conventions page, scan, accept/reject, skill from accepted; two fix rounds.
 - **2026-12-13** · /run-plan eval-pipeline: EvalsTab keyed by agent id after a state leak between agents.
+- **2026-12-13** · L06 follow-up: Turn into eval case on every finding, Case Editor (manual mode), EvalTrendChart, Run all agents; push-gate hook.
 
 ## Open Questions
