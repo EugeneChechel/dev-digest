@@ -1,6 +1,6 @@
 # Spec: Eval Pipeline (client)
 Spec ID: SPEC-22
-Status: approved
+Status: implemented
 Supersedes: —
 Milestone: M6 · Related: SPEC-21 ([specs/server/M6-eval-pipeline.md](../server/M6-eval-pipeline.md)), SPEC-05 ([specs/client/M2-skills.md](M2-skills.md)), SPEC-02 ([specs/client/M1-run-cost-badge.md](M1-run-cost-badge.md)) · Design: `screen_agents.jsx` (EvalsTab, artboard "Agent Editor · Evals"), `components2.jsx` (EvalCaseRow), `screen_cizruns.jsx` (artboard "Eval Case Editor (N3)"), `screen_skills.jsx` (ScreenEval), `chrome.jsx` (SKILLS LAB nav), `findings.jsx` (FindingCard); L06 task PDF (Compare modal "v6 → v7", agent Evals tab, Eval Dashboard, agent drill-down)
 
