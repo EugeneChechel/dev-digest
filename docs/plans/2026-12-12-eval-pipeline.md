@@ -1,5 +1,5 @@
 # Development Plan: M6 Eval Pipeline (L06): eval cases з findings, frozen-snapshot runs, mechanical scoring, compare, dashboard
-Статус: approved · Дата: 2026-12-12 · Модулі: server, client (shared — обидві копії) · Spec: `specs/server/M6-eval-pipeline.md` (SPEC-21, approved), `specs/client/M6-eval-pipeline.md` (SPEC-22, approved) · Режим: multi-agent (обрав користувач 2026-12-12)
+Статус: implemented · Дата: 2026-12-12 · Модулі: server, client (shared — обидві копії) · Spec: `specs/server/M6-eval-pipeline.md` (SPEC-21, approved), `specs/client/M6-eval-pipeline.md` (SPEC-22, approved) · Режим: multi-agent (обрав користувач 2026-12-12)
 
 ## 1. Мета і Definition of Done
 - Мета: accepted/dismissed findings стають eval cases (`must_find` / `must_not_flag`) із замороженим diff; агент проганяється на snapshot своїх cases і config; оцінювання механічне, без моделі; є історія, compare і dashboard; усе доводить одна герметична команда `cd server && pnpm verify:l06`.

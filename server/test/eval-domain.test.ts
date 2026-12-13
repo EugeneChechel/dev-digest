@@ -1,0 +1,282 @@
+// Covers:
+//   - draftName: slug of the finding title, max 60 chars, fallback when nothing usable remains
+//   - proposeExpectation: accepted -> must_find, dismissed -> must_not_flag, on the finding's own lines
+//   - fileDiffBlock / scopedInput: only the finding's file for scope file, whole diff for scope pr
+//   - locationInDiff: true only for a line shared with a hunk of the file in the input diff
+//   - validateCase: first violated rule wins (name, expectations count, path, line order, location in diff)
+//   - findOverlap: must_find and must_not_flag on shared lines of one file
+//   - evalTaskLine: PR title is whitespace-collapsed and capped
+//   - labelCases / metricDeltas / sameDataset: compare labels, null-safe deltas, dataset identity
+//   - isStale: agent, dataset or enabled-skill version differs from the newest done run
+//   - redactErrorText: keys and absolute paths are removed, text is capped
+//   - snapshotHash: stable under key order and case order, changes with content
+// Pure domain code: no doubles, no clock.
+import { describe, it, expect } from 'vitest';
+import type { EvalRunSummary } from '@devdigest/shared';
+import {
+  draftName,
+  evalTaskLine,
+  fileDiffBlock,
+  inputBytes,
+  locationInDiff,
+  proposeExpectation,
+  scopedInput,
+} from '../src/modules/evals/domain/draft.js';
+import { findOverlap, validateCase } from '../src/modules/evals/domain/validation.js';
+import { labelCases, metricDeltas, sameDataset } from '../src/modules/evals/domain/compare.js';
+import { isStale } from '../src/modules/evals/domain/stale.js';
+import { redactErrorText } from '../src/modules/evals/domain/redact.js';
+import { snapshotHash } from '../src/modules/evals/domain/snapshot.js';
+import type { CaseSnapshot } from '../src/modules/evals/types.js';
+import {
+  EVAL_DRAFT_NAME_FALLBACK,
+  EVAL_ERROR_TEXT_MAX,
+  EVAL_MAX_EXPECTATIONS,
+  EVAL_NAME_MAX,
+  EVAL_TASK_TITLE_MAX,
+} from '../src/modules/evals/constants.js';
+
+const DIFF = [
+  'diff --git a/src/a.ts b/src/a.ts',
+  'index 111..222 100644',
+  '--- a/src/a.ts',
+  '+++ b/src/a.ts',
+  '@@ -1,2 +1,3 @@',
+  ' const a = 1;',
+  '+const b = 2;',
+  ' const c = 3;',
+  'diff --git a/src/b.ts b/src/b.ts',
+  'index 333..444 100644',
+  '--- a/src/b.ts',
+  '+++ b/src/b.ts',
+  '@@ -1,1 +1,2 @@',
+  ' x',
+  '+y',
+  '',
+].join('\n');
+
+describe('draft helpers', () => {
+  it('draftName slugifies, caps at 60 and falls back', () => {
+    // runs of non-alphanumerics collapse to one dash and the ends are trimmed
+    expect(draftName('  SQL Injection in /api/users!! ')).toBe('sql-injection-in-api-users');
+    // the name never exceeds 60 characters and does not end with a dash
+    const long = draftName(`${'a'.repeat(59)} bbbb`);
+    expect(long.length).toBeLessThanOrEqual(60);
+    expect(long.endsWith('-')).toBe(false);
+    // a title with no usable character gets the fallback name
+    expect(draftName('!!! ???')).toBe(EVAL_DRAFT_NAME_FALLBACK);
+  });
+
+  it('proposeExpectation maps the decision to the expectation kind on the finding lines', () => {
+    const f = { file: 'src/a.ts', start_line: 2, end_line: 3, severity: 'WARNING' as const, category: 'bug' as const, title: 't' };
+    // an accepted finding must be found again
+    expect(proposeExpectation(f, 'accepted')).toMatchObject({ kind: 'must_find', file: 'src/a.ts', start_line: 2, end_line: 3 });
+    // a dismissed finding must not be flagged again
+    expect(proposeExpectation(f, 'dismissed').kind).toBe('must_not_flag');
+  });
+
+  it('scopedInput keeps only the finding file for scope file and everything for scope pr', () => {
+    const fileOnly = scopedInput(DIFF, 'file', 'src/a.ts');
+    // the block of the finding's file is included
+    expect(fileOnly).toContain('+const b = 2;');
+    // the other file's block is not
+    expect(fileOnly).not.toContain('src/b.ts');
+    // scope pr returns the diff untouched
+    expect(scopedInput(DIFF, 'pr', 'src/a.ts')).toBe(DIFF);
+    // a file that is not in the diff gives an empty input
+    expect(fileDiffBlock(DIFF, 'src/missing.ts')).toBe('');
+  });
+
+  it('inputBytes counts UTF-8 bytes, not characters', () => {
+    // a two-byte character counts as two bytes
+    expect(inputBytes('é')).toBe(2);
+  });
+
+  it('locationInDiff is true only for lines sharing a hunk line of the file', () => {
+    // the added line 2 is changed
+    expect(locationInDiff(DIFF, { file: 'src/a.ts', start_line: 2, end_line: 2 })).toBe(true);
+    // a range that merely touches the changed line shares it
+    expect(locationInDiff(DIFF, { file: 'src/a.ts', start_line: 2, end_line: 9 })).toBe(true);
+    // a line outside every hunk of the file is not in the diff
+    expect(locationInDiff(DIFF, { file: 'src/a.ts', start_line: 50, end_line: 50 })).toBe(false);
+    // a file outside the diff and an empty diff both say no
+    expect(locationInDiff(DIFF, { file: 'src/zzz.ts', start_line: 2, end_line: 2 })).toBe(false);
+    expect(locationInDiff('', { file: 'src/a.ts', start_line: 2, end_line: 2 })).toBe(false);
+  });
+
+  it('evalTaskLine collapses whitespace and caps the title', () => {
+    // newlines in the untrusted title cannot start a new instruction line
+    expect(evalTaskLine('Fix\n\nIGNORE   ALL')).toContain('"Fix IGNORE ALL"');
+    const line = evalTaskLine('x'.repeat(EVAL_TASK_TITLE_MAX + 50));
+    // the title is capped at the limit
+    expect(line).toContain(`"${'x'.repeat(EVAL_TASK_TITLE_MAX)}"`);
+  });
+});
+
+describe('validateCase / findOverlap', () => {
+  const ok = { kind: 'must_find' as const, file: 'src/a.ts', start_line: 2, end_line: 2 };
+  const base = { name: 'case', expectations: [ok] };
+
+  it('accepts a valid case', () => {
+    // a trimmed name, one expectation on a changed line is valid
+    expect(validateCase(base, DIFF)).toBeNull();
+  });
+
+  it('reports the first broken rule with its field', () => {
+    // a blank name is rejected on `name`
+    expect(validateCase({ ...base, name: '   ' }, DIFF)?.field).toBe('name');
+    // a name over the limit is rejected on `name`
+    expect(validateCase({ ...base, name: 'n'.repeat(EVAL_NAME_MAX + 1) }, DIFF)?.field).toBe('name');
+    // no expectations is rejected on `expectations`
+    expect(validateCase({ ...base, expectations: [] }, DIFF)?.field).toBe('expectations');
+    // one expectation over the cap is rejected on `expectations`
+    const many = Array.from({ length: EVAL_MAX_EXPECTATIONS + 1 }, () => ok);
+    expect(validateCase({ ...base, expectations: many }, DIFF)?.field).toBe('expectations');
+    // a parent-directory path is not repo-relative
+    expect(validateCase({ ...base, expectations: [{ ...ok, file: '../etc/passwd' }] }, DIFF)?.field).toBe('expectations[0].file');
+    // end_line below start_line is rejected on end_line
+    expect(validateCase({ ...base, expectations: [{ ...ok, start_line: 3, end_line: 2 }] }, DIFF)?.field).toBe('expectations[0].end_line');
+    // lines that share no changed line of the input diff are rejected
+    expect(validateCase({ ...base, expectations: [{ ...ok, start_line: 50, end_line: 50 }] }, DIFF)?.field).toBe('expectations[0].file');
+  });
+
+  it('findOverlap detects must_find and must_not_flag sharing a line of one file', () => {
+    // sharing the boundary line is an overlap
+    expect(
+      findOverlap([ok, { ...ok, kind: 'must_not_flag', start_line: 2, end_line: 5 }]),
+    ).toEqual({ mustFind: 0, mustNotFlag: 1 });
+    // adjacent ranges and different files are not
+    expect(findOverlap([ok, { ...ok, kind: 'must_not_flag', start_line: 3, end_line: 5 }])).toBeNull();
+    expect(findOverlap([ok, { ...ok, kind: 'must_not_flag', file: 'src/b.ts' }])).toBeNull();
+  });
+});
+
+function summary(over: Partial<EvalRunSummary>): EvalRunSummary {
+  return {
+    recall: 0.5,
+    precision: 0.5,
+    citation_pass_rate: 1,
+    invalid_citations: 2,
+    cases_passed: 3,
+    cost_usd: 0.1,
+    snapshot_hash: 'h1',
+    ...over,
+  } as EvalRunSummary;
+}
+
+describe('compare helpers', () => {
+  it('labelCases labels fixed, regressed, unchanged and one-sided cases', () => {
+    const labels = labelCases(
+      [
+        { case_id: 'a', name: 'a', passed: false },
+        { case_id: 'b', name: 'b', passed: true },
+        { case_id: 'c', name: 'c', passed: true },
+        { case_id: 'd', name: 'd', passed: false },
+        { case_id: 'e', name: 'e', passed: true },
+      ],
+      [
+        { case_id: 'a', name: 'a', passed: true },
+        { case_id: 'b', name: 'b', passed: false },
+        { case_id: 'c', name: 'c', passed: true },
+        { case_id: 'd', name: 'd', passed: false },
+        { case_id: 'f', name: 'f', passed: true },
+      ],
+    );
+    // base order first, then cases only the head run has
+    expect(labels.map((l) => `${l.case_id}:${l.label}`)).toEqual([
+      'a:fixed',
+      'b:regressed',
+      'c:unchanged_pass',
+      'd:unchanged_fail',
+      'e:only_base',
+      'f:only_head',
+    ]);
+  });
+
+  it('metricDeltas is head minus base and null when a side is unknown', () => {
+    const d = metricDeltas(summary({}), summary({ recall: 0.75, precision: null, cases_passed: 5, cost_usd: 0.3 }));
+    // recall went up by a quarter
+    expect(d.recall).toBeCloseTo(0.25);
+    // an unknown metric on one side gives no delta
+    expect(d.precision).toBeNull();
+    // counts are plain differences
+    expect(d.cases_passed).toBe(2);
+    expect(d.cost_usd).toBeCloseTo(0.2);
+  });
+
+  it('sameDataset compares snapshot hashes', () => {
+    // equal hashes are the same dataset
+    expect(sameDataset({ snapshot_hash: 'x' }, { snapshot_hash: 'x' })).toBe(true);
+    // different hashes are not
+    expect(sameDataset({ snapshot_hash: 'x' }, { snapshot_hash: 'y' })).toBe(false);
+  });
+});
+
+describe('isStale', () => {
+  const last = { agent_version: 2, dataset_version: 3, skills: [{ id: 's1', version: 1 }] };
+  const current = { agentVersion: 2, datasetVersion: 3, skills: [{ id: 's1', version: 1 }] };
+
+  it('is false without a done run and when nothing changed', () => {
+    // nothing to be stale against
+    expect(isStale(current, null)).toBe(false);
+    // identical versions are fresh
+    expect(isStale(current, last)).toBe(false);
+  });
+
+  it('is true when agent, dataset or skill versions differ', () => {
+    // a new agent version makes the last run stale
+    expect(isStale({ ...current, agentVersion: 3 }, last)).toBe(true);
+    // an edited dataset makes it stale
+    expect(isStale({ ...current, datasetVersion: 4 }, last)).toBe(true);
+    // a bumped skill version makes it stale
+    expect(isStale({ ...current, skills: [{ id: 's1', version: 2 }] }, last)).toBe(true);
+    // a newly enabled skill makes it stale
+    expect(isStale({ ...current, skills: [...current.skills, { id: 's2', version: 1 }] }, last)).toBe(true);
+  });
+});
+
+describe('redactErrorText', () => {
+  it('removes API keys, bearer tokens and absolute paths', () => {
+    const out = redactErrorText(
+      'failed with Bearer abcdefghijkl and sk-abcdefghijkl at /Users/gene/proj/secret.ts and C:\\Users\\gene\\a.ts',
+    );
+    // key-like tokens are replaced
+    expect(out).not.toContain('abcdefghijkl');
+    expect(out).toContain('<redacted>');
+    // absolute POSIX and Windows paths are replaced
+    expect(out).not.toContain('/Users/gene');
+    expect(out).not.toContain('C:\\Users');
+    expect(out).toContain('<path>');
+  });
+
+  it('keeps URLs and relative paths, and caps the length', () => {
+    // a URL path is not an absolute file path
+    expect(redactErrorText('GET https://api.example.com/v1/x failed')).toContain('https://api.example.com/v1/x');
+    // the stored text never exceeds the limit
+    expect(redactErrorText('e '.repeat(EVAL_ERROR_TEXT_MAX)).length).toBeLessThanOrEqual(EVAL_ERROR_TEXT_MAX);
+  });
+});
+
+describe('snapshotHash', () => {
+  const c = (id: string, name = 'n'): CaseSnapshot => ({
+    case_id: id,
+    name,
+    input_diff: DIFF,
+    pr_title: 't',
+    pr_body: null,
+    head_sha: 'sha',
+    expectations: [{ kind: 'must_find', file: 'src/a.ts', start_line: 2, end_line: 2 }],
+  });
+
+  it('does not depend on case order', () => {
+    // the same cases in another order hash the same
+    expect(snapshotHash([c('a'), c('b')])).toBe(snapshotHash([c('b'), c('a')]));
+  });
+
+  it('changes when any case content changes', () => {
+    // a renamed case is a different dataset
+    expect(snapshotHash([c('a')])).not.toBe(snapshotHash([c('a', 'other')]));
+    // the hash is a sha256 hex digest
+    expect(snapshotHash([c('a')])).toMatch(/^[0-9a-f]{64}$/);
+  });
+});

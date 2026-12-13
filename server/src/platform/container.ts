@@ -43,6 +43,10 @@ import { BriefRepository } from '../modules/brief/repository.js';
 import { BriefService } from '../modules/brief/service.js';
 import { extractClosingRefs, stripNonProse } from '../modules/intent/domain/refs.js';
 import { classifyFile } from '../modules/smart-diff/helpers.js';
+import { EvalsRepository } from '../modules/evals/repository.js';
+import { EvalsService } from '../modules/evals/service.js';
+import { EvalRunner } from '../modules/evals/runner.js';
+import { agentsEvalSource, reviewsFindingSource, reviewsPrDiffSource } from './eval-sources.js';
 // onion:module-imports (new-module.mjs inserts above this line)
 
 /** Minimal logger the container hands to services (Fastify's pino satisfies it). */
@@ -118,6 +122,9 @@ export class Container {
   private _blast?: BlastService;
   private _onboarding?: OnboardingService;
   private _brief?: BriefService;
+  private _evals?: EvalsService;
+  private _evalsStore?: EvalsRepository;
+  private _evalRunner?: EvalRunner;
   // onion:module-fields (new-module.mjs inserts above this line)
 
   constructor(
@@ -256,6 +263,48 @@ export class Container {
       resolveModel: (ws) => resolveFeatureModel(this, ws, 'conventions'),
       systemPrompt: () => loadPromptTemplate('conventions.system.md'),
       uow: this.uow,
+      log: this.log,
+    }));
+  }
+
+  /** Eval use cases (cases, frozen-snapshot runs, compare, dashboard), wired in the composition root (OA-C1). */
+  get evals(): EvalsService {
+    return (this._evals ??= new EvalsService({
+      store: this.evalsStore,
+      uow: this.uow,
+      findings: reviewsFindingSource(this.reviewRepo),
+      prDiff: reviewsPrDiffSource(this, this.reviewRepo),
+      agents: agentsEvalSource(this.agentsRepo),
+      providerReady: async (provider) => {
+        try {
+          await this.llm(provider);
+          return true;
+        } catch (err) {
+          if (err instanceof ConfigError) return false;
+          throw err;
+        }
+      },
+      schedule: ({ workspaceId, runId }) => {
+        void this.evalRunner.execute(workspaceId, runId).catch((err) => {
+          this.log.warn({ eval_run_id: runId, err: (err as Error).message }, 'evals: background run crashed');
+        });
+      },
+      now: () => new Date(),
+      log: this.log,
+    }));
+  }
+
+  private get evalsStore(): EvalsRepository {
+    return (this._evalsStore ??= new EvalsRepository(this.db));
+  }
+
+  /** Background executor of queued eval runs. */
+  private get evalRunner(): EvalRunner {
+    return (this._evalRunner ??= new EvalRunner({
+      store: this.evalsStore,
+      uow: this.uow,
+      llm: (p) => this.llm(p),
+      now: () => new Date(),
       log: this.log,
     }));
   }

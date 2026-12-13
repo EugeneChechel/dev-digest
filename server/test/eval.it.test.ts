@@ -1,0 +1,353 @@
+// Covers (real Postgres via Testcontainers; skipped without Docker):
+//   - migrations 0016/0017 create the eval tables and the routes work on them
+//   - draft -> create -> list: dataset version bumps, a second POST for the same finding is 409 eval_case_exists
+//   - validation: non-uuid ids are 422, invalid lines are 422 eval_case_invalid with the field, unknown ids are 404
+//   - GET /pulls/:id/reviews carries eval_case_id for a finding with a case and null otherwise
+//   - deleting the source finding keeps the case and nulls source_finding_id; deleting the agent removes its cases and runs
+//   - run: POST returns 202 queued, the background runner finishes it done with metrics; history, detail, dashboard, compare read it
+//   - editing a case after a run makes the dashboard row stale
+//   - a second POST while a run is active is 409 eval_run_active with that run's id (partial unique index)
+//   - a run left running when the server stops is failed on the next boot (reaper)
+//   - no key for the provider -> 400 no_api_key and no run row; no cases -> 422 eval_no_cases
+//   - POST eval-runs is capped at 5 per minute per workspace (rate limit active under development env)
+// The model is MockLLMProvider; GitHub is never reached. Real timers are used on purpose: the
+// runner is a background job on a real database, so polling replaces a frozen clock here.
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { randomUUID } from 'node:crypto';
+import { eq } from 'drizzle-orm';
+import type { FastifyInstance } from 'fastify';
+import { startPg, dockerAvailable, type PgFixture } from './helpers/pg.js';
+import { buildApp } from '../src/app.js';
+import { loadConfig } from '../src/platform/config.js';
+import { seed } from '../src/db/seed.js';
+import {
+  MockEmbedder,
+  MockGitClient,
+  MockGitHubClient,
+  MockLLMProvider,
+  MockSecretsProvider,
+} from '../src/adapters/mocks.js';
+import type { RepoIntel } from '../src/modules/repo-intel/types.js';
+import * as t from '../src/db/schema.js';
+
+const hasDocker = await dockerAvailable();
+const d = hasDocker ? describe : describe.skip;
+
+const PATCH = '@@ -1,2 +1,3 @@\n const a = 1;\n+const b = 2;\n const c = 3;';
+const REVIEW = {
+  verdict: 'comment',
+  summary: 's',
+  score: 50,
+  findings: [
+    {
+      id: 'm1',
+      severity: 'WARNING',
+      category: 'bug',
+      title: 'found it',
+      file: 'src/a.ts',
+      start_line: 2,
+      end_line: 2,
+      rationale: 'r',
+      confidence: 0.9,
+      kind: 'finding',
+    },
+  ],
+};
+const EXPECTATION = { kind: 'must_find', file: 'src/a.ts', start_line: 2, end_line: 2 };
+
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+d('evals routes (Testcontainers pg)', () => {
+  let pg: PgFixture;
+  let workspaceId: string;
+  let repoId: string;
+  let agentId: string;
+  let prId: string;
+  let findingId: string;
+  let headSha: string;
+  const open: FastifyInstance[] = [];
+
+  const intel = {
+    getBlastRadius: async () => ({ changedSymbols: [], callers: [], impactedEndpoints: [], degraded: true, reason: 'no_data' }),
+  } as unknown as RepoIntel;
+
+  const app = async (
+    o: { env?: 'test' | 'development'; llm?: MockLLMProvider; onlyOtherProviders?: boolean } = {},
+  ): Promise<FastifyInstance> => {
+    const llm = o.llm ?? new MockLLMProvider('openai', { structured: REVIEW });
+    const a = await buildApp({
+      config: loadConfig({ ...process.env, NODE_ENV: o.env ?? 'test' } as NodeJS.ProcessEnv),
+      db: pg.handle.db,
+      overrides: {
+        embedder: new MockEmbedder(),
+        git: new MockGitClient({ diff: '' }),
+        repoIntel: intel,
+        github: new MockGitHubClient(),
+        llm: o.onlyOtherProviders ? { anthropic: llm, openrouter: llm } : { openai: llm, anthropic: llm, openrouter: llm },
+        ...(o.onlyOtherProviders ? { secrets: new MockSecretsProvider({}) } : {}),
+      },
+    });
+    open.push(a);
+    return a;
+  };
+
+  async function newAgent(name = `agent-${randomUUID()}`) {
+    const [row] = await pg.handle.db
+      .insert(t.agents)
+      .values({ workspaceId, name, provider: 'openai', model: 'gpt-4.1', systemPrompt: 'review', strategy: 'single-pass' })
+      .returning();
+    return row!.id;
+  }
+
+  async function newFinding(decided: 'accepted' | 'dismissed' | 'undecided' = 'accepted') {
+    const [pr] = await pg.handle.db
+      .insert(t.pullRequests)
+      .values({
+        workspaceId, repoId, number: Math.floor(Math.random() * 1e6), title: 'Add b', author: 'a', branch: 'f',
+        base: 'main', headSha: `sha-${randomUUID()}`, additions: 1, deletions: 0, filesCount: 1,
+        status: 'needs_review', body: 'Body text',
+      })
+      .returning();
+    await pg.handle.db.insert(t.prFiles).values({ prId: pr!.id, path: 'src/a.ts', additions: 1, deletions: 0, patch: PATCH, status: 'modified' });
+    const [review] = await pg.handle.db
+      .insert(t.reviews)
+      .values({ workspaceId, prId: pr!.id, agentId, kind: 'review', verdict: 'comment', summary: 's', score: 50, model: 'm' })
+      .returning();
+    const [finding] = await pg.handle.db
+      .insert(t.findings)
+      .values({
+        reviewId: review!.id, file: 'src/a.ts', startLine: 2, endLine: 2, severity: 'WARNING', category: 'bug',
+        title: 'Off by one', rationale: 'r', confidence: 0.9, kind: 'finding',
+        acceptedAt: decided === 'accepted' ? new Date() : null,
+        dismissedAt: decided === 'dismissed' ? new Date() : null,
+      })
+      .returning();
+    return { prId: pr!.id, headSha: pr!.headSha, findingId: finding!.id };
+  }
+
+  const body = (over: Record<string, unknown> = {}) => ({
+    source_finding_id: findingId,
+    scope: 'file',
+    head_sha: headSha,
+    name: 'off by one',
+    expectations: [EXPECTATION],
+    ...over,
+  });
+
+  async function createCase(a: FastifyInstance, over: Record<string, unknown> = {}, forAgent = agentId) {
+    return a.inject({ method: 'POST', url: `/agents/${forAgent}/eval-cases`, payload: body(over) });
+  }
+
+  async function waitRun(a: FastifyInstance, id: string, want: string[] = ['done', 'failed']) {
+    for (let i = 0; i < 400; i++) {
+      const res = await a.inject({ method: 'GET', url: `/eval-runs/${id}` });
+      const detail = res.json() as { summary: { status: string } };
+      if (want.includes(detail.summary.status)) return detail as Record<string, any>;
+      await sleep(25);
+    }
+    throw new Error('run did not finish');
+  }
+
+  beforeAll(async () => {
+    pg = await startPg();
+    await seed(pg.handle.db);
+    const [ws] = await pg.handle.db.select().from(t.workspaces);
+    workspaceId = ws!.id;
+    const [repo] = await pg.handle.db
+      .insert(t.repos)
+      .values({ workspaceId, owner: 'acme', name: 'eval-api', fullName: 'acme/eval-api' })
+      .returning();
+    repoId = repo!.id;
+  });
+  afterAll(async () => {
+    await pg?.stop();
+  });
+  beforeEach(async () => {
+    agentId = await newAgent();
+    ({ prId, headSha, findingId } = await newFinding());
+  });
+  afterEach(async () => {
+    await Promise.all(open.splice(0).map((a) => a.close()));
+  });
+
+  it('drafts, creates, lists and rejects a duplicate for the same finding', async () => {
+    const a = await app();
+    const draft = await a.inject({ method: 'GET', url: `/findings/${findingId}/eval-case-draft` });
+    // the draft proposes a must_find for the accepted finding and sees its lines in the diff
+    expect(draft.statusCode).toBe(200);
+    expect(draft.json()).toMatchObject({
+      name: 'off-by-one',
+      scope: 'file',
+      location_in_diff: true,
+      too_large: false,
+      existing_case_id: null,
+      expectation: { kind: 'must_find', file: 'src/a.ts' },
+      agent: { id: agentId },
+    });
+
+    const created = await createCase(a);
+    // the case is stored with status never_run
+    expect(created.statusCode).toBe(201);
+    const caseId = (created.json() as { id: string }).id;
+    expect(created.json()).toMatchObject({ agent_id: agentId, source_finding_id: findingId, status: 'never_run' });
+
+    const dup = await createCase(a);
+    // a second case for the same finding is a conflict naming the first
+    expect(dup.statusCode).toBe(409);
+    expect(dup.json()).toMatchObject({ error: { code: 'eval_case_exists', details: { id: caseId } } });
+
+    const list = await a.inject({ method: 'GET', url: `/agents/${agentId}/eval-cases` });
+    // the list holds the one case and the dataset version moved once
+    const listed = list.json() as { dataset_version: number; cases: unknown[] };
+    expect(listed.cases).toHaveLength(1);
+    expect(listed.dataset_version).toBe(1);
+
+    const reviews = await a.inject({ method: 'GET', url: `/pulls/${prId}/reviews` });
+    const findings = (reviews.json() as { findings: { id: string; eval_case_id: string | null }[] }[]).flatMap((r) => r.findings);
+    // the finding now points to its case
+    expect(findings.find((f) => f.id === findingId)?.eval_case_id).toBe(caseId);
+
+    const other = await newFinding();
+    const reviews2 = await a.inject({ method: 'GET', url: `/pulls/${other.prId}/reviews` });
+    const f2 = (reviews2.json() as { findings: { id: string; eval_case_id: string | null }[] }[]).flatMap((r) => r.findings);
+    // a finding without a case carries null
+    expect(f2.find((f) => f.id === other.findingId)?.eval_case_id).toBeNull();
+  });
+
+  it('answers 422 for bad input, 404 for unknown ids and 422 for an undecided finding', async () => {
+    const a = await app();
+    // a non-uuid path id is a validation error
+    expect((await a.inject({ method: 'GET', url: '/eval-cases/not-a-uuid' })).statusCode).toBe(422);
+    // an unknown case id is not found
+    expect((await a.inject({ method: 'GET', url: `/eval-cases/${randomUUID()}` })).statusCode).toBe(404);
+    // an unknown agent is not found
+    expect((await createCase(a, {}, randomUUID())).statusCode).toBe(404);
+    // a non-uuid source finding is rejected by the contract
+    expect((await createCase(a, { source_finding_id: 'x' })).statusCode).toBe(422);
+
+    const bad = await createCase(a, { expectations: [{ ...EXPECTATION, start_line: 90, end_line: 90 }] });
+    // lines outside the input diff are a domain error naming the field
+    expect(bad.statusCode).toBe(422);
+    expect(bad.json()).toMatchObject({ error: { code: 'eval_case_invalid', details: { field: 'expectations[0].file' } } });
+
+    const undecided = await newFinding('undecided');
+    const draft = await a.inject({ method: 'GET', url: `/findings/${undecided.findingId}/eval-case-draft` });
+    // an undecided finding cannot be drafted
+    expect(draft.statusCode).toBe(422);
+    expect(draft.json()).toMatchObject({ error: { code: 'eval_finding_undecided' } });
+    // no failed attempt stored a case
+    expect(await pg.handle.db.select().from(t.evalCases).where(eq(t.evalCases.agentId, agentId))).toHaveLength(0);
+  });
+
+  it('keeps the case when its finding is deleted and removes cases and runs with the agent', async () => {
+    const a = await app();
+    const caseId = ((await createCase(a)).json() as { id: string }).id;
+    await pg.handle.db.delete(t.findings).where(eq(t.findings.id, findingId));
+    const kept = await a.inject({ method: 'GET', url: `/eval-cases/${caseId}` });
+    // the case survives and forgets its source
+    expect(kept.statusCode).toBe(200);
+    expect((kept.json() as { source_finding_id: string | null }).source_finding_id).toBeNull();
+
+    const run = (await a.inject({ method: 'POST', url: `/agents/${agentId}/eval-runs` })).json() as { id: string };
+    await waitRun(a, run.id);
+    await pg.handle.db.delete(t.agents).where(eq(t.agents.id, agentId));
+    // deleting the agent cascades to its cases and runs
+    expect(await pg.handle.db.select().from(t.evalCases).where(eq(t.evalCases.agentId, agentId))).toHaveLength(0);
+    expect(await pg.handle.db.select().from(t.evalRuns).where(eq(t.evalRuns.agentId, agentId))).toHaveLength(0);
+  });
+
+  it('runs in the background, then serves history, detail, compare and dashboard; an edit makes it stale', async () => {
+    const llm = new MockLLMProvider('openai', { structured: REVIEW });
+    const a = await app({ llm });
+    const caseId = ((await createCase(a)).json() as { id: string }).id;
+
+    const post = await a.inject({ method: 'POST', url: `/agents/${agentId}/eval-runs` });
+    // the run is accepted as queued before any model call finishes
+    expect(post.statusCode).toBe(202);
+    expect(post.json()).toMatchObject({ status: 'queued', case_count: 1, dataset_version: 1 });
+    const first = await waitRun(a, (post.json() as { id: string }).id);
+    // the grounded finding matches the expectation: all metrics are perfect
+    expect(first.summary).toMatchObject({ status: 'done', cases_passed: 1, cases_errored: 0, recall: 1, precision: 1 });
+    expect(first.results[0]).toMatchObject({ status: 'scored', passed: true });
+    // the model was called once for the one case
+    expect(llm.calls.filter((c) => c.method === 'completeStructured')).toHaveLength(1);
+
+    const caseRes = await a.inject({ method: 'GET', url: `/eval-cases/${caseId}` });
+    // the case shows its latest status from the done run
+    expect(caseRes.json()).toMatchObject({ status: 'pass', latest: { run_id: first.summary.id } });
+
+    const second = await waitRun(a, ((await a.inject({ method: 'POST', url: `/agents/${agentId}/eval-runs` })).json() as { id: string }).id);
+    const history = await a.inject({ method: 'GET', url: `/agents/${agentId}/eval-runs` });
+    // history lists both runs, newest first
+    expect((history.json() as { id: string }[]).map((r) => r.id)).toEqual([second.summary.id, first.summary.id]);
+
+    const cmp = await a.inject({ method: 'GET', url: `/eval-runs/compare?base=${first.summary.id}&head=${second.summary.id}` });
+    // two done runs of one dataset compare as the same dataset
+    expect(cmp.statusCode).toBe(200);
+    expect(cmp.json()).toMatchObject({ same_dataset: true, cases: [{ case_id: caseId, label: 'unchanged_pass' }] });
+    // comparing a run with itself is invalid
+    expect((await a.inject({ method: 'GET', url: `/eval-runs/compare?base=${first.summary.id}&head=${first.summary.id}` })).statusCode).toBe(422);
+
+    const fresh = await a.inject({ method: 'GET', url: '/eval/dashboard' });
+    const rowOf = (res: { json: () => unknown }) =>
+      (res.json() as { agents: { agent_id: string; stale: boolean }[] }).agents.find((r) => r.agent_id === agentId);
+    // right after a done run the agent is fresh
+    expect(rowOf(fresh)?.stale).toBe(false);
+
+    await a.inject({ method: 'PUT', url: `/eval-cases/${caseId}`, payload: { name: 'renamed', expectations: [EXPECTATION] } });
+    // an edited dataset makes the last done run stale
+    expect(rowOf(await a.inject({ method: 'GET', url: '/eval/dashboard' }))?.stale).toBe(true);
+
+    const del = await a.inject({ method: 'DELETE', url: `/eval-cases/${caseId}` });
+    // delete answers 204 and the case is gone
+    expect(del.statusCode).toBe(204);
+    expect((await a.inject({ method: 'GET', url: `/eval-cases/${caseId}` })).statusCode).toBe(404);
+  });
+
+  it('refuses a second active run, and a boot reaps the run left running', async () => {
+    const stuck = new MockLLMProvider('openai', { structured: REVIEW, gate: new Promise<never>(() => undefined) });
+    const a = await app({ llm: stuck });
+    await createCase(a);
+    const first = (await a.inject({ method: 'POST', url: `/agents/${agentId}/eval-runs` })).json() as { id: string };
+    const second = await a.inject({ method: 'POST', url: `/agents/${agentId}/eval-runs` });
+    // only one queued or running run per agent
+    expect(second.statusCode).toBe(409);
+    expect(second.json()).toMatchObject({ error: { code: 'eval_run_active', details: { id: first.id } } });
+    await a.close();
+
+    const b = await app();
+    const reaped = (await b.inject({ method: 'GET', url: `/eval-runs/${first.id}` })).json() as { summary: { status: string; error: string } };
+    // the next boot fails the interrupted run with the reason
+    expect(reaped.summary).toMatchObject({ status: 'failed', error: 'eval_run_interrupted' });
+  });
+
+  it('answers 400 no_api_key without creating a run, and 422 without cases', async () => {
+    const a = await app();
+    // no cases yet
+    const none = await a.inject({ method: 'POST', url: `/agents/${agentId}/eval-runs` });
+    expect(none.statusCode).toBe(422);
+    expect(none.json()).toMatchObject({ error: { code: 'eval_no_cases' } });
+    await createCase(a);
+    await a.close();
+
+    const noKey = await app({ onlyOtherProviders: true });
+    const res = await noKey.inject({ method: 'POST', url: `/agents/${agentId}/eval-runs` });
+    // the provider has no key: the error names it
+    expect(res.statusCode).toBe(400);
+    expect(res.json()).toMatchObject({ error: { code: 'no_api_key', details: { provider: 'openai' } } });
+    // and nothing was queued
+    expect(await pg.handle.db.select().from(t.evalRuns).where(eq(t.evalRuns.agentId, agentId))).toHaveLength(0);
+  });
+
+  it('caps POST eval-runs at 5 per minute per workspace', async () => {
+    const a = await app({ env: 'development' });
+    const codes: number[] = [];
+    for (let i = 0; i < 6; i++) {
+      const res = await a.inject({ method: 'POST', url: `/agents/${agentId}/eval-runs`, remoteAddress: `10.0.0.${i + 1}` });
+      codes.push(res.statusCode);
+    }
+    // five requests pass the limiter (here 422: no cases), the sixth is rate limited
+    expect(codes.slice(0, 5).every((c) => c === 422)).toBe(true);
+    expect(codes[5]).toBe(429);
+  });
+});

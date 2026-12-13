@@ -5,6 +5,7 @@ import type { FindingRecord, PrDetail, SmartDiff } from "@devdigest/shared";
 import prReview from "../../../../../../../../messages/en/prReview.json";
 import shell from "../../../../../../../../messages/en/shell.json";
 import common from "../../../../../../../../messages/en/common.json";
+import evalMessages from "../../../../../../../../messages/en/eval.json";
 
 // Mock at the data-hook boundary (as RunReviewDropdown.test.tsx does).
 const h = vi.hoisted(() => ({
@@ -70,7 +71,7 @@ const FINDINGS = [finding({}), finding({ id: "f2", title: "Phantom", severity: "
 
 function renderTab() {
   return render(
-    <NextIntlClientProvider locale="en" messages={{ prReview, shell, common }}>
+    <NextIntlClientProvider locale="en" messages={{ prReview, shell, common, eval: evalMessages }}>
       <DiffTab prId="pr1" pr={PR} repoFullName="acme/api" canComment />
     </NextIntlClientProvider>,
   );

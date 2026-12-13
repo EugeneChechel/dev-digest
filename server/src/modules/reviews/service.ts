@@ -172,9 +172,16 @@ export class ReviewService {
         if (a) names.set(review.agentId, a.name);
       }
     }
-    return rows.map(({ review, findings }) =>
-      reviewToDto(review, findings, review.agentId ? names.get(review.agentId) : null),
+    // One lookup for every finding of the PR (AC-23); the evals facade owns the case table.
+    const caseIds = await this.container.evals.caseIdsForFindings(
+      workspaceId,
+      rows.flatMap(({ findings }) => findings.map((f) => f.id)),
     );
+    return rows.map(({ review, findings }) => {
+      const dto = reviewToDto(review, findings, review.agentId ? names.get(review.agentId) : null);
+      for (const f of dto.findings) f.eval_case_id = caseIds.get(f.id) ?? null;
+      return dto;
+    });
   }
 
   /** One run (any status) + the review it produced (null while running / on failure). */

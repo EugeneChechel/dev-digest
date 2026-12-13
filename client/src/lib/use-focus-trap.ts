@@ -1,6 +1,7 @@
 /* use-focus-trap — keeps Tab inside the dialog that contains `anchorRef`, calls `onEscape`
    on Esc, and calls `onReturnFocus` when the dialog unmounts (SPEC-20 AC-54).
-   The vendored Modal has no focus management, so it lives next to the modal that needs it. */
+   The vendored Modal has no focus management, so every modal that needs it uses this hook
+   (CreateSkillModal, EvalCaseModal, CompareModal). */
 import React from "react";
 
 const FOCUSABLE =

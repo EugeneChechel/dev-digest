@@ -5,7 +5,8 @@
  *  - contracts/findings   Review, Finding, Severity, Verdict, FindingAction, trifecta
  *  - contracts/brief      Intent, BlastRadius, Risks, PrHistory, SmartDiff, PrBrief
  *  - contracts/pr-brief   PR Why + Risk Brief record and response
- *  - contracts/knowledge  Conformance, EvalRun/EvalCase, MemoryItem,
+ *  - contracts/eval       M6 eval cases, runs, scoring, compare, dashboard
+ *  - contracts/knowledge  Conformance, MemoryItem,
  *                         Skill/CommunitySkill, ConventionCandidate, Agent
  *  - contracts/onboarding  Onboarding tour, OnboardingResponse, reasons
  *  - contracts/trace      RunTrace, RunEvent, RunLogLine (single-document trace)
@@ -26,6 +27,7 @@ export * from './contracts/trace.js';
 export * from './contracts/platform.js';
 export * from './contracts/why.js';
 export * from './contracts/eval-ci.js';
+export * from './contracts/eval.js';
 export * from './contracts/observability.js';
 export * from './contracts/productionize.js';
 export * from './contracts/mcp-api.js';
