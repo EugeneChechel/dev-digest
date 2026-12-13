@@ -22,7 +22,7 @@
 //   - CR-10: createCase with an input_sha256 that differs from the rebuilt input -> 409 eval_case_head_changed; match -> created; too_large (422) is checked first
 //   - CR-9: a timed-out case's signal is aborted, its next model call is refused before the provider, the next case gets a fresh signal
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { EvalCaseInput } from '@devdigest/shared';
+import type { EvalCaseInput, EvalCaseManualInput } from '@devdigest/shared';
 import { MockLLMProvider, MockUnitOfWork } from '../src/adapters/mocks.js';
 import { NotFoundError } from '../src/platform/errors.js';
 import { inputSha256, scopedInput } from '../src/modules/evals/domain/draft.js';
@@ -1113,5 +1113,73 @@ describe('EvalRunner case timeout aborts the provider (CR-9)', () => {
     expect(signals[1]).toBeDefined();
     expect(signals[1]).not.toBe(signals[0]);
     expect(signals[1]!.aborted).toBe(false);
+  });
+});
+
+describe('EvalsService dashboard lists every enabled agent', () => {
+  it('shows an enabled agent without cases as a never-run row, and hides an off agent until it has evals', async () => {
+    const h = harness();
+    const dash = await h.service.dashboard(WS);
+    // an enabled agent with no cases or runs still gets a row
+    expect(dash.agents).toHaveLength(1);
+    // that row has no cases and no runs
+    expect(dash.agents[0]).toMatchObject({ agent_id: AGENT, case_count: 0, latest_run: null, stale: false });
+
+    h.agent.view = { ...h.agent.view, enabled: false };
+    // an off agent without evals is not listed
+    expect((await h.service.dashboard(WS)).agents).toHaveLength(0);
+    await seedCase(h);
+    // an off agent with a case is listed again
+    expect((await h.service.dashboard(WS)).agents[0]).toMatchObject({ case_count: 1 });
+  });
+});
+
+describe('EvalsService.createManualCase (Case Editor)', () => {
+  const manual = (over: Partial<EvalCaseManualInput> = {}): EvalCaseManualInput => ({
+    name: ' incident ',
+    input_diff: DIFF.replace(/\n/g, '\r\n'),
+    pr_title: ' Hotfix ',
+    expectations: [{ kind: 'must_find', file: 'src/a.ts', start_line: 2, end_line: 2 }],
+    ...over,
+  });
+
+  it('saves a hand-written case without a source finding and bumps the dataset version', async () => {
+    const h = harness();
+    const before = await h.store.datasetVersion(AGENT);
+    const c = await h.service.createManualCase(WS, AGENT, manual());
+    // no finding is linked to a hand-written case
+    expect(c.source_finding_id).toBeNull();
+    // name and PR title are trimmed; the head is marked manual
+    expect(c).toMatchObject({ name: 'incident', pr_title: 'Hotfix', head_sha: 'manual', scope: 'pr' });
+    // CRLF of the pasted diff is folded to LF
+    expect(c.input_diff.includes('\r')).toBe(false);
+    // the dataset version moves by one
+    expect(await h.store.datasetVersion(AGENT)).toBe(before + 1);
+  });
+
+  it('refuses text that is not a unified diff, an empty PR title, an expectation outside the diff and an unconfirmed must_not_flag', async () => {
+    const h = harness();
+    // plain text is not a diff
+    expect(await code(h.service.createManualCase(WS, AGENT, manual({ input_diff: 'hello' })))).toMatchObject({
+      code: 'eval_case_invalid',
+      details: { field: 'input_diff' },
+    });
+    // the PR title is required
+    expect(await code(h.service.createManualCase(WS, AGENT, manual({ pr_title: '  ' })))).toMatchObject({
+      code: 'eval_case_invalid',
+      details: { field: 'pr_title' },
+    });
+    // the expectation must point at a changed line of the pasted diff
+    const outside = [{ kind: 'must_find' as const, file: 'src/zzz.ts', start_line: 1, end_line: 1 }];
+    expect(await code(h.service.createManualCase(WS, AGENT, manual({ expectations: outside })))).toMatchObject({
+      code: 'eval_case_invalid',
+    });
+    // must_not_flag needs the explicit confirmation
+    const mnf = [{ kind: 'must_not_flag' as const, file: 'src/a.ts', start_line: 2, end_line: 2 }];
+    expect(await code(h.service.createManualCase(WS, AGENT, manual({ expectations: mnf })))).toMatchObject({
+      code: 'eval_confirmation_required',
+    });
+    // an unknown agent is a 404
+    expect(await code(h.service.createManualCase(WS, 'nope', manual()))).toMatchObject({ statusCode: 404 });
   });
 });

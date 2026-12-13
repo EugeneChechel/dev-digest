@@ -222,6 +222,34 @@ d('evals routes (Testcontainers pg)', () => {
     expect(f2.find((f) => f.id === other.findingId)?.eval_case_id).toBeNull();
   });
 
+  it('Case Editor: saves a hand-written case from a pasted diff and lists it with no source finding', async () => {
+    const a = await app();
+    const diff = ['diff --git a/src/x.ts b/src/x.ts', '--- a/src/x.ts', '+++ b/src/x.ts', '@@ -1,1 +1,2 @@', ' a', '+b'].join('\n');
+    const res = await a.inject({
+      method: 'POST',
+      url: `/agents/${agentId}/eval-cases/manual`,
+      payload: {
+        name: 'incident',
+        pr_title: 'Hotfix',
+        input_diff: diff,
+        expectations: [{ kind: 'must_find', file: 'src/x.ts', start_line: 2, end_line: 2 }],
+      },
+    });
+    // the case is stored without a finding, marked as manual
+    expect(res.statusCode).toBe(201);
+    expect(res.json()).toMatchObject({ source_finding_id: null, head_sha: 'manual', scope: 'pr' });
+    const list = await a.inject({ method: 'GET', url: `/agents/${agentId}/eval-cases` });
+    // it is part of the agent's eval set
+    expect((list.json() as { cases: unknown[] }).cases).toHaveLength(1);
+    const bad = await a.inject({
+      method: 'POST',
+      url: `/agents/${agentId}/eval-cases/manual`,
+      payload: { name: 'x', pr_title: 't', input_diff: 'not a diff', expectations: [] },
+    });
+    // text that is not a unified diff is refused
+    expect(bad.statusCode).toBe(422);
+  });
+
   it('answers 422 for bad input, 404 for unknown ids and 422 for an undecided finding', async () => {
     const a = await app();
     // a non-uuid path id is a validation error

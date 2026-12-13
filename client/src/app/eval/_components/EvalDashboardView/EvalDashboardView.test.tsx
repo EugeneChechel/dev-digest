@@ -4,9 +4,10 @@
 //   - Enter on a row opens that agent's Evals tab
 //   - recent runs of all agents are listed
 //   - no eval data: empty state; failed load: error with Retry
+//   - Run all agents starts one run per agent that has cases and no run in progress
 // The API boundary is a routed fetch mock; next/navigation is the router boundary.
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import type { EvalDashboard } from "@devdigest/shared";
 import { mockApi, renderEval, runSummary } from "@/test/eval-harness";
 
@@ -102,5 +103,38 @@ describe("EvalDashboardView", () => {
     // the user can retry a failed load
     expect(await screen.findByText("Could not load the eval dashboard.")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /retry/i })).toBeInTheDocument();
+  });
+
+  it("Run all agents starts a run for every agent with cases and none in progress", async () => {
+    const api = mockApi({
+      "GET /eval/dashboard": dashboard({
+        agents: [
+          row(),
+          row({ agent_id: "agent-2", name: "Empty", case_count: 0, latest_run: null, latest_done_run: null }),
+          row({ agent_id: "agent-3", name: "Busy", latest_run: runSummary({ status: "running" }) }),
+        ] as EvalDashboard["agents"],
+      }),
+      "POST /agents/agent-1/eval-runs": { status: 202, body: runSummary({ id: "run-new", status: "queued" }) },
+    });
+    renderEval(<EvalDashboardView />);
+
+    const button = await screen.findByRole("button", { name: "Run all agents (1)" });
+    fireEvent.click(button);
+    // only the agent with cases and no active run is started
+    await waitFor(() => expect(api.count("POST", "/agents/agent-1/eval-runs")).toBe(1));
+    expect(api.count("POST", "/agents/agent-2/eval-runs")).toBe(0);
+    expect(api.count("POST", "/agents/agent-3/eval-runs")).toBe(0);
+  });
+
+  it("disables Run all agents when no agent has cases", async () => {
+    mockApi({
+      "GET /eval/dashboard": dashboard({
+        agents: [row({ case_count: 0, latest_run: null, latest_done_run: null })] as EvalDashboard["agents"],
+        recent_runs: [],
+      }),
+    });
+    renderEval(<EvalDashboardView />);
+    // nothing to run yet
+    expect(await screen.findByRole("button", { name: "Run all agents (0)" })).toBeDisabled();
   });
 });

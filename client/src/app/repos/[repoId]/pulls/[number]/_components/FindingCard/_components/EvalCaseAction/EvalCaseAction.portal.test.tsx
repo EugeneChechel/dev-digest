@@ -1,7 +1,7 @@
 // Covers:
 //   - CR-6: the case modal is rendered in document.body, not inside the (muted) container of the finding card
-//   - CR-6: closing the modal with Esc puts focus back on the "Add to eval set" button
-//   - CR-6: closing the modal with its Close button puts focus back on the "Add to eval set" button
+//   - CR-6: closing the modal with Esc puts focus back on the "Turn into eval case" button
+//   - CR-6: closing the modal with its Close button puts focus back on the "Turn into eval case" button
 // The API boundary is a routed fetch mock; the card container stands in for a muted FindingCard.
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
@@ -61,7 +61,7 @@ async function openModal() {
       <EvalCaseAction finding={FINDING} prId="pr1" />
     </div>,
   );
-  const trigger = screen.getByRole("button", { name: "Add finding Off by one to eval set" });
+  const trigger = screen.getByRole("button", { name: "Turn finding Off by one into an eval case" });
   fireEvent.click(trigger);
   const dialog = await screen.findByRole("dialog");
   await waitFor(() => expect(within(dialog).getByRole("button", { name: "Save" })).toBeEnabled());

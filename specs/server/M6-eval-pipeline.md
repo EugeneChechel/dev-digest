@@ -3,6 +3,7 @@ Spec ID: SPEC-21
 Status: implemented
 Supersedes: —
 Milestone: M6 · Related: SPEC-22 ([specs/client/M6-eval-pipeline.md](../client/M6-eval-pipeline.md)), SPEC-04 ([specs/server/M2-skills.md](M2-skills.md)), SPEC-01 ([specs/server/M1-run-cost-badge.md](M1-run-cost-badge.md)) · Design: `screen_skills.jsx` (ScreenEval), `screen_agents.jsx` (EvalsTab), `screen_cizruns.jsx` (Eval Case Editor N3), `data.jsx` (EVAL), `data2.jsx` (EVAL_CASES); L06 task PDF (Compare modal, agent Evals tab, Eval Dashboard, agent drill-down)
+Revision: R1 · 2026-12-13 · dashboard lists every enabled agent (AC-55); Case Editor endpoint `POST /agents/:id/eval-cases/manual` (AC-66…AC-67)
 
 ## Problem and user
 A workspace user who tunes a reviewer agent (system prompt, model, linked skills) cannot
@@ -167,7 +168,7 @@ stateDiagram-v2
 - [ ] AC-52 The API shall label each case of a comparison by case id as `fixed`, `regressed`, `unchanged_pass`, `unchanged_fail`, `only_base` or `only_head`. (verify: unit)
 - [ ] AC-53 IF the snapshot hashes of the two compared runs differ, THEN the API shall return `same_dataset: false`. (verify: unit)
 - [ ] AC-54 IF the two runs belong to different agents, are the same run or are not both `done`, THEN the API shall return 422 `eval_compare_invalid`. (verify: it)
-- [ ] AC-55 WHEN a client calls `GET /eval/dashboard`, the API shall return one row per agent of the workspace that has an eval case or an eval run, with the agent id, name, model, case count, dataset version, newest run summary, newest `done` run summary and `stale`. (verify: it, contract)
+- [ ] AC-55 WHEN a client calls `GET /eval/dashboard`, the API shall return one row per agent of the workspace that is enabled or has an eval case or an eval run (R1: was "has an eval case or an eval run"), with the agent id, name, model, case count, dataset version, newest run summary, newest `done` run summary and `stale`. (verify: it, contract)
 - [ ] AC-56 The API shall return in the dashboard the 20 newest eval run summaries of the workspace across all agents, each with its agent name. (verify: it)
 - [ ] AC-57 The API shall return `stale: true` for an agent when its agent version, its dataset version or the versions of its enabled linked skills differ from those of its newest `done` eval run. (verify: unit)
 
@@ -226,6 +227,10 @@ positive even if its range also touches a `must_not_flag` range; full-file findi
 trial per case, so a non-deterministic model can change metrics between identical runs.
 
 **Run log fields** — `eval_run_id`, `agent_id`, `agent_version`, `provider`, `model`, `dataset_version`, `cases`, `cases_passed`, `cases_errored`, `recall`, `precision`, `citation_pass_rate`, `invalid_citations`, `cost_usd`, `duration_ms`, `status`, `error`. No prompt text, diff text or finding text.
+
+### R1 — Case Editor (2026-12-13)
+- [ ] AC-66 WHEN a client calls `POST /agents/:id/eval-cases/manual` with a name, PR title, unified diff and expectations, the API shall store a case with no source finding, scope `pr`, head SHA `manual` and the diff with CRLF folded to LF, bump the dataset version once and answer 201 with the case. (verify: unit, it)
+- [ ] AC-67 IF the manual diff has no file header or no hunk, or the PR title is empty, THEN the API shall answer 422 `eval_case_invalid` with `details.field` `input_diff` or `pr_title`; the other case rules (AC-13…AC-15, size) apply as for a case from a finding. (verify: unit, it)
 
 ## Edge cases
 - EC-1 Finding neither accepted nor dismissed → 422 `eval_finding_undecided` (→ AC-4).
@@ -334,6 +339,7 @@ Boundary contracts (one eval contract set in `@devdigest/shared`, identical in b
 | `GET /eval-runs/:id` | — | 200 `EvalRunDetail` (summary, config, case results) | 404 |
 | `GET /eval-runs/compare?base=&head=` | — | 200 `EvalCompare` | 404, 422 `eval_compare_invalid` |
 | `GET /eval/dashboard` | — | 200 `EvalDashboard` (agent rows, 20 recent runs) | — |
+| `POST /agents/:id/eval-cases/manual` (R1) | `EvalCaseManualInput` | 201 `EvalCase` | 404, 422 |
 
 `EvalExpectation`: `kind`, `file`, `start_line`, `end_line`, optional `severity`, `category`, `title`.
 A case result carries `status` (`scored` / `errored`), `passed`, `found`, `must_find_total`,

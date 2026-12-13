@@ -36,3 +36,8 @@ export const EVAL_RUN_INTERRUPTED = 'eval_run_interrupted';
 export const EVAL_RUN_RATE_MAX = 5;
 /** Pause before the single retry of the best-effort mark-failed update. */
 export const EVAL_MARK_FAILED_RETRY_MS = 500;
+
+/** head_sha stored on a hand-written (Case Editor) case: it has no PR head. */
+export const EVAL_MANUAL_HEAD_SHA = 'manual';
+/** Longest PR title a hand-written case may carry. */
+export const EVAL_PR_TITLE_MAX = 300;

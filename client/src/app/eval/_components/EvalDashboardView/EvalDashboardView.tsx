@@ -6,12 +6,13 @@ import React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useFormatter, useLocale, useTranslations } from "next-intl";
-import { Badge, EmptyState, ErrorState, Skeleton } from "@devdigest/ui";
+import { Badge, Button, EmptyState, ErrorState, Skeleton } from "@devdigest/ui";
 import type { EvalDashboardRow, EvalRunSummary } from "@devdigest/shared";
 import { AppShell } from "@/components/app-shell";
 import { evalsTabHref, formatRate } from "@/lib/eval";
-import { useEvalDashboard } from "@/lib/hooks/eval";
-import { isActivationKey, isDashboardEmpty, metricsRun, runInProgress } from "./helpers";
+import { useEvalDashboard, useStartAllEvalRuns } from "@/lib/hooks/eval";
+import { notify } from "@/lib/toast";
+import { isActivationKey, isDashboardEmpty, metricsRun, runInProgress, runnableAgentIds } from "./helpers";
 
 const TH = "px-3 py-2 text-left text-xs font-medium text-text-secondary";
 const TD = "px-3 py-2 text-sm text-text-primary";
@@ -38,9 +39,12 @@ export function EvalDashboardView() {
   const data = query.data;
   return shell(
     <div className="mx-auto flex max-w-5xl flex-col gap-6 p-6">
-      <header className="flex flex-col gap-1">
-        <h1 className="m-0 text-xl font-semibold text-text-primary">{t("dashboard.title")}</h1>
-        <p className="m-0 text-sm text-text-secondary">{t("dashboard.subtitle")}</p>
+      <header className="flex flex-wrap items-start justify-between gap-3">
+        <div className="flex flex-col gap-1">
+          <h1 className="m-0 text-xl font-semibold text-text-primary">{t("dashboard.title")}</h1>
+          <p className="m-0 text-sm text-text-secondary">{t("dashboard.subtitle")}</p>
+        </div>
+        <RunAllButton agentIds={runnableAgentIds(data.agents)} />
       </header>
       {isDashboardEmpty(data) ? (
         <EmptyState icon="FlaskConical" title={t("dashboard.empty.title")} body={t("dashboard.empty.body")} />
@@ -51,6 +55,29 @@ export function EvalDashboardView() {
         </>
       )}
     </div>,
+  );
+}
+
+function RunAllButton({ agentIds }: { agentIds: string[] }) {
+  const t = useTranslations("eval");
+  const start = useStartAllEvalRuns();
+  const run = () =>
+    start.mutate(agentIds, {
+      onSuccess: (res) => {
+        if (res.failed.length > 0) {
+          notify.error(t("dashboard.runAll.partial", { started: res.started, failed: res.failed.length, error: res.failed[0]!.message }));
+        } else {
+          notify.success(t("dashboard.runAll.started", { started: res.started, active: res.active }));
+        }
+      },
+      onError: () => notify.error(t("dashboard.runAll.failed")),
+    });
+  return (
+    <span title={agentIds.length === 0 ? t("dashboard.runAll.noneHint") : undefined}>
+      <Button kind="primary" icon="Play" loading={start.isPending} disabled={start.isPending || agentIds.length === 0} onClick={run}>
+        {t("dashboard.runAll.button", { count: agentIds.length })}
+      </Button>
+    </span>
   );
 }
 

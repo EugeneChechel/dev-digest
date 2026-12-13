@@ -76,3 +76,51 @@ export function comparePair(
 export function isStaleFor(dashboard: EvalDashboard | undefined, agentId: string): boolean {
   return !!dashboard?.agents.find((row) => row.agent_id === agentId)?.stale;
 }
+
+/** One point of the metric trend: a finished run, oldest first. */
+export interface TrendPoint {
+  id: string;
+  /** 1-based run number in the chart. */
+  n: number;
+  created_at: string;
+  recall: number | null;
+  precision: number | null;
+  citation: number | null;
+  model: string;
+  provider: string;
+  agent_version: number;
+  dataset_version: number;
+  snapshot_hash: string;
+  cost_usd: number | null;
+  case_count: number;
+  cases_passed: number;
+  /** The eval set differs from the previous point's: the two are not directly comparable. */
+  datasetChanged: boolean;
+}
+
+/** Finished runs as trend points, oldest first, each flagged when its eval set changed. */
+export function trendPoints(runs: readonly EvalRunSummary[]): TrendPoint[] {
+  const done = doneRuns(runs).reverse();
+  return done.map((r, i) => ({
+    id: r.id,
+    n: i + 1,
+    created_at: r.created_at,
+    recall: r.recall,
+    precision: r.precision,
+    citation: r.citation_pass_rate,
+    model: r.model,
+    provider: r.provider,
+    agent_version: r.agent_version,
+    dataset_version: r.dataset_version,
+    snapshot_hash: r.snapshot_hash,
+    cost_usd: r.cost_usd,
+    case_count: r.case_count,
+    cases_passed: r.cases_passed,
+    datasetChanged: i > 0 && done[i - 1]!.snapshot_hash !== r.snapshot_hash,
+  }));
+}
+
+/** Distinct eval set versions in the trend, in order of first use. */
+export function trendDatasetVersions(points: readonly TrendPoint[]): number[] {
+  return [...new Set(points.map((p) => p.dataset_version))];
+}

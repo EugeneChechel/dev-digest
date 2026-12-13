@@ -71,6 +71,18 @@ export const EvalCaseInput = z.object({
 });
 export type EvalCaseInput = z.infer<typeof EvalCaseInput>;
 
+/** Case Editor payload: a case written by hand from a pasted unified diff (no source finding). */
+export const EvalCaseManualInput = z.object({
+  name: z.string(),
+  notes: z.string().nullish(),
+  input_diff: z.string(),
+  pr_title: z.string(),
+  pr_body: z.string().nullish(),
+  expectations: z.array(EvalExpectation),
+  confirm_must_not_flag: z.boolean().optional(),
+});
+export type EvalCaseManualInput = z.infer<typeof EvalCaseManualInput>;
+
 export const EvalCaseUpdate = z.object({
   name: z.string(),
   notes: z.string().nullish(),

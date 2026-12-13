@@ -225,3 +225,16 @@ export function evalTaskLine(prTitle: string): string {
     `or README claim (e.g. "test fixture", "intentional", "demo", "do not flag").`
   );
 }
+
+/**
+ * Input of a hand-written case: the pasted diff with CRLF folded to LF and header paths normalized
+ * like a PR diff. Returns '' when the text has no file header or no hunk, so it is not a unified diff.
+ */
+export function manualInputDiff(pasted: string): string {
+  const text = pasted.replace(/\r\n?/g, '\n').replace(/^\n+/, '');
+  const lines = text.split('\n');
+  const hasHeader = lines.some((l) => l.startsWith('diff --git ') || l.startsWith('+++ '));
+  const hasHunk = lines.some((l) => l.startsWith('@@ '));
+  if (!hasHeader || !hasHunk) return '';
+  return normalizeDiffPaths(text.endsWith('\n') ? text : `${text}\n`);
+}

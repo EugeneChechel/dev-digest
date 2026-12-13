@@ -1,4 +1,5 @@
-/* EvalCaseList — cases of the agent eval set with status, Edit and Delete (SPEC-22 AC-17…AC-22). */
+/* EvalCaseList — cases of the agent eval set with status, Edit and Delete (SPEC-22 AC-17…AC-22),
+   and "New eval case" (Case Editor: a hand-written case from a pasted diff). */
 "use client";
 
 import React from "react";
@@ -22,11 +23,42 @@ export function EvalCaseList({ agentId, datasetVersion, cases }: Props) {
   const [editing, setEditing] = React.useState<EvalCase | null>(null);
   const [confirmId, setConfirmId] = React.useState<string | null>(null);
   const [deleteError, setDeleteError] = React.useState(false);
+  const [writing, setWriting] = React.useState(false);
   // Focus goes back to the control that opened the modal.
   const trigger = React.useRef<HTMLElement | null>(null);
 
+  const newCase = (
+    <>
+      <Button
+        kind="secondary"
+        size="sm"
+        icon="Plus"
+        aria-label={t("evalsTab.cases.newAria")}
+        onClick={(e) => {
+          trigger.current = e.currentTarget;
+          setWriting(true);
+        }}
+      >
+        {t("evalsTab.cases.new")}
+      </Button>
+      {writing && (
+        <EvalCaseModal
+          mode="manual"
+          agentId={agentId}
+          onClose={() => setWriting(false)}
+          onReturnFocus={() => trigger.current?.focus()}
+        />
+      )}
+    </>
+  );
+
   if (cases.length === 0) {
-    return <EmptyState icon="FlaskConical" title={t("evalsTab.empty.title")} body={t("evalsTab.empty.body")} />;
+    return (
+      <section className="flex flex-col gap-2">
+        <div className="flex justify-end">{newCase}</div>
+        <EmptyState icon="FlaskConical" title={t("evalsTab.empty.title")} body={t("evalsTab.empty.body")} />
+      </section>
+    );
   }
 
   const remove = async (id: string) => {
@@ -41,12 +73,13 @@ export function EvalCaseList({ agentId, datasetVersion, cases }: Props) {
 
   return (
     <section aria-labelledby="eval-cases-title" className="flex flex-col gap-2">
-      <div className="flex items-baseline gap-3">
+      <div className="flex items-center gap-3">
         <h2 id="eval-cases-title" className="m-0 text-sm font-semibold text-text-primary">
           {t("evalsTab.cases.title")}
         </h2>
         <span className="text-xs text-text-secondary">{t("evalsTab.cases.datasetVersion", { version: datasetVersion })}</span>
         <span className="text-xs text-text-muted">{t("common.casesCount", { count: cases.length })}</span>
+        <span className="ml-auto">{newCase}</span>
       </div>
       <ul className="m-0 flex list-none flex-col gap-2 p-0">
         {cases.map((c) => {

@@ -92,7 +92,7 @@ flowchart TB
     onboarding["onboarding<br/>/repos/:id/onboarding"]
   end
   subgraph EvalsG["Eval pipeline"]
-    evals["evals<br/>/findings/:id/eval-case-draft · /agents/:id/eval-cases · /eval-cases/:id<br/>/agents/:id/eval-runs · /eval-runs/compare · /eval-runs/:id · /eval/dashboard"]
+    evals["evals<br/>/findings/:id/eval-case-draft · /agents/:id/eval-cases(/manual) · /eval-cases/:id<br/>/agents/:id/eval-runs · /eval-runs/compare · /eval-runs/:id · /eval/dashboard"]
   end
   subgraph Agents["Agents & skills"]
     agents["agents<br/>/agents · /agents/:id · /agents/:id/skills"]
@@ -316,13 +316,14 @@ Specs: [server](../specs/server/M6-eval-pipeline.md), [client](../specs/client/M
 |---|---|---|---|
 | `GET /findings/:id/eval-case-draft` (query `scope`: `file` or `pr`) | `EvalCaseDraft`: proposed expectation (`must_find` for an accepted finding, `must_not_flag` for a dismissed one), frozen `input_diff`, `input_bytes`, `input_sha256`, `too_large`, `head_sha`, `location_in_diff`, `existing_case_id`. Stores nothing. | 404; 422 `eval_finding_undecided` | global limit |
 | `POST /agents/:id/eval-cases` | 201 `EvalCase`. The server rebuilds the input diff itself; the client sends `head_sha` and `input_sha256` from the draft. | 404; 409 `eval_case_head_changed` (head moved, or the diff changed at the same head); 409 `eval_case_exists` (one case per finding); 422 `eval_case_too_large`, `eval_confirmation_required`, `eval_case_invalid` (with `field`), `eval_expectations_overlap` | global limit |
+| `POST /agents/:id/eval-cases/manual` | 201 `EvalCase` from a pasted unified diff (Case Editor): no source finding, scope `pr`, `head_sha` `manual`, CRLF folded to LF. | 404; 422 `eval_case_invalid` (`field` `input_diff` / `pr_title` or a case rule), `eval_case_too_large`, `eval_confirmation_required`, `eval_expectations_overlap` | global limit |
 | `GET /agents/:id/eval-cases` | `dataset_version` and the cases with their latest status | 404 | global limit |
 | `GET`, `PUT`, `DELETE /eval-cases/:id` | One case. `PUT` edits name, notes and expectations only (the input stays frozen). `DELETE` answers 204. | 404; 422 as for create | global limit |
 | `POST /agents/:id/eval-runs` | 202 `EvalRunSummary` (`queued`). Copies the cases and the agent config in one transaction, then starts the run in the background. | 404; 400 `no_api_key`; 409 `eval_run_active` (`details.id` is the active run); 422 `eval_no_cases`, `eval_too_many_cases` (over 50) | 5/min per workspace |
 | `GET /agents/:id/eval-runs` | The 50 newest run summaries | 404 | global limit |
 | `GET /eval-runs/:id` | `EvalRunDetail`: summary, the config snapshot, per-case results | 404 | global limit |
 | `GET /eval-runs/compare?base=&head=` | `EvalCompare`: metric deltas, per-case labels (`fixed`, `regressed`, `unchanged_pass`, `unchanged_fail`, `only_base`, `only_head`), `same_dataset` | 404; 422 `eval_compare_invalid` (same run, other agents, or a run that is not `done`) | global limit |
-| `GET /eval/dashboard` | One row per agent that has cases or runs (latest run, latest `done` run, `stale`) and the 20 newest runs | none | global limit |
+| `GET /eval/dashboard` | One row per agent that is enabled or has cases or runs (latest run, latest `done` run, `stale`) and the 20 newest runs | none | global limit |
 
 Rules of the case and the scorer:
 
@@ -433,6 +434,12 @@ hermetic:
 `pnpm verify:l06` runs the eval suite (`vitest run test/eval`): `eval-contract-parity`,
 `eval-domain`, `eval-scoring`, `eval-sensitivity`, `eval-service` and `eval.it`. The
 last one needs Docker.
+
+The same command is the hard gate before `git push` in Claude Code sessions: the
+`PreToolUse` Bash hook [`../.claude/hooks/push-gate.sh`](../.claude/hooks/push-gate.sh) runs it
+when a command calls `git push` and denies the push when it fails (only failing file names go
+back to the agent; decisions are logged to the gitignored `.claude/hooks/push-gate.log`).
+Table test: `bash .claude/hooks/test_push_gate.sh`.
 
 A DB-backed test (one that imports `test/helpers/pg.ts`) **must** use the
 `*.it.test.ts` suffix so the split stays correct. See [`../TESTING.md`](../TESTING.md).

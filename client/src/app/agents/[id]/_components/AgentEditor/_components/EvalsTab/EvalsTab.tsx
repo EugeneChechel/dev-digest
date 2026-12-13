@@ -1,5 +1,5 @@
 /* EvalsTab — Agent editor ?tab=evals (SPEC-22): eval cases, run controls with progress, metric
-   cards with deltas, stale banner and run history with Compare. Data comes from lib/hooks/eval. */
+   cards with deltas, metric trend, stale banner and run history with Compare. Data comes from lib/hooks/eval. */
 "use client";
 
 import React from "react";
@@ -19,6 +19,7 @@ import { EvalCaseList } from "./_components/EvalCaseList";
 import { EvalMetricCards } from "./_components/EvalMetricCards";
 import { EvalRunControls } from "./_components/EvalRunControls";
 import { EvalRunHistory } from "./_components/EvalRunHistory";
+import { EvalTrendChart } from "./_components/EvalTrendChart";
 import { StaleBanner } from "./_components/StaleBanner";
 import { activeRunOf, doneRuns, isStaleFor, metricDeltas } from "./helpers";
 
@@ -90,6 +91,7 @@ export function EvalsTab({ agent }: { agent: Agent }) {
         onRun={run}
       />
       <EvalMetricCards latest={done[0] ?? null} deltas={metricDeltas(done[0] ?? null, done[1] ?? null)} />
+      <EvalTrendChart runs={runList} />
       <EvalCaseList agentId={agent.id} datasetVersion={cases.data.dataset_version} cases={cases.data.cases} />
       <EvalRunHistory runs={runList} />
     </div>

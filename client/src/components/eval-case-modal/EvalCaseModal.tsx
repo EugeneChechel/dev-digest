@@ -15,18 +15,21 @@ import { evalsTabHref, EVAL_INPUT_MAX_BYTES, EVAL_MAX_EXPECTATIONS } from "@/lib
 import { useAgents } from "@/lib/hooks/agents";
 import {
   useCreateEvalCase,
+  useCreateManualEvalCase,
   useEvalCase,
   useEvalDraft,
   useUpdateEvalCase,
 } from "@/lib/hooks/eval";
 import { notify } from "@/lib/toast";
 import { useFocusTrap } from "@/lib/use-focus-trap";
-import { DEFAULT_SCOPE, HEAD_CHANGED_CODE, KNOWN_ERROR_CODES } from "./constants";
+import { DEFAULT_SCOPE, HEAD_CHANGED_CODE, KNOWN_ERROR_CODES, NEW_EXPECTATION } from "./constants";
 import {
   appendExpectation,
   bytesToKb,
   canSaveDraft,
   canSaveEdit,
+  canSaveManual,
+  diffFiles,
   errorGroup,
   keepIdentityOnReload,
   needsConfirm,
@@ -52,7 +55,12 @@ export interface EditModalProps extends BaseProps {
   mode: "edit";
   evalCase: EvalCase;
 }
-export type EvalCaseModalProps = DraftModalProps | EditModalProps;
+/** Case Editor: a case written by hand from a pasted diff (incidents the agent never flagged). */
+export interface ManualModalProps extends BaseProps {
+  mode: "manual";
+  agentId: string;
+}
+export type EvalCaseModalProps = DraftModalProps | EditModalProps | ManualModalProps;
 
 const FIELD =
   "w-full rounded-md border border-border-strong bg-bg-elevated px-3 py-2 text-sm text-text-primary";
@@ -61,7 +69,13 @@ const KB = 1024;
 /** Rendered in a portal: the opener can sit inside a muted card (opacity = own stacking context). */
 export function EvalCaseModal(props: EvalCaseModalProps) {
   return createPortal(
-    props.mode === "draft" ? <DraftModal {...props} /> : <EditModal {...props} />,
+    props.mode === "draft" ? (
+      <DraftModal {...props} />
+    ) : props.mode === "manual" ? (
+      <ManualModal {...props} />
+    ) : (
+      <EditModal {...props} />
+    ),
     document.body,
   );
 }
@@ -431,6 +445,141 @@ function EditModal({ evalCase, onClose, onReturnFocus }: EditModalProps) {
           prTitle={evalCase.pr_title}
           prBody={evalCase.pr_body}
         />
+      </div>
+    </Modal>
+  );
+}
+
+// ---- Manual mode (Case Editor) ----
+
+function ManualModal({ agentId, onClose, onReturnFocus }: ManualModalProps) {
+  const t = useTranslations("eval");
+  const anchorRef = React.useRef<HTMLDivElement>(null);
+  const submitting = React.useRef(false);
+  const create = useCreateManualEvalCase(agentId);
+
+  const [name, setName] = React.useState("");
+  const [prTitle, setPrTitle] = React.useState("");
+  const [prBody, setPrBody] = React.useState("");
+  const [diff, setDiff] = React.useState("");
+  const [notes, setNotes] = React.useState("");
+  const [expectations, setExpectations] = React.useState<EvalExpectation[]>([{ ...NEW_EXPECTATION }]);
+  const [confirmed, setConfirmed] = React.useState(false);
+  const [error, setError] = React.useState<unknown>(null);
+
+  const files = React.useMemo(() => diffFiles(diff), [diff]);
+  const bytes = React.useMemo(() => new TextEncoder().encode(diff).length, [diff]);
+  const tooLarge = bytes > EVAL_INPUT_MAX_BYTES;
+  const allowed = canSaveManual({ name, prTitle, diff, expectations, confirmed, pending: create.isPending, tooLarge });
+
+  useFocusTrap(anchorRef, onReturnFocus, () => {
+    if (!create.isPending) onClose();
+  });
+
+  // A pasted diff with one file fills the empty file field of the expectations.
+  const onDiff = (value: string) => {
+    setDiff(value);
+    const found = diffFiles(value);
+    if (found.length === 1) setExpectations((list) => list.map((e) => (e.file ? e : { ...e, file: found[0]! })));
+  };
+
+  const submit = async () => {
+    if (submitting.current || !allowed) return;
+    submitting.current = true;
+    setError(null);
+    try {
+      await create.mutateAsync({
+        name: name.trim(),
+        notes: notes.trim() ? notes : null,
+        input_diff: diff,
+        pr_title: prTitle.trim(),
+        pr_body: prBody.trim() ? prBody : null,
+        expectations,
+        ...(needsConfirm(expectations) ? { confirm_must_not_flag: confirmed } : {}),
+      });
+      notify.success(t("caseModal.manualSavedToast"));
+      onClose();
+    } catch (err) {
+      setError(err);
+    } finally {
+      submitting.current = false;
+    }
+  };
+
+  const errors = error ? toFormErrors(error, t) : null;
+  const footer = (
+    <div className="flex items-center gap-2">
+      <div className="ml-auto flex gap-2">
+        <Button kind="secondary" size="sm" disabled={create.isPending} onClick={onClose}>
+          {t("common.cancel")}
+        </Button>
+        <Button kind="primary" size="sm" icon="Check" disabled={!allowed} loading={create.isPending} onClick={() => void submit()}>
+          {create.isPending ? t("caseModal.saving") : t("caseModal.save")}
+        </Button>
+      </div>
+    </div>
+  );
+
+  return (
+    <Modal
+      width={820}
+      title={t("caseModal.titleManual")}
+      subtitle={t("caseModal.subtitleManual")}
+      onClose={() => {
+        if (!create.isPending) onClose();
+      }}
+      footer={footer}
+    >
+      <div ref={anchorRef} className="flex flex-col gap-4 p-6">
+        {errors?.top && (
+          <div role="alert" className="rounded-md border border-crit bg-crit-bg px-3 py-2 text-sm text-crit break-words">
+            {errors.top}
+          </div>
+        )}
+        <FormField label={t("caseModal.fields.diff")} required>
+          <textarea
+            aria-label={t("caseModal.fields.diff")}
+            rows={10}
+            spellCheck={false}
+            className={`${FIELD} font-mono text-xs`}
+            placeholder={t("caseModal.fields.diffPlaceholder")}
+            value={diff}
+            onChange={(e) => onDiff(e.target.value)}
+          />
+          <div className="mt-1 flex flex-wrap gap-2 text-xs text-text-muted">
+            <span>{t("caseModal.fields.inputSize", { size: (bytes / KB).toFixed(1) })}</span>
+            {files.length > 0 && <span className="font-mono">{t("caseModal.fields.diffFiles", { files: files.join(", ") })}</span>}
+          </div>
+          {tooLarge && (
+            <div role="alert" className="mt-2 text-xs text-crit">
+              {t("caseModal.tooLarge", { size: (bytes / KB).toFixed(1), limit: EVAL_INPUT_MAX_BYTES / KB })}
+            </div>
+          )}
+        </FormField>
+        <FormField label={t("caseModal.fields.prTitle")} required>
+          <TextInput aria-label={t("caseModal.fields.prTitle")} value={prTitle} onChange={setPrTitle} />
+        </FormField>
+        <FormField label={t("caseModal.fields.prBody")}>
+          <textarea
+            aria-label={t("caseModal.fields.prBody")}
+            rows={2}
+            className={FIELD}
+            value={prBody}
+            onChange={(e) => setPrBody(e.target.value)}
+          />
+        </FormField>
+        <CaseFields
+          t={t}
+          name={name}
+          notes={notes}
+          expectations={expectations}
+          errors={errors}
+          listEditable
+          onName={setName}
+          onNotes={setNotes}
+          onExpectations={setExpectations}
+        />
+        <ConfirmBox t={t} show={needsConfirm(expectations)} checked={confirmed} onChange={setConfirmed} />
       </div>
     </Modal>
   );

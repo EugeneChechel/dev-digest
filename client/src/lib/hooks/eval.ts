@@ -11,6 +11,7 @@ import type {
   EvalCase,
   EvalCaseDraft,
   EvalCaseInput,
+  EvalCaseManualInput,
   EvalCaseScope,
   EvalCaseUpdate,
   EvalCasesResponse,
@@ -123,6 +124,18 @@ export function useCreateEvalCase(prId?: string | null) {
   });
 }
 
+/** Case Editor: save a hand-written case (pasted diff, no source finding) to an agent's set. */
+export function useCreateManualEvalCase(agentId: string | null | undefined) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (input: EvalCaseManualInput) => api.post<EvalCase>(`/agents/${agentId}/eval-cases/manual`, input),
+    onSettled: () => {
+      if (agentId) void qc.invalidateQueries({ queryKey: evalKeys.cases(agentId) });
+      void qc.invalidateQueries({ queryKey: evalKeys.dashboard });
+    },
+  });
+}
+
 export interface UpdateEvalCaseInput {
   caseId: string;
   patch: EvalCaseUpdate;
@@ -179,6 +192,37 @@ export function useStartEvalRun(agentId: string | null | undefined) {
     },
     onSettled: () => {
       if (agentId) void qc.invalidateQueries({ queryKey: evalKeys.runs(agentId) });
+      void qc.invalidateQueries({ queryKey: evalKeys.dashboard });
+    },
+  });
+}
+
+export interface StartAllEvalRunsResult {
+  started: number;
+  /** Agents that already had a run going (409 eval_run_active). */
+  active: number;
+  failed: { agentId: string; message: string }[];
+}
+
+/** Dashboard "Run all agents": start one run per agent, one request after another (rate limit friendly). */
+export function useStartAllEvalRuns() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (agentIds: string[]): Promise<StartAllEvalRunsResult> => {
+      const out: StartAllEvalRunsResult = { started: 0, active: 0, failed: [] };
+      for (const agentId of agentIds) {
+        try {
+          await api.post<EvalRunSummary>(`/agents/${agentId}/eval-runs`);
+          out.started++;
+        } catch (err) {
+          if (err instanceof ApiError && err.status === 409 && err.code === "eval_run_active") out.active++;
+          else out.failed.push({ agentId, message: err instanceof Error ? err.message : String(err) });
+        }
+      }
+      return out;
+    },
+    onSettled: (_d, _e, agentIds) => {
+      for (const id of agentIds) void qc.invalidateQueries({ queryKey: evalKeys.runs(id) });
       void qc.invalidateQueries({ queryKey: evalKeys.dashboard });
     },
   });

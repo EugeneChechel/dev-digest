@@ -20,3 +20,8 @@ export function runInProgress(row: EvalDashboardRow): boolean {
 export function isActivationKey(key: string): boolean {
   return key === "Enter" || key === " ";
 }
+
+/** Agents "Run all agents" starts: those with at least one case and no run in progress. */
+export function runnableAgentIds(rows: EvalDashboardRow[]): string[] {
+  return rows.filter((r) => r.case_count > 0 && !runInProgress(r)).map((r) => r.agent_id);
+}

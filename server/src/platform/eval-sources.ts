@@ -71,6 +71,7 @@ function toAgentView(row: AgentRow): AgentEvalView {
     systemPrompt: row.systemPrompt,
     strategy: row.strategy,
     version: row.version,
+    enabled: row.enabled,
   };
 }
 

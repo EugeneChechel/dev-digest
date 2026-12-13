@@ -153,6 +153,8 @@ export class EvalsRepository implements EvalStore {
       .onConflictDoNothing({ target: t.evalCases.sourceFindingId })
       .returning();
     if (row) return { record: toCase(row) };
+    // A hand-written case has no source finding, so it cannot hit the unique index.
+    if (input.sourceFindingId === null) return { conflictId: null };
     const [existing] = await ex
       .select({ id: t.evalCases.id })
       .from(t.evalCases)

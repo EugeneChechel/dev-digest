@@ -5,10 +5,11 @@
 //   - comparePair: exactly two finished runs, older becomes base
 //   - isStaleFor: stale flag comes from the dashboard row of that agent
 //   - runPercent: progress in percent, 0 when nothing is planned
+//   - trendPoints / trendDatasetVersions: finished runs oldest first, eval set changes flagged
 // Pure rules: no fetch, no clock.
 import { describe, it, expect } from "vitest";
 import { runSummary } from "@/test/eval-harness";
-import { activeRunOf, comparePair, doneRuns, isStaleFor, metricDeltas, runPercent } from "./helpers";
+import { activeRunOf, comparePair, doneRuns, isStaleFor, metricDeltas, runPercent, trendDatasetVersions, trendPoints } from "./helpers";
 
 const older = runSummary({ id: "r1", created_at: "2026-01-14T09:00:00.000Z", recall: 0.5, precision: null });
 const newer = runSummary({ id: "r2", created_at: "2026-01-15T09:00:00.000Z", recall: 0.75, precision: 1 });
@@ -65,5 +66,16 @@ describe("EvalsTab helpers", () => {
     expect(runPercent(1, 3)).toBe(33);
     // nothing planned shows no progress
     expect(runPercent(0, 0)).toBe(0);
+  });
+
+  it("trendPoints orders finished runs oldest first and flags a changed eval set", () => {
+    const third = runSummary({ id: "r3", created_at: "2026-01-16T09:00:00.000Z", snapshot_hash: "h2", dataset_version: 4 });
+    const pts = trendPoints([third, runSummary({ id: "q", status: "queued" }), newer, older]);
+    // queued runs are left out; the oldest run is #1
+    expect(pts.map((p) => [p.id, p.n])).toEqual([["r1", 1], ["r2", 2], ["r3", 3]]);
+    // only the run on a new eval set is flagged
+    expect(pts.map((p) => p.datasetChanged)).toEqual([false, false, true]);
+    // both eval set versions are reported for the warning
+    expect(trendDatasetVersions(pts)).toEqual([3, 4]);
   });
 });

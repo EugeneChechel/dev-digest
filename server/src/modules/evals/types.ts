@@ -32,7 +32,8 @@ export interface EvalCaseRecord {
 export interface NewEvalCase {
   workspaceId: string;
   agentId: string;
-  sourceFindingId: string;
+  /** null for a case written by hand in the Case Editor. */
+  sourceFindingId: string | null;
   name: string;
   notes: string | null;
   scope: EvalCaseScope;
@@ -180,6 +181,8 @@ export interface AgentEvalView {
   systemPrompt: string;
   strategy: EvalRunConfig['strategy'];
   version: number;
+  /** Off agents are listed on the dashboard only when they already have eval cases or runs. */
+  enabled?: boolean;
 }
 
 /** A skill linked to an agent, as stored in the DB. */

@@ -2,6 +2,7 @@ import type {
   EvalCase,
   EvalCaseDraft,
   EvalCaseInput,
+  EvalCaseManualInput,
   EvalCaseScope,
   EvalCaseUpdate,
   EvalCasesResponse,
@@ -17,7 +18,9 @@ import { AppError, NotFoundError } from '../../platform/errors.js';
 import type { UnitOfWork } from '../../platform/unit-of-work.js';
 import {
   EVAL_INPUT_MAX_BYTES,
+  EVAL_MANUAL_HEAD_SHA,
   EVAL_MAX_CASES,
+  EVAL_PR_TITLE_MAX,
   EVAL_RECENT_RUNS,
   EVAL_RUNS_LIST_LIMIT,
   EVAL_RUN_INTERRUPTED,
@@ -29,6 +32,7 @@ import {
   draftName,
   inputBytes,
   locationInDiff,
+  manualInputDiff,
   proposeExpectation,
   scopedInput,
   inputSha256,
@@ -140,6 +144,57 @@ export class EvalsService {
         id: outcome.conflictId,
       });
     }
+    return toEvalCaseDto(outcome.record, undefined);
+  }
+
+  /**
+   * Case Editor: a case written by hand from a pasted unified diff, for incidents the agent never
+   * flagged (no source finding). The pasted diff is frozen like a draft's input; same case rules.
+   */
+  async createManualCase(workspaceId: string, agentId: string, input: EvalCaseManualInput): Promise<EvalCase> {
+    const { store, uow } = this.deps;
+    if (!(await this.deps.agents.getAgent(workspaceId, agentId))) throw new NotFoundError('Agent not found');
+    const prTitle = input.pr_title.trim();
+    if (prTitle.length < 1 || prTitle.length > EVAL_PR_TITLE_MAX) {
+      throw new AppError('eval_case_invalid', `pr_title must be 1-${EVAL_PR_TITLE_MAX} characters`, 422, {
+        field: 'pr_title',
+      });
+    }
+    const inputDiff = manualInputDiff(input.input_diff);
+    if (!inputDiff) {
+      throw new AppError('eval_case_invalid', 'input_diff must be a unified diff with at least one hunk', 422, {
+        field: 'input_diff',
+      });
+    }
+    if (inputBytes(inputDiff) > EVAL_INPUT_MAX_BYTES) {
+      throw new AppError('eval_case_too_large', 'The input diff is larger than 200 KB.', 422);
+    }
+    this.assertCaseRules(input, inputDiff);
+
+    const now = this.deps.now();
+    const outcome = await uow.run(async (tx) => {
+      await store.lockSet(workspaceId, agentId, tx);
+      const inserted = await store.insertCase(
+        {
+          workspaceId,
+          agentId,
+          sourceFindingId: null,
+          name: input.name.trim(),
+          notes: input.notes ?? null,
+          scope: 'pr',
+          inputDiff,
+          prTitle,
+          prBody: input.pr_body?.trim() || null,
+          headSha: EVAL_MANUAL_HEAD_SHA,
+          expectations: input.expectations,
+        },
+        now,
+        tx,
+      );
+      if ('record' in inserted) await store.bumpVersion(agentId, now, tx);
+      return inserted;
+    });
+    if (!('record' in outcome)) throw new AppError('eval_case_exists', 'The eval case could not be saved.', 409);
     return toEvalCaseDto(outcome.record, undefined);
   }
 
@@ -311,10 +366,12 @@ export class EvalsService {
       store.recentRuns(workspaceId, EVAL_RECENT_RUNS),
     ]);
     const byId = new Map(agentList.map((a) => [a.id, a]));
+    const statsById = new Map(stats.map((s) => [s.agentId, s]));
     const rows: EvalDashboard['agents'] = [];
-    for (const s of stats) {
-      const agent = byId.get(s.agentId);
-      if (!agent) continue;
+    // Every enabled agent gets a row (a "never run" one included); an off agent only once it has evals.
+    for (const agent of agentList) {
+      const s = statsById.get(agent.id) ?? { agentId: agent.id, caseCount: 0, datasetVersion: 0 };
+      if (agent.enabled === false && !statsById.has(agent.id)) continue;
       const lastDone = latestDone.get(s.agentId);
       const linked = await agents.linkedSkills(s.agentId);
       const stale = isStale(

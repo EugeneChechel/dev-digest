@@ -5,6 +5,7 @@ import {
   EvalCase,
   EvalCaseDraft,
   EvalCaseInput,
+  EvalCaseManualInput,
   EvalCaseUpdate,
   EvalCasesResponse,
   EvalCompare,
@@ -22,6 +23,7 @@ import { EVAL_RUN_RATE_MAX } from './constants.js';
  * evals module — transport only (OA-F1).
  *   GET    /findings/:id/eval-case-draft → draft of a case from an accepted / dismissed finding (stores nothing)
  *   POST   /agents/:id/eval-cases        → save a case (diff frozen server-side)
+ *   POST   /agents/:id/eval-cases/manual → Case Editor: save a hand-written case from a pasted diff
  *   GET    /agents/:id/eval-cases        → dataset version + cases with their latest status
  *   GET|PUT|DELETE /eval-cases/:id       → one case
  *   POST   /agents/:id/eval-runs         → snapshot cases + config, queue a run (202)
@@ -51,6 +53,16 @@ export default async function evalsRoutes(appBase: FastifyInstance) {
     async (req, reply) => {
       const { workspaceId } = await getContext(container, req);
       const created = await service.createCase(workspaceId, req.params.id, req.body);
+      return reply.code(201).send(created);
+    },
+  );
+
+  app.post(
+    '/agents/:id/eval-cases/manual',
+    { schema: { params: IdParams, body: EvalCaseManualInput, response: { 201: EvalCase } } },
+    async (req, reply) => {
+      const { workspaceId } = await getContext(container, req);
+      const created = await service.createManualCase(workspaceId, req.params.id, req.body);
       return reply.code(201).send(created);
     },
   );

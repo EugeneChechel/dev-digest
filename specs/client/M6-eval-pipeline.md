@@ -3,6 +3,7 @@ Spec ID: SPEC-22
 Status: implemented
 Supersedes: —
 Milestone: M6 · Related: SPEC-21 ([specs/server/M6-eval-pipeline.md](../server/M6-eval-pipeline.md)), SPEC-05 ([specs/client/M2-skills.md](M2-skills.md)), SPEC-02 ([specs/client/M1-run-cost-badge.md](M1-run-cost-badge.md)) · Design: `screen_agents.jsx` (EvalsTab, artboard "Agent Editor · Evals"), `components2.jsx` (EvalCaseRow), `screen_cizruns.jsx` (artboard "Eval Case Editor (N3)"), `screen_skills.jsx` (ScreenEval), `chrome.jsx` (SKILLS LAB nav), `findings.jsx` (FindingCard); L06 task PDF (Compare modal "v6 → v7", agent Evals tab, Eval Dashboard, agent drill-down)
+Revision: R1 · 2026-12-13 · "Turn into eval case" on every finding (undecided asks for the expectation), Case Editor (NG-1 partly), metric trend (NG-3 partly), dashboard lists every enabled agent + Run all agents
 
 ## Problem and user
 A workspace user who changes an agent's system prompt, model or skills has no place in
@@ -56,9 +57,9 @@ flowchart LR
 - G-5 Show every state honestly: empty, loading, error, running, stale, unknown cost, metrics without a value.
 
 **Non-goals**
-- NG-1 A case editor for cases from scratch (pasted diff), the "Files" input tab, "Run on save", "Finding skeleton" and "Run case" from the N3 design; a run always covers the whole set.
+- NG-1 (R1: the case editor from a pasted diff is now in scope, AC-51…AC-53) A case editor for cases from scratch (pasted diff), the "Files" input tab, "Run on save", "Finding skeleton" and "Run case" from the N3 design; a run always covers the whole set.
 - NG-2 Raw JSON editing of expectations; expectations are edited in a form.
-- NG-3 Trend chart, sparklines, tooltip with trials, regression alert banner and the "30 days" filter.
+- NG-3 (R1: the trend chart with its tooltip is now in scope, AC-54…AC-55) Trend chart, sparklines, tooltip with trials, regression alert banner and the "30 days" filter.
 - NG-4 Cancelling a run, replaying a past version and "Promote v7" in the Compare view.
 - NG-5 Skill evals on the Skills Lab skill editor.
 - NG-6 Live updates over SSE; the client polls a running eval run.
@@ -73,6 +74,8 @@ flowchart LR
 - US-5 As a workspace user, I want a run history with model, versions, metrics, invalid citations and cost, and to compare two runs, so that I see what my change did. (G-2, G-3 → AC-31, AC-32, AC-33, AC-34, AC-35, AC-36, AC-37, AC-38, AC-39)
 - US-6 As a workspace user, I want an Eval Dashboard of all agents with their latest run, so that I see which agent regressed or needs a rerun. (G-4, G-5 → AC-40, AC-41, AC-42, AC-43, AC-44)
 - US-7 As a keyboard or screen reader user, I want every eval control reachable and every status readable without colour, so that I can use the feature without a mouse or colour vision. (G-5 → AC-46, AC-47, AC-48, AC-49)
+
+- US-R1 As a reviewer, I want to turn any finding into a case, write cases for incidents the agent never flagged, see metric trends and start all agents at once, so that the regression set grows and I see drift over time. (G-1 → AC-1, AC-2, AC-51, AC-52, AC-53, AC-54, AC-55, AC-56, AC-57)
 
 ## Acceptance criteria (EARS)
 Eval case modal from a finding:
@@ -92,8 +95,8 @@ stateDiagram-v2
 ```
 
 ### P1 — Finding card and eval case modal
-- [ ] AC-1 WHILE a finding is accepted or dismissed and has no eval case, the finding card shall show an "Add to eval set" action. (verify: unit)
-- [ ] AC-2 WHILE a finding is neither accepted nor dismissed, the finding card shall not show the "Add to eval set" action. (verify: unit)
+- [ ] AC-1 WHILE a finding has no eval case, the finding card shall show a "Turn into eval case" action (R1: was "Add to eval set", decided findings only). (verify: unit)
+- [ ] AC-2 WHEN the user activates "Turn into eval case" on a finding that is neither accepted nor dismissed, the client shall ask for the expectation (`must_find` or `must_not_flag`), record it as Accept or Dismiss on the finding, and then open the eval case modal (R1: was "shall not show the action"). (verify: unit)
 - [ ] AC-3 WHILE a finding has an eval case, the finding card shall show an "In eval set" link to the Evals tab of that case's agent in place of the action. (verify: unit)
 - [ ] AC-4 WHEN the user activates "Add to eval set", the client shall open the eval case modal and load the draft with scope `file`. (verify: unit)
 - [ ] AC-5 The eval case modal shall show editable name, agent, expectation kind, file, start line, end line and notes, and the read-only input diff with its size. (verify: unit)
@@ -152,6 +155,15 @@ stateDiagram-v2
 - [ ] AC-48 WHILE the eval case modal or the Compare view is open, the client shall keep keyboard focus inside it and close it on Esc. (verify: unit)
 - [ ] AC-49 The client shall give every icon-only control (Run, Edit, Delete) an accessible name. (verify: unit)
 - [ ] AC-50 The client shall render diffs, PR titles and bodies, finding text, case names, notes and system prompts as plain text, never as HTML or Markdown. (verify: unit)
+
+### R1 — Case Editor, trend, Run all agents (2026-12-13)
+- [ ] AC-51 The Evals tab shall show a "New eval case" action, also while the agent has no cases. (verify: unit)
+- [ ] AC-52 WHEN the user activates "New eval case", the client shall open the eval case modal in manual mode with a unified diff, PR title, optional PR body, name, notes and editable expectations. (verify: unit)
+- [ ] AC-53 WHEN the user saves a manual case, the client shall post it to `POST /agents/:id/eval-cases/manual`, close the modal on success and show a server validation error at the top of the form otherwise. (verify: unit)
+- [ ] AC-54 WHILE an agent has at least two `done` runs, the Evals tab shall show a recall, precision and citation pass rate chart over those runs, oldest first, whose tooltip shows model, prompt (agent) version, eval set version, cost and cases passed of total. (verify: unit, manual)
+- [ ] AC-55 WHILE the charted runs use more than one eval set, the client shall show a warning that names the eval set versions and mark each change of set on the chart. (verify: unit)
+- [ ] AC-56 The Eval Dashboard shall show a "Run all agents" action that starts one eval run for every listed agent with at least one case and no run in progress, and is disabled when there is none. (verify: unit)
+- [ ] AC-57 WHILE the manual eval case modal lacks a name, PR title, diff or a valid expectation, the client shall keep Save disabled. (verify: unit)
 
 ## Edge cases
 - EC-1 Finding not decided → no action on the card (→ AC-2).

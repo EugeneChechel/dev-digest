@@ -92,3 +92,19 @@ export function toInt(value: string): number {
   const n = Number.parseInt(value, 10);
   return Number.isFinite(n) ? n : 0;
 }
+
+/** Case Editor: a name, a PR title and a pasted diff on top of the shared save rules. */
+export function canSaveManual(s: SaveState & { prTitle: string; diff: string; tooLarge: boolean }): boolean {
+  return commonSaveable(s) && s.prTitle.trim().length > 0 && s.diff.trim().length > 0 && !s.tooLarge;
+}
+
+/** Files of a pasted unified diff, from its `+++ b/…` headers (deleted files are skipped). */
+export function diffFiles(diff: string): string[] {
+  const out: string[] = [];
+  for (const line of diff.split(/\r?\n/)) {
+    if (!line.startsWith("+++ ")) continue;
+    const path = line.slice(4).trim().replace(/^b\//, "");
+    if (path && path !== "/dev/null" && !out.includes(path)) out.push(path);
+  }
+  return out;
+}

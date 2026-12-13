@@ -29,11 +29,17 @@
     "datasetVersion": "d{version}"
   },
   "card": {
-    "add": "Add to eval set",
-    "addAria": "Add finding {title} to eval set",
+    "add": "Turn into eval case",
+    "addAria": "Turn finding {title} into an eval case",
     "inSet": "In eval set",
     "inSetAria": "Finding {title} is in the eval set. Open the Evals tab",
-    "inSetLoading": "In eval set"
+    "inSetLoading": "In eval set",
+    "chooseLabel": "Case expects:",
+    "chooseAria": "Choose the expectation for an eval case from finding {title}",
+    "chooseMustFind": "must_find (accept)",
+    "chooseMustNotFlag": "must_not_flag (dismiss)",
+    "chooseCancel": "Cancel",
+    "decideFailed": "Could not record the decision on this finding."
   },
   "caseModal": {
     "titleDraft": "Add to eval set",
@@ -67,7 +73,10 @@
       "input": "Input diff",
       "inputSize": "{size} KB",
       "prTitle": "PR title",
-      "prBody": "PR body"
+      "prBody": "PR body",
+      "diff": "Unified diff",
+      "diffPlaceholder": "diff --git a/src/x.ts b/src/x.ts\n--- a/src/x.ts\n+++ b/src/x.ts\n@@ -1,2 +1,3 @@\n…",
+      "diffFiles": "Files: {files}"
     },
     "confirmMustNotFlag": "I confirm this location should not be flagged",
     "locationNotInDiff": "This location is not in the diff anymore — adjust the lines or the PR has changed",
@@ -80,13 +89,16 @@
     "savedToast": "Added to {agent} eval set",
     "savedToastAction": "Open Evals",
     "updatedToast": "Eval case updated",
-    "dropdownErrorTitle": "Could not save the case"
+    "dropdownErrorTitle": "Could not save the case",
+    "titleManual": "New eval case",
+    "subtitleManual": "Case Editor · paste a unified diff, then pick the expectation, file and line range",
+    "manualSavedToast": "Eval case saved"
   },
   "evalsTab": {
     "loadError": "Could not load the evals of this agent.",
     "empty": {
       "title": "No eval cases yet",
-      "body": "Open a PR, accept or dismiss a finding and add it to the eval set"
+      "body": "Use Turn into eval case on a finding of a PR, or write a case by hand with New eval case."
     },
     "cases": {
       "title": "Eval cases",
@@ -101,7 +113,9 @@
       "deletePrompt": "Delete eval case {name}? Past runs keep their copy.",
       "deleteConfirm": "Delete",
       "deleteKeep": "Keep",
-      "deleteFailed": "Could not delete the eval case."
+      "deleteFailed": "Could not delete the eval case.",
+      "new": "New eval case",
+      "newAria": "Write a new eval case by hand"
     },
     "metrics": {
       "recall": "Recall",
@@ -129,6 +143,24 @@
     "stale": {
       "banner": "Config or eval set changed since the last run",
       "run": "Run"
+    },
+    "trend": {
+      "title": "Metric trend",
+      "notEnough": "The trend appears after two finished runs.",
+      "aria": "Recall, precision and citation pass rate over {count} finished runs",
+      "mixedSets": "These runs use different eval sets ({versions}). Points across a dashed line are not directly comparable.",
+      "series": {
+        "recall": "Recall",
+        "precision": "Precision",
+        "citation": "Citation (grounding)"
+      },
+      "tooltip": {
+        "versions": "prompt v{prompt} · eval set d{dataset}",
+        "metrics": "recall {recall} · precision {precision} · citation {citation}",
+        "trials": "{passed}/{total} cases passed",
+        "cost": "cost {cost}",
+        "setChanged": "Eval set changed since the previous run"
+      }
     }
   },
   "history": {
@@ -197,12 +229,12 @@
   },
   "dashboard": {
     "title": "Eval Dashboard",
-    "subtitle": "Latest eval run of every agent.",
+    "subtitle": "Regression harness across all reviewer agents · pick an agent to see its runs.",
     "breadcrumb": "Skills Lab",
     "loadError": "Could not load the eval dashboard.",
     "empty": {
       "title": "No eval runs yet",
-      "body": "Add cases from findings on a PR, then run all evals from the agent Evals tab."
+      "body": "Turn findings on a PR into eval cases, or write one in an agent's Evals tab, then run the evals."
     },
     "agents": {
       "title": "Agents",
@@ -234,6 +266,13 @@
       "recall": "Recall",
       "precision": "Precision",
       "citation": "Citation"
+    },
+    "runAll": {
+      "button": "Run all agents ({count})",
+      "noneHint": "Add eval cases to an agent first (Turn into eval case on a finding, or New eval case in its Evals tab).",
+      "started": "Started {started, plural, one {# eval run} other {# eval runs}}{active, plural, =0 {} other { · # already running}}.",
+      "partial": "Started {started}, {failed} failed: {error}",
+      "failed": "Could not start the eval runs."
     }
   },
   "errors": {
