@@ -5,6 +5,7 @@
 //   - locationInDiff: true only for a line shared with a hunk of the file in the input diff
 //   - validateCase: first violated rule wins (name, expectations count, path, line order, location in diff)
 //   - validateCase: an expectation spanning more than EVAL_MAX_LINE_SPAN lines is rejected on end_line (exactly the cap is accepted)
+//   - CR-11: git-quoted non-ASCII paths (octal escapes) are decoded: block found, location grounded, mixed header, ASCII unchanged
 //   - findOverlap: must_find and must_not_flag on shared lines of one file
 //   - evalTaskLine: PR title is whitespace-collapsed and capped
 //   - labelCases / metricDeltas / sameDataset: compare labels, null-safe deltas, dataset identity
@@ -297,5 +298,83 @@ describe('validateCase line span (CR-1)', () => {
   it('rejects a range one line over the cap on the end_line field of that expectation', () => {
     // one line past the cap is refused and names expectations[0].end_line
     expect(validateCase(at(2 + EVAL_MAX_LINE_SPAN + 1), DIFF)?.field).toBe('expectations[0].end_line');
+  });
+});
+
+// CR-11: git quotes non-ASCII paths as "a/caf\303\251.ts" (core.quotepath).
+const QUOTED_DIFF = [
+  'diff --git "a/src/caf\\303\\251.ts" "b/src/caf\\303\\251.ts"',
+  'index 111..222 100644',
+  '--- "a/src/caf\\303\\251.ts"',
+  '+++ "b/src/caf\\303\\251.ts"',
+  '@@ -1,2 +1,3 @@',
+  ' const a = 1;',
+  '+const b = 2;',
+  ' const c = 3;',
+  'diff --git a/src/b.ts b/src/b.ts',
+  'index 333..444 100644',
+  '--- a/src/b.ts',
+  '+++ b/src/b.ts',
+  '@@ -1,1 +1,2 @@',
+  ' x',
+  '+y',
+  '',
+].join('\n');
+
+describe('git-quoted (non-ASCII) paths (CR-11)', () => {
+  it('finds the block of a quoted path by its decoded name and rewrites the headers', () => {
+    const block = fileDiffBlock(QUOTED_DIFF, 'src/café.ts');
+    // the block of the non-ASCII file is not empty
+    expect(block).toContain('+const b = 2;');
+    // the headers carry the real UTF-8 path, not octal escapes
+    expect(block).toContain('+++ b/src/café.ts');
+    expect(block).not.toContain('\\303');
+    // the neighbouring file is not part of the block
+    expect(block).not.toContain('src/b.ts');
+  });
+
+  it('a file-scope input for the quoted path keeps the finding location inside the diff', () => {
+    const input = scopedInput(QUOTED_DIFF, 'file', 'src/café.ts');
+    // the changed line of the quoted file is grounded
+    expect(locationInDiff(input, { file: 'src/café.ts', start_line: 2, end_line: 2 })).toBe(true);
+    // a line outside the hunk is still not in the diff
+    expect(locationInDiff(input, { file: 'src/café.ts', start_line: 50, end_line: 50 })).toBe(false);
+  });
+
+  it('scope pr stores decoded headers so the whole-PR input grounds the quoted file too', () => {
+    const input = scopedInput(QUOTED_DIFF, 'pr', 'src/café.ts');
+    // no octal escape survives in the stored input
+    expect(input).not.toContain('\\303');
+    // the location of the quoted file is grounded in the whole diff
+    expect(locationInDiff(input, { file: 'src/café.ts', start_line: 2, end_line: 2 })).toBe(true);
+    // the unquoted file is untouched
+    expect(input).toContain('diff --git a/src/b.ts b/src/b.ts');
+  });
+
+  it('handles a header where only one path is quoted', () => {
+    const mixed = [
+      'diff --git a/src/old.ts "b/src/caf\\303\\251.ts"',
+      'similarity index 90%',
+      'rename from src/old.ts',
+      'rename to "src/caf\\303\\251.ts"',
+      '--- a/src/old.ts',
+      '+++ "b/src/caf\\303\\251.ts"',
+      '@@ -1,2 +1,3 @@',
+      ' const a = 1;',
+      '+const b = 2;',
+      ' const c = 3;',
+      '',
+    ].join('\n');
+    // the block is found through the quoted b-side path
+    expect(fileDiffBlock(mixed, 'src/café.ts')).toContain('+const b = 2;');
+    // the unquoted a-side stays as it was
+    expect(fileDiffBlock(mixed, 'src/café.ts')).toContain('diff --git a/src/old.ts b/src/café.ts');
+  });
+
+  it('a plain ASCII path is found and returned exactly as before', () => {
+    // the block is the file's lines up to the next header, byte for byte
+    expect(fileDiffBlock(DIFF, 'src/a.ts')).toBe(DIFF.split('diff --git a/src/b.ts')[0]);
+    // the whole-PR input of an unquoted diff is unchanged
+    expect(scopedInput(DIFF, 'pr', 'src/a.ts')).toBe(DIFF);
   });
 });

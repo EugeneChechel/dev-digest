@@ -46,6 +46,8 @@ export const EvalCaseDraft = z.object({
   scope: EvalCaseScope,
   input_diff: z.string(),
   input_bytes: z.number().int(),
+  /** sha256 (hex) of the input diff the draft is built from; echoed back on create. */
+  input_sha256: z.string(),
   too_large: z.boolean(),
   pr_title: z.string(),
   pr_body: z.string().nullable(),
@@ -60,6 +62,8 @@ export const EvalCaseInput = z.object({
   source_finding_id: z.string().uuid(),
   scope: EvalCaseScope,
   head_sha: z.string(),
+  /** From the draft; create answers 409 `eval_case_head_changed` when the rebuilt input differs. */
+  input_sha256: z.string(),
   name: z.string(),
   notes: z.string().nullish(),
   expectations: z.array(EvalExpectation),

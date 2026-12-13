@@ -147,6 +147,7 @@ function DraftModal({ findingId, prId, onClose, onReturnFocus }: DraftModalProps
           source_finding_id: findingId,
           scope: draft.scope,
           head_sha: draft.head_sha,
+          input_sha256: draft.input_sha256,
           name: name.trim(),
           notes: notes.trim() ? notes : null,
           expectations,

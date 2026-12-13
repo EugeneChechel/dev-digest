@@ -12,6 +12,7 @@
 //   - POST eval-runs is capped at 5 per minute per workspace (rate limit active under development env)
 //   - AC-18: PUT ignores input_diff / pr_title / pr_body; CR-1: end_line over the span cap is 422
 //   - AC-56: dashboard recent_runs holds the 20 newest runs with agent_name
+//   - CR-10: create with a mismatching input_sha256 is 409, a matching one 201, an oversize input 422 before the sha check
 //   - CR-4: markRunFailed changes only queued / running runs of its own workspace
 // The model is MockLLMProvider; GitHub is never reached. Real timers are used on purpose: the
 // runner is a background job on a real database, so polling replaces a frozen clock here.
@@ -139,7 +140,10 @@ d('evals routes (Testcontainers pg)', () => {
   });
 
   async function createCase(a: FastifyInstance, over: Record<string, unknown> = {}, forAgent = agentId) {
-    return a.inject({ method: 'POST', url: `/agents/${forAgent}/eval-cases`, payload: body(over) });
+    // CR-10: create echoes the sha256 of the draft's input diff.
+    const draft = await a.inject({ method: 'GET', url: `/findings/${findingId}/eval-case-draft` });
+    const input_sha256 = (draft.json() as { input_sha256?: string }).input_sha256 ?? 'none';
+    return a.inject({ method: 'POST', url: `/agents/${forAgent}/eval-cases`, payload: { ...body(), input_sha256, ...over } });
   }
 
   async function waitRun(a: FastifyInstance, id: string, want: string[] = ['done', 'failed']) {
@@ -446,5 +450,38 @@ d('evals routes (Testcontainers pg)', () => {
     expect(await statusOf(ids.failed)).toMatchObject({ status: 'failed', error: null });
     // a run of another workspace is not touched
     expect((await statusOf(ids.foreign)).status).toBe('running');
+  });
+
+  it('CR-10: POST eval-cases is 409 when input_sha256 differs from the rebuilt input, 201 when it matches, 422 too_large first', async () => {
+    const a = await app();
+    const draft = await a.inject({ method: 'GET', url: `/findings/${findingId}/eval-case-draft` });
+    const sha = (draft.json() as { input_sha256: string }).input_sha256;
+    // the draft carries a sha256 hex of its input
+    expect(sha).toMatch(/^[0-9a-f]{64}$/);
+
+    const stale = await createCase(a, { input_sha256: 'f'.repeat(64) });
+    // a sha that does not match the rebuilt input is a stale draft
+    expect(stale.statusCode).toBe(409);
+    expect(stale.json()).toMatchObject({ error: { code: 'eval_case_head_changed' } });
+    // the refused save stored nothing
+    expect(await pg.handle.db.select().from(t.evalCases).where(eq(t.evalCases.agentId, agentId))).toHaveLength(0);
+
+    const ok = await createCase(a, { input_sha256: sha });
+    // the matching sha saves the case
+    expect(ok.statusCode).toBe(201);
+
+    // an oversize input is refused as 422 before the sha is compared
+    const big = await newFinding();
+    await pg.handle.db
+      .update(t.prFiles)
+      .set({ patch: `${PATCH}\n+${'x'.repeat(210 * 1024)}` })
+      .where(eq(t.prFiles.prId, big.prId));
+    const tooBig = await a.inject({
+      method: 'POST',
+      url: `/agents/${agentId}/eval-cases`,
+      payload: { ...body({ source_finding_id: big.findingId, head_sha: big.headSha, scope: 'pr' }), input_sha256: 'f'.repeat(64) },
+    });
+    expect(tooBig.statusCode).toBe(422);
+    expect(tooBig.json()).toMatchObject({ error: { code: 'eval_case_too_large' } });
   });
 });

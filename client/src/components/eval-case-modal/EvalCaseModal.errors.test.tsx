@@ -27,6 +27,7 @@ const DRAFT: EvalCaseDraft = {
   pr_title: "Add b",
   pr_body: null,
   head_sha: "sha-1",
+  input_sha256: "hash-1",
   location_in_diff: true,
   existing_case_id: null,
 };

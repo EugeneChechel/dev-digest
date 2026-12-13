@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import type { EvalCaseScope, EvalExpectation, Finding } from '@devdigest/shared';
 import { groundFindings, parseUnifiedDiff } from '@devdigest/reviewer-core';
 import { cutCodePoints } from '../../_shared/text.js';
@@ -38,13 +39,64 @@ export function proposeExpectation(
   };
 }
 
+const QUOTED = '"((?:[^"\\\\]|\\\\.)*)"';
+const QUOTED_PATH_LINE = new RegExp(`^(---|\\+\\+\\+) ${QUOTED}(\t.*)?$`);
+const QUOTED_GIT_HEADER = new RegExp(`^diff --git (?:${QUOTED}|(\\S+)) (?:${QUOTED}|(\\S+))$`);
+const C_ESCAPES: Record<string, number> = { a: 7, b: 8, t: 9, n: 10, v: 11, f: 12, r: 13, '"': 34, '\\': 92 };
+
+/** Decodes git's C-quoted path (core.quotepath): `\303\251` octal bytes → UTF-8. */
+function unquoteCPath(inner: string): string {
+  const bytes: number[] = [];
+  for (let i = 0; i < inner.length; i++) {
+    const ch = inner[i]!;
+    if (ch !== '\\') {
+      bytes.push(...Buffer.from(ch, 'utf8'));
+      continue;
+    }
+    const oct = /^[0-7]{1,3}/.exec(inner.slice(i + 1));
+    if (oct) {
+      bytes.push(parseInt(oct[0], 8) & 0xff);
+      i += oct[0].length;
+    } else {
+      const next = inner[i + 1] ?? '';
+      bytes.push(next in C_ESCAPES ? C_ESCAPES[next]! : next.charCodeAt(0));
+      i += 1;
+    }
+  }
+  return Buffer.from(bytes).toString('utf8');
+}
+
+/**
+ * Rewrites git's C-quoted path headers (`diff --git "a/caf\303\251.ts" …`, `+++ "b/…"`)
+ * to plain UTF-8 paths, so file lookup and the review engine's diff parser see the real
+ * path. Lines without quotes are untouched.
+ */
+export function normalizeDiffPaths(raw: string): string {
+  if (!raw.includes('"')) return raw;
+  return raw
+    .split('\n')
+    .map((line) => {
+      if (line.startsWith('diff --git ')) {
+        const m = QUOTED_GIT_HEADER.exec(line);
+        if (!m || (m[1] === undefined && m[3] === undefined)) return line;
+        const a = m[1] !== undefined ? unquoteCPath(m[1]) : m[2]!;
+        const b = m[3] !== undefined ? unquoteCPath(m[3]) : m[4]!;
+        return `diff --git ${a} ${b}`;
+      }
+      const m = QUOTED_PATH_LINE.exec(line);
+      return m ? `${m[1]} ${unquoteCPath(m[2]!)}${m[3] ?? ''}` : line;
+    })
+    .join('\n');
+}
+
 /**
  * The part of a raw unified diff that belongs to `path`: from its
  * `diff --git a/… b/<path>` header up to the next `diff --git` header.
+ * Quoted (non-ASCII) paths are matched by their decoded form.
  * Empty string when the file is not in the diff.
  */
 export function fileDiffBlock(raw: string, path: string): string {
-  const lines = raw.split('\n');
+  const lines = normalizeDiffPaths(raw).split('\n');
   const suffix = ` b/${path}`;
   const start = lines.findIndex((l) => l.startsWith('diff --git ') && l.endsWith(suffix));
   if (start < 0) return '';
@@ -59,9 +111,14 @@ export function fileDiffBlock(raw: string, path: string): string {
   return block.endsWith('\n') ? block : `${block}\n`;
 }
 
-/** Input diff for a scope: the whole PR diff, or only the finding's file. */
+/** Input diff for a scope: the whole PR diff, or only the finding's file (paths decoded). */
 export function scopedInput(raw: string, scope: EvalCaseScope, file: string): string {
-  return scope === 'pr' ? raw : fileDiffBlock(raw, file);
+  return scope === 'pr' ? normalizeDiffPaths(raw) : fileDiffBlock(raw, file);
+}
+
+/** sha256 (hex) of the input diff: lets create verify it stores what the draft showed. */
+export function inputSha256(input: string): string {
+  return createHash('sha256').update(input, 'utf8').digest('hex');
 }
 
 /** Size of the stored input in UTF-8 bytes. */

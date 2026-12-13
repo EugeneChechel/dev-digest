@@ -44,6 +44,7 @@ describe('eval contract fixtures', () => {
       source_finding_id: '11111111-1111-4111-8111-111111111111',
       scope: 'file',
       head_sha: 'abc',
+      input_sha256: 'h',
       name: 'n',
       expectations: [expectation],
     };

@@ -30,6 +30,7 @@ import {
   locationInDiff,
   proposeExpectation,
   scopedInput,
+  inputSha256,
 } from './domain/draft.js';
 import { snapshotHash } from './domain/snapshot.js';
 import { isStale } from './domain/stale.js';
@@ -82,6 +83,7 @@ export class EvalsService {
       scope,
       input_diff: tooLarge ? '' : input,
       input_bytes: bytes,
+      input_sha256: inputSha256(input),
       too_large: tooLarge,
       pr_title: view.pr.title,
       pr_body: view.pr.body,
@@ -102,6 +104,10 @@ export class EvalsService {
     const inputDiff = scopedInput(raw, input.scope, view.finding.file);
     if (inputBytes(inputDiff) > EVAL_INPUT_MAX_BYTES) {
       throw new AppError('eval_case_too_large', 'The input diff is larger than 200 KB.', 422);
+    }
+    // The stored input must be the one the user saw in the draft (the diff source can differ between calls).
+    if (inputSha256(inputDiff) !== input.input_sha256) {
+      throw new AppError('eval_case_head_changed', 'The pull request diff changed since the draft.', 409);
     }
     this.assertCaseRules(input, inputDiff);
 

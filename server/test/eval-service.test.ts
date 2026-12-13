@@ -17,10 +17,14 @@
 //   - CR-1: an expectation over the line-span cap is 422 on expectations[i].end_line (create and update)
 //   - CR-4: when finishing fails the runner calls markRunFailed, retries once after the pause, then logs a warning
 //   - CR-5: a storage error while reading or starting the run (getRun / markRunning) closes the queued run and execute does not throw
+//   - CR-11: a git-quoted non-ASCII path drafts a non-empty file input, location_in_diff true, save passes
+//   - CR-10: createCase with an input_sha256 that differs from the rebuilt input -> 409 eval_case_head_changed; match -> created; too_large (422) is checked first
+//   - CR-9: a timed-out case's signal is aborted, its next model call is refused before the provider, the next case gets a fresh signal
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { EvalCaseInput } from '@devdigest/shared';
 import { MockLLMProvider, MockUnitOfWork } from '../src/adapters/mocks.js';
 import { NotFoundError } from '../src/platform/errors.js';
+import { inputSha256, scopedInput } from '../src/modules/evals/domain/draft.js';
 import { EvalsService } from '../src/modules/evals/service.js';
 import { EvalRunner } from '../src/modules/evals/runner.js';
 import type { AgentEvalSource, EvalStore, FindingSource, PrDiffSource } from '../src/modules/evals/ports.js';
@@ -329,6 +333,7 @@ function input(over: Partial<EvalCaseInput> = {}): EvalCaseInput {
     source_finding_id: 'finding-1',
     scope: 'file',
     head_sha: 'sha-1',
+    input_sha256: inputSha256(scopedInput(DIFF, 'file', 'src/a.ts')),
     name: ' my case ',
     expectations: [{ kind: 'must_find', file: 'src/a.ts', start_line: 2, end_line: 2 }],
     ...over,
@@ -954,5 +959,135 @@ describe('EvalRunner when the run cannot be started (CR-5)', () => {
     // the fallback UPDATE closed the run
     expect(mark).toHaveBeenCalledTimes(1);
     expect(h.store.runs.get(id)).toMatchObject({ status: 'failed' });
+  });
+});
+
+const QUOTED_DIFF = [
+  'diff --git "a/src/caf\\303\\251.ts" "b/src/caf\\303\\251.ts"',
+  'index 111..222 100644',
+  '--- "a/src/caf\\303\\251.ts"',
+  '+++ "b/src/caf\\303\\251.ts"',
+  '@@ -1,2 +1,3 @@',
+  ' const a = 1;',
+  '+const b = 2;',
+  ' const c = 3;',
+  'diff --git a/src/b.ts b/src/b.ts',
+  'index 333..444 100644',
+  '--- a/src/b.ts',
+  '+++ b/src/b.ts',
+  '@@ -1,1 +1,2 @@',
+  ' x',
+  '+y',
+  '',
+].join('\n');
+
+describe('EvalsService with a git-quoted non-ASCII path (CR-11)', () => {
+  it('drafts a non-empty file-scope input for src/café.ts and saves it', async () => {
+    const h = harness();
+    h.diff.raw = QUOTED_DIFF;
+    const finding = { ...view().finding, file: 'src/café.ts' };
+    h.findings.set('finding-1', view({ finding }));
+
+    const draft = await h.service.draft(WS, 'finding-1', 'file');
+    // the draft shows the quoted file's own diff and sees the finding's lines in it
+    expect(draft.input_diff).toContain('+const b = 2;');
+    expect(draft.input_diff).toContain('+++ b/src/café.ts');
+    expect(draft.location_in_diff).toBe(true);
+    // the other file is not part of the file scope
+    expect(draft.input_diff).not.toContain('src/b.ts');
+
+    const created = await h.service.createCase(WS, AGENT, {
+      ...input(),
+      input_sha256: draft.input_sha256,
+      expectations: [{ kind: 'must_find', file: 'src/café.ts', start_line: 2, end_line: 2 }],
+    });
+    // the save passes validation and stores the decoded diff
+    expect(created.input_diff).toContain('+++ b/src/café.ts');
+  });
+});
+
+describe('EvalsService.createCase input_sha256 (CR-10)', () => {
+  it('accepts the sha256 of the draft and answers 409 when it does not match the rebuilt input', async () => {
+    const h = harness();
+    const draft = await h.service.draft(WS, 'finding-1', 'file');
+    // a sha that differs from the freshly built input is a stale draft
+    const err = await code(seedCase(h, { input_sha256: 'f'.repeat(64) }));
+    expect(err).toMatchObject({ code: 'eval_case_head_changed', statusCode: 409 });
+    // a refused save stores nothing and leaves the dataset version
+    expect(h.store.cases.size).toBe(0);
+    // the sha from the draft of the same diff is accepted
+    const created = await seedCase(h, { input_sha256: draft.input_sha256 });
+    expect(created).toMatchObject({ status: 'never_run', scope: 'file' });
+  });
+
+  it('refuses a draft whose diff changed on the same head SHA', async () => {
+    const h = harness();
+    const draft = await h.service.draft(WS, 'finding-1', 'file');
+    // the diff source returns different content for the same head (clone / fallback drift)
+    h.diff.raw = DIFF.replace('+const b = 2;', '+const b = 3;');
+    // the sha from the earlier draft no longer matches, so nothing is saved
+    expect(await code(seedCase(h, { input_sha256: draft.input_sha256 }))).toMatchObject({
+      code: 'eval_case_head_changed',
+      statusCode: 409,
+    });
+    expect(h.store.cases.size).toBe(0);
+  });
+
+  it('checks the size limit before the sha, so an oversize input is 422 even with a wrong sha', async () => {
+    const h = harness();
+    h.diff.raw = DIFF + 'x'.repeat(EVAL_INPUT_MAX_BYTES);
+    // too large wins over the sha mismatch
+    expect(await code(seedCase(h, { scope: 'pr', input_sha256: 'f'.repeat(64) }))).toMatchObject({
+      code: 'eval_case_too_large',
+      statusCode: 422,
+    });
+  });
+});
+
+describe('EvalRunner case timeout aborts the provider (CR-9)', () => {
+  it('aborts the timed-out case, refuses its next model call, and gives the next case a fresh signal', async () => {
+    const h = harness();
+    h.agent.view = { ...h.agent.view, strategy: 'map-reduce' };
+    h.findings.set('finding-2', view({ finding: { ...view().finding, id: 'finding-2' } }));
+    const pr = { scope: 'pr' as const, input_sha256: inputSha256(DIFF) };
+    await seedCase(h, pr);
+    await seedCase(h, { ...pr, source_finding_id: 'finding-2' });
+    const { id } = await h.service.startRun(WS, AGENT);
+
+    const base = new MockLLMProvider('openai', { structured: REVIEW_FIXTURE });
+    const original = base.completeStructured.bind(base);
+    let release!: () => void;
+    const gate = new Promise<void>((r) => {
+      release = r;
+    });
+    const signals: (AbortSignal | undefined)[] = [];
+    vi.spyOn(base, 'completeStructured').mockImplementation(async (req) => {
+      signals.push(req.signal);
+      // only the very first call (case 1, file 1) hangs until released
+      if (signals.length === 1) await gate;
+      return original(req);
+    });
+    const { runner } = h.runner(base);
+    const done = runner.execute(WS, id);
+
+    await vi.advanceTimersByTimeAsync(EVAL_CASE_TIMEOUT_MS);
+    await done;
+
+    // case 1 timed out and is errored, case 2 was scored afterwards
+    expect(h.store.results.get(id)!.map((r) => r.status)).toEqual(['errored', 'scored']);
+    // the signal handed to the model for the timed-out case is aborted
+    expect(signals[0]?.aborted).toBe(true);
+    const callsBeforeRelease = signals.length;
+
+    // the hung request finally returns: the engine would now review the second file of case 1
+    release();
+    await vi.advanceTimersByTimeAsync(0);
+    // that next model call is refused by the wrapper and never reaches the provider
+    expect(signals).toHaveLength(callsBeforeRelease);
+
+    // case 2 ran on its own signal, which is not aborted
+    expect(signals[1]).toBeDefined();
+    expect(signals[1]).not.toBe(signals[0]);
+    expect(signals[1]!.aborted).toBe(false);
   });
 });

@@ -19,6 +19,30 @@ export interface EvalRunnerDeps {
 }
 
 /**
+ * The provider with every call tied to `signal`: after a case timeout the engine's
+ * next model call (repair retry, map-reduce chunk) is refused and the in-flight
+ * HTTP request is cancelled, so a timed-out case stops spending (CR-9).
+ */
+function abortable(llm: LLMProvider, signal: AbortSignal): LLMProvider {
+  const guard = () => {
+    if (signal.aborted) throw new Error('Eval case aborted after timeout');
+  };
+  return {
+    id: llm.id,
+    listModels: () => llm.listModels(),
+    embed: (texts) => llm.embed(texts),
+    complete: (req) => {
+      guard();
+      return llm.complete(req);
+    },
+    completeStructured: (req) => {
+      guard();
+      return llm.completeStructured({ ...req, signal });
+    },
+  };
+}
+
+/**
  * Background execution of one eval run (AC-27, AC-32…AC-37). Reads ONLY the
  * run's stored config and case snapshots: no intent call, no repo-intel, no
  * live agent or case rows. Cases run one after another; one failing case is
@@ -101,6 +125,7 @@ export class EvalRunner {
   private async runCase(run: EvalRunRecord, result: RunResultRecord, llm: LLMProvider): Promise<CaseOutcome> {
     const snap = result.caseSnapshot;
     const t0 = this.deps.now().getTime();
+    const abort = new AbortController();
     try {
       const skills = renderSkills(run.config.skills.map((s) => ({ ...s, enabled: true })));
       const outcome = await withTimeout(
@@ -108,7 +133,7 @@ export class EvalRunner {
           systemPrompt: run.config.system_prompt,
           model: run.config.model,
           diff: parseUnifiedDiff(snap.input_diff),
-          llm,
+          llm: abortable(llm, abort.signal),
           strategy: run.config.strategy,
           ...(skills.blocks.length > 0 ? { skills: skills.blocks } : {}),
           // The PR body is untrusted: it goes only through the engine's description channel (AC-65).
@@ -130,6 +155,7 @@ export class EvalRunner {
         error: null,
       };
     } catch (err) {
+      abort.abort();
       return {
         status: 'errored',
         passed: false,
