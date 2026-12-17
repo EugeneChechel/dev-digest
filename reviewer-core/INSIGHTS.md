@@ -18,6 +18,7 @@ Never edit or delete entries in a session; supersede with a new dated entry. Pru
 ## Tool & Library Notes
 - **Uses npm, not pnpm** (`package-lock.json`) → don't add a pnpm lockfile.
 - **2026-12-07 · Type-checking engine consumers outside reviewer-core needs typeRoots** → a tsconfig in scripts/ that extends reviewer-core/tsconfig.json fails on `types: ["node"]` because @types/node is only in reviewer-core/node_modules (tsx at runtime is fine with `--tsconfig reviewer-core/tsconfig.json`) → ALWAYS set `typeRoots: ["../reviewer-core/node_modules/@types"]` in such a tsconfig. _(evidence: scripts/tsconfig.cross-review.json, reviewer-core/package.json `typecheck`)_
+- **2026-12-16 · agent-runner bundles the engine with esbuild aliases + a createRequire banner** → `openai` (CJS) calls require() on node builtins and crashes a bare ESM bundle with 'Dynamic require'; a child tsconfig's `paths` REPLACES the base map, so agent-runner re-declares shared, reviewer-core and zod → ALWAYS keep the banner and the zod alias (one zod for shared + engine) in agent-runner/build.mjs, and run its bundle against local HTTP stubs after engine import changes. _(evidence: agent-runner/build.mjs, agent-runner/tsconfig.json)_
 
 ## Recurring Errors & Fixes
 

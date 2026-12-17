@@ -79,6 +79,14 @@ jobs:
         working-directory: reviewer-core
         run: npm ci
 
+      # "Export to CI" reads the bundled runner from agent-runner/dist/runner.mjs
+      # (git-ignored), so the e2e API needs it built. agent-runner uses npm.
+      - name: Build the CI runner bundle
+        working-directory: agent-runner
+        run: |
+          npm ci
+          npm run build
+
       - name: Start API (:3001)
         working-directory: server
         run: |

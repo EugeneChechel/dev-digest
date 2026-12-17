@@ -1,5 +1,5 @@
 # Development Plan: M6 Export to CI (Export Wizard, CI runner, CI Runs)
-Статус: approved · Дата: 2026-12-16 · Модулі: server, client, agent-runner (новий пакет), shared (обидві копії) · Spec: `specs/server/M6-export-to-ci.md` (SPEC-23, approved), `specs/client/M6-export-to-ci.md` (SPEC-24, approved) · Режим: multi-agent · Погоджено 2026-12-16: локальні wip-коміти, SPEC-23 R1, `/code-review medium`
+Статус: implemented · Дата: 2026-12-16 · Модулі: server, client, agent-runner (новий пакет), shared (обидві копії) · Spec: `specs/server/M6-export-to-ci.md` (SPEC-23, approved), `specs/client/M6-export-to-ci.md` (SPEC-24, approved) · Режим: multi-agent · Погоджено 2026-12-16: локальні wip-коміти, SPEC-23 R1, `/code-review medium`
 
 Скорочення: S = server spec (SPEC-23), C = client spec (SPEC-24). У коментарях коду посилайся на `M6-export-to-ci`, а не на номер SPEC (див. Q-1).
 
