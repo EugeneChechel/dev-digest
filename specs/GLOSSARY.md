@@ -28,6 +28,10 @@ alphabetical within its group) in the same change as the spec that needs it.
 | the eval case modal | The modal that previews, edits and saves an eval case from a finding, and edits a stored case. |
 | the Compare view | The modal that compares two `done` eval runs of one agent: metric deltas, fixed and regressed cases, config and system prompt diff. |
 | the Eval Dashboard | The workspace page (`/eval`, SKILLS LAB) with every agent's latest eval run and the recent eval runs of all agents. |
+| the CI runner | The bundled program (`agent-runner`) committed to a repo by an export; runs in GitHub Actions, reviews the PR with every agent manifest through the review engine and writes the result artifact. |
+| the CI Runs page | The workspace page (`/ci-runs`) with the finished CI runs of all repos. |
+| the CI tab | The agent editor tab (`?tab=ci`) with the agent's CI installations, "Fail CI on" and latest CI runs. |
+| the Export Wizard | The four-step modal (Target, Preview, Configure, Install) that exports an agent to a repo. |
 | reviewer | The human who reviews a PR in DevDigest. |
 | workspace user | Any user of the workspace who configures agents, skills and settings. |
 | coding agent | An MCP client (for example Claude Code) that calls the MCP server. |
@@ -73,6 +77,11 @@ alphabetical within its group) in the same change as the spec that needs it.
 | invalid citation | A finding the review engine dropped because its lines do not intersect the diff. |
 | unlabelled finding | A grounded finding in an eval run that matches no expectation; it changes neither recall nor precision. |
 | review focus | The ordered "read these first" list of a PR brief: items of `file:line` and a reason, each on a new-side diff line of a PR file. |
+| CI installation | A record that an agent was exported to a repo, with the target and the repo's workflow version. |
+| CI run | One agent reviewing one PR once inside GitHub Actions; stored as a finished run with `source` `ci` and no local PR link. |
+| gate | The agent's "Fail CI on" severity (`CiFailOn`); a finding at or above it makes the verdict `request_changes` and the CI job fail. |
+| result artifact | The JSON file (`CiResultArtifact`) a CI job uploads with one entry per agent; untrusted input for the API. |
+| workflow version | A per-repo integer that grows by 1 on every export to that repo. |
 
 ## Spec vocabulary
 
