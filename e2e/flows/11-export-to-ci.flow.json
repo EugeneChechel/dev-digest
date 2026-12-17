@@ -1,0 +1,27 @@
+{
+  "name": "Export to CI: wizard to zip, installation on the CI tab",
+  "description": "Run only through ./scripts/e2e.sh. Walks the Export Wizard for a seeded OpenRouter agent and takes the zip path, because the hermetic stack has no GitHub token (M6-export-to-ci client AC-1, AC-9). Allowed exception to the read-only rule, like 08 to 10: the zip export stores one CI installation in the ephemeral DB; it makes no GitHub and no model call. The CI Runs page then asks GitHub for a refresh, which fails without a token and stores nothing. Needs the built runner bundle (agent-runner/dist, built by e2e.sh) and a freshly seeded DB.",
+  "steps": [
+    { "cmd": ["open", "{BASE}/agents"], "label": "load the agents page" },
+    { "cmd": ["wait", "--text", "Security Reviewer"], "label": "seeded agent is listed" },
+    { "cmd": ["find", "text", "Security Reviewer", "click"], "label": "open the agent" },
+    { "cmd": ["wait", "--text", "System prompt"], "label": "agent editor is open" },
+    { "cmd": ["find", "role", "button", "click", "--name", "CI", "--exact"], "label": "open the CI tab" },
+    { "cmd": ["wait", "--text", "Not in CI yet"], "label": "no installation yet" },
+    { "cmd": ["find", "role", "button", "click", "--name", "Add to CI"], "label": "open the Export Wizard" },
+    { "cmd": ["find", "role", "radio", "click", "--name", "acme/payments-api"], "label": "choose the seeded repo" },
+    { "cmd": ["find", "role", "button", "click", "--name", "Continue"], "label": "Target → Preview" },
+    { "cmd": ["wait", "--text", ".devdigest/runner.mjs"], "label": "generated files are listed" },
+    { "cmd": ["wait", "--text", "readable to everyone with access"], "label": "visibility warning" },
+    { "cmd": ["find", "role", "button", "click", "--name", "Continue"], "label": "Preview → Configure" },
+    { "cmd": ["wait", "--text", "Post results as"], "label": "Configure step" },
+    { "cmd": ["find", "role", "button", "click", "--name", "Continue"], "label": "Configure → Install" },
+    { "cmd": ["find", "role", "button", "click", "--name", "Copy files as a zip"], "label": "download the files" },
+    { "cmd": ["wait", "--text", "The zip was downloaded."], "label": "zip is ready" },
+    { "cmd": ["wait", "--text", "OPENROUTER_API_KEY"], "label": "secret reminder" },
+    { "cmd": ["find", "role", "button", "click", "--name", "Close", "--exact"], "label": "close the wizard" },
+    { "cmd": ["wait", "--text", "Waiting for first run"], "label": "installation is shown on the CI tab" },
+    { "cmd": ["open", "{BASE}/ci-runs"], "label": "open CI Runs" },
+    { "cmd": ["wait", "--text", "No CI runs yet"], "label": "empty state" }
+  ]
+}
