@@ -42,12 +42,12 @@
     }
   },
   "runReview": {
-    "runAll": "Run all enabled agents",
     "configureAgents": "Configure agents…",
     "running": "Running…",
     "runReview": "Run Review",
     "mergedWarning": "Already merged — review is informational",
-    "mergedTooltip": "This PR is already merged; running a review won’t affect the merged code."
+    "mergedTooltip": "This PR is already merged; running a review won’t affect the merged code.",
+    "configureRun": "Configure run…"
   },
   "runStatus": {
     "elapsed": "Running · {count} agent(s)",
@@ -123,7 +123,8 @@
   "timeline": {
     "goToReview": "Jump to this run’s findings below",
     "openTrace": "Open run trace & logs",
-    "deleteRun": "Delete run"
+    "deleteRun": "Delete run",
+    "multiAgentRun": "Multi-agent run"
   },
   "diffTab": {
     "title": "Files changed · {count} files",
@@ -131,5 +132,9 @@
     "hideComments": "Hide comments ({count})",
     "postFailed": "Couldn't post the comment to GitHub.",
     "fileNotInPr": "File not in this PR's diff"
+  },
+  "findingsTab": {
+    "emptyTitle": "No findings yet",
+    "emptyBody": "Run a review to generate findings. Use Run Review ▾ above to pick the agents."
   }
 }

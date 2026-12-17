@@ -175,5 +175,43 @@
     "noSummary": "No summary yet.",
     "totalCost": "{cost} total",
     "totalCostIncomplete": "{cost} total (incomplete: some costs unknown)"
+  },
+  "picker": {
+    "heading": "Pick agents to run",
+    "selectAll": "Select all",
+    "clear": "Clear",
+    "disabled": "disabled",
+    "noEstimate": "no estimate yet",
+    "estimate": "{duration} · {cost}",
+    "total": "≈ {duration} · {cost}",
+    "fanOut": "parallel fan-out",
+    "fromPastRuns": "from past runs",
+    "notIncluded": "{count, plural, one {# agent not fully included} other {# agents not fully included}}",
+    "runMulti": "Run multi-agent review ({count})",
+    "runOne": "Run {name}",
+    "runOnePage": "Run 1 agent",
+    "selectAgent": "Select an agent",
+    "tooMany": "At most {max} agents can run at once.",
+    "runInProgress": "A run is in progress on this PR.",
+    "openAgentRuns": "Open Agent runs",
+    "startError": "Could not start the review.",
+    "empty": {
+      "title": "No agents yet — create one to run a review.",
+      "cta": "Go to Agents"
+    }
+  },
+  "configure": {
+    "prLabel": "Pull request",
+    "pickPrFirst": "Pick a pull request first",
+    "noPulls": {
+      "title": "No open pull requests",
+      "body": "There is nothing to review in this repo right now.",
+      "cta": "Go to Pull Requests"
+    },
+    "loadError": "Couldn’t load pull requests or agents",
+    "recentRuns": "Recent runs",
+    "noRecentRuns": "No multi-agent runs on this PR yet.",
+    "runRow": "{time} · {status} · {agents} · {cost}",
+    "agentsCount": "{count, plural, one {# agent} other {# agents}}"
   }
 }
