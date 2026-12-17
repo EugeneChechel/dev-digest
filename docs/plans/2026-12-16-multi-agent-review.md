@@ -1,5 +1,5 @@
 # Development Plan: Multi-Agent Review (M7)
-Статус: approved · Дата: 2026-12-16 · Модулі: reviewer-core, server, client, обидві копії `@devdigest/shared` (mcp лише перевіряється) · Spec: `specs/server/M7-multi-agent-review.md` (SPEC-23, approved), `specs/client/M7-multi-agent-review.md` (SPEC-24, approved) · Режим: multi-agent
+Статус: implemented · Дата: 2026-12-16 · Модулі: reviewer-core, server, client, обидві копії `@devdigest/shared` (mcp лише перевіряється) · Spec: `specs/server/M7-multi-agent-review.md` (SPEC-23, approved), `specs/client/M7-multi-agent-review.md` (SPEC-24, approved) · Режим: multi-agent
 
 Шлях збереження: `docs/plans/2026-12-16-multi-agent-review.md`. Блокуючих питань немає. `S23` = SPEC-23, `S24` = SPEC-24. Під час планування код лише читався: тести, typecheck і build не запускалися.
 
