@@ -42,10 +42,27 @@ export default function RunTraceDrawer({
   onClose,
 }: RunTraceDrawerProps) {
   const t = useTranslations("runs");
+  // Fixed when the sidebar opens: a run that settles later keeps its tab and the lines
+  // received so far; the stream ends by itself and the stored trace takes over.
+  const [watching] = React.useState(running);
   const [tab, setTab] = React.useState<string>(running ? "log" : "trace");
-  const { events, running: liveRunning } = useRunEvents(running ? [runId] : []);
+  // The sidebar is the only reader here, so it must not toast the errors of the run.
+  const { events, running: liveRunning } = useRunEvents(watching ? [runId] : [], { toast: false });
   // Load the persisted trace once we're not (or no longer) running.
-  const stillRunning = running && liveRunning;
+  const stillRunning = watching && liveRunning;
+
+  // Focus moves to the dialog on open and back to the opener on close. The focus trap hook
+  // is not used: the prompt Modal inside has its own dialog.
+  const anchorRef = React.useRef<HTMLDivElement>(null);
+  React.useEffect(() => {
+    const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const dialog = anchorRef.current?.closest<HTMLElement>('[role="dialog"]');
+    if (dialog) {
+      dialog.tabIndex = -1;
+      dialog.focus();
+    }
+    return () => opener?.focus();
+  }, []);
   const { data: trace, isLoading } = useRunTrace(runId, !stillRunning);
 
   // Copy the model's raw output to the clipboard (footer button), with a brief
@@ -58,10 +75,8 @@ export default function RunTraceDrawer({
     setTimeout(() => setRawCopied(false), 1500);
   };
 
-  const log: LogLine[] = eventsToLog(events);
-  // When historical, fall back to the trace's persisted log for the Live-log tab.
-  const persistedLog: LogLine[] = traceLog(trace);
-  const shownLog = running ? log : persistedLog;
+  // The stored log wins once it exists; until then show what the stream delivered.
+  const shownLog: LogLine[] = trace ? traceLog(trace) : eventsToLog(events);
 
   const prCtx = prNumber != null ? `${t("drawer.pr", { number: prNumber })} · ` : "";
   const subtitle = `${prCtx}${stillRunning ? t("drawer.running") : t("drawer.completed")}`;
@@ -86,6 +101,7 @@ export default function RunTraceDrawer({
         </div>
       }
     >
+      <div ref={anchorRef} />
       <Tabs tabs={[...TABS]} value={tab} onChange={setTab} pad="0" />
       <div style={s.tabBody}>
         {tab === "trace" ? (

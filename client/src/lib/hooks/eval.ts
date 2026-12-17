@@ -7,6 +7,7 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tansta
 import { api, ApiError } from "../api";
 import { EVAL_POLL_MS, isActiveRunStatus } from "../eval";
 import { reviewsKeys } from "./reviews";
+import { multiAgentKeys } from "./multi-agent";
 import type {
   EvalCase,
   EvalCaseDraft,
@@ -119,6 +120,7 @@ export function useCreateEvalCase(prId?: string | null) {
     onSettled: (_data, _err, vars) => {
       void qc.invalidateQueries({ queryKey: evalKeys.cases(vars.agentId) });
       void qc.invalidateQueries({ queryKey: evalKeys.dashboard });
+      void qc.invalidateQueries({ queryKey: multiAgentKeys.all });
       if (prId) void qc.invalidateQueries({ queryKey: reviewsKeys.pull(prId) });
     },
   });

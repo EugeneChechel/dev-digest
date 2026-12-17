@@ -21,6 +21,7 @@ import type { FindingRecord, FindingActionKind } from "@devdigest/shared";
 import { SEV_COLOR, SEV_COLOR_FALLBACK } from "./constants";
 import { lineLabel } from "./helpers";
 import { EvalCaseAction } from "./_components/EvalCaseAction";
+import { HoverHint } from "@/components/hover-hint";
 import { githubBlobUrl } from "@/lib/github-urls";
 import { s } from "./styles";
 
@@ -33,6 +34,7 @@ export function FindingCard({
   repoFullName,
   headSha,
   prId,
+  showLearn = false,
 }: {
   f: FindingRecord;
   focused?: boolean;
@@ -42,6 +44,8 @@ export function FindingCard({
   repoFullName?: string | null;
   headSha?: string | null;
   prId?: string | null;
+  /** Show "Learn" as unavailable ("Available with Memory"). Off on the PR page. */
+  showLearn?: boolean;
 }) {
   const t = useTranslations("prReview");
   const [expanded, setExpanded] = React.useState(defaultExpanded ?? false);
@@ -74,7 +78,19 @@ export function FindingCard({
             <ConfidenceNum value={f.confidence} />
           </div>
         </div>
-        <Icon.ChevronDown size={16} style={s.chevron(expanded)} />
+        <button
+          type="button"
+          aria-expanded={expanded}
+          aria-label={t("finding.toggle", { title: f.title })}
+          onClick={(e) => {
+            // The header toggles on click too; don't toggle twice.
+            e.stopPropagation();
+            setExpanded((x) => !x);
+          }}
+          className="flex shrink-0 cursor-pointer border-0 bg-transparent p-0"
+        >
+          <Icon.ChevronDown size={16} style={s.chevron(expanded)} />
+        </button>
       </div>
 
       {expanded && (
@@ -113,6 +129,20 @@ export function FindingCard({
               {t("finding.dismiss")}
             </Button>
             <EvalCaseAction finding={f} prId={prId} />
+            {showLearn && (
+              <HoverHint text={t("finding.learnHint")}>
+                <Button
+                  kind="ghost"
+                  size="sm"
+                  icon="Brain"
+                  aria-disabled="true"
+                  onClick={(e) => e.preventDefault()}
+                  className="cursor-not-allowed opacity-60"
+                >
+                  {t("finding.learn")}
+                </Button>
+              </HoverHint>
+            )}
           </div>
         </div>
       )}

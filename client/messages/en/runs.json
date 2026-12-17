@@ -11,7 +11,14 @@
     "title": "Where agents disagree",
     "onlyConflicts": "Show only conflicts",
     "empty": "No conflicts — the agents agree on every flagged location.",
-    "didNotFlag": "did not flag"
+    "didNotFlag": "did not flag",
+    "waiting": "{count, plural, one {Waiting for # agent} other {Waiting for # agents}}",
+    "needTwo": "At least two finished agents are needed to compare.",
+    "noFindings": "No findings.",
+    "noResult": "no result",
+    "dismissed": "dismissed",
+    "openLocation": "Open {location} in Files changed",
+    "takeOf": "{agent}: {state}. Open in Tabs + detail"
   },
   "tabs": {
     "noSummary": "No summary."
@@ -112,7 +119,7 @@
   },
   "page": {
     "title": "Multi-Agent Review",
-    "subtitle": "this PR through every enabled agent in parallel",
+    "subtitle": "this PR through the agents you pick, in parallel",
     "selectPr": "Select PR",
     "prItem": "#{number} · {title}",
     "view": {
@@ -121,18 +128,52 @@
     },
     "runAll": "Run all agents",
     "running": "Running…",
-    "meta": "{count} agents · fan-out via p-queue · {duration}s total · {cost}",
     "noAgents": {
       "title": "Enable agents to run reviews",
-      "body": "Multi-agent review runs the PR through every enabled agent in parallel. You have no agents enabled yet.",
+      "body": "Multi-agent review runs the PR through the agents you pick, in parallel. You have no agents enabled yet.",
       "cta": "Go to Agents"
     },
     "noRun": {
       "title": "No multi-agent run yet",
-      "bodyReady": "Run all enabled agents on this PR to see N columns + conflicts.",
+      "bodyReady": "Pick two or more agents to see their columns and where they disagree.",
       "bodySelect": "Select a PR to begin.",
       "cta": "Run all agents"
     },
-    "crumb": "Multi-Agent Review"
+    "crumb": "Multi-Agent Review",
+    "configureRun": "Configure run",
+    "summary": "{count, plural, one {# agent} other {# agents}} · parallel fan-out · {duration} total · {cost}",
+    "viewSwitch": "View",
+    "stale": "PR has new commits",
+    "staleLink": "Findings link to commit {sha}",
+    "loading": "Loading multi-agent run…",
+    "notFound": {
+      "title": "Multi-agent run not found",
+      "body": "It may have been deleted, or the link is wrong.",
+      "cta": "Configure run"
+    },
+    "loadError": {
+      "title": "Couldn't load this multi-agent run",
+      "retry": "Retry"
+    },
+    "status": {
+      "running": "running",
+      "done": "done",
+      "failed": "failed",
+      "cancelled": "cancelled"
+    },
+    "elapsed": "{duration} elapsed",
+    "cancel": "Cancel",
+    "cancelAll": "Cancel all",
+    "announce": "{agent}: {status}",
+    "interrupted": "Interrupted",
+    "score": "Score {score}",
+    "duration": "Duration",
+    "cost": "Cost",
+    "model": "Model",
+    "agentTabs": "Agents",
+    "noAgentRuns": "This run has no agents.",
+    "noSummary": "No summary yet.",
+    "totalCost": "{cost} total",
+    "totalCostIncomplete": "{cost} total (incomplete: some costs unknown)"
   }
 }
