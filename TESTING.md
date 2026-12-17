@@ -88,6 +88,8 @@ cd server && pnpm test                                          # both
 scripts/check.sh server fast [files]          # typecheck + vitest related on changed files
 scripts/check.sh client full [--build]        # typecheck + all unit + arch
 scripts/check.sh server full --it             # + integration when Docker is up
+scripts/setup-worktree.sh                     # new worktree: install every package, then all checks
+node scripts/ac-coverage.mjs <plan|spec>      # which AC a test names ("S23 AC-5" in its title)
 
 # browser e2e (needs the full stack + agent-browser CLI)
 ./scripts/dev.sh

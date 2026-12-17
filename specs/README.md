@@ -90,6 +90,7 @@ The full section guidance is in the spec-creator agent.
 - [M5 — Onboarding Generator](server/M5-onboarding-generator.md) — SPEC-15 · repo-level facts in the repo-intel index, five-section onboarding tour with one structured model call, deterministic skeleton with honest status, `GET`/`POST /repos/:id/onboarding` (background job, stale, cost log)
 - [M5 — PR Why + Risk Brief](server/M5-pr-brief.md) — SPEC-17 · `GET`/`POST /pulls/:id/brief`: one `risk_brief` model call over precomputed facts (no diff code, 8,000-token budget), input provenance and status, grounded risks and review focus, cache by head SHA with stale
 - [M6 — Eval Pipeline](server/M6-eval-pipeline.md) — SPEC-21 · eval cases from accepted / dismissed findings (frozen diff, `must_find` / `must_not_flag`, dataset version), `POST /agents/:id/eval-runs` on a frozen snapshot of cases and config (background job, no intent or repo-intel), mechanical scoring by file and line overlap with no model, run history, compare and dashboard, `pnpm verify:l06`
+- [M7 — Multi-Agent Review](server/M7-multi-agent-review.md) — SPEC-23 · `agentIds` in `POST /pulls/:id/review`, parallel agents, stored multi-agent run with columns, finding groups and disagreements (no model), run estimates from past runs, Cancel that stops further model calls
 
 ### client
 
@@ -104,6 +105,7 @@ The full section guidance is in the spec-creator agent.
 - [M5 — Onboarding Generator](client/M5-onboarding-generator.md) — SPEC-16 · Onboarding Tour page (nav `g o`, all states, five sections, status badge + recovery action, cost header, Copy as Markdown)
 - [M5 — PR Why + Risk Brief](client/M5-pr-brief.md) — SPEC-18 · Overview PR Brief block (Generate / refresh, summary, risk areas, review focus, "Generated without", stale, errors) and the `?tab=diff&file=&line=` deep link to Files changed
 - [M6 — Eval Pipeline](client/M6-eval-pipeline.md) — SPEC-22 · "Add to eval set" on finding cards with the eval case modal (review, edit, confirm), agent Evals tab (cases, metric cards, run with progress, history, Compare view with prompt diff), Eval Dashboard in SKILLS LAB
+- [M7 — Multi-Agent Review](client/M7-multi-agent-review.md) — SPEC-24 · agent picker with estimates on the PR page, Configure run page, Multi-Agent Review page (Columns, Tabs + detail, live status, Cancel), the existing Run Trace sidebar for every agent, "Where agents disagree"
 
 ### mcp
 

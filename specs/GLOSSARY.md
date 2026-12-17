@@ -31,6 +31,11 @@ alphabetical within its group) in the same change as the spec that needs it.
 | reviewer | The human who reviews a PR in DevDigest. |
 | workspace user | Any user of the workspace who configures agents, skills and settings. |
 | coding agent | An MCP client (for example Claude Code) that calls the MCP server. |
+| the agent picker | The "Pick agents to run" menu behind Run Review on the PR page: tick agents, see the estimate, start them. |
+| the agent choice | The list of agents with checkboxes, estimates and the run button, in the agent picker and on the Configure run page. |
+| the Configure run page | The repo-scoped page behind Multi-Agent Review in the sidebar: choose a PR and agents, see the estimate and the recent multi-agent runs. |
+| the Multi-Agent Review page | The page of one multi-agent run with the Columns and Tabs + detail views and the block "Where agents disagree". |
+| the Run Trace sidebar | The drawer of one run with the Trace and Live log tabs, opened with "View trace" on the PR page and the Multi-Agent Review page. |
 
 ## Domain objects
 
@@ -73,6 +78,12 @@ alphabetical within its group) in the same change as the spec that needs it.
 | invalid citation | A finding the review engine dropped because its lines do not intersect the diff. |
 | unlabelled finding | A grounded finding in an eval run that matches no expectation; it changes neither recall nor precision. |
 | review focus | The ordered "read these first" list of a PR brief: items of `file:line` and a reason, each on a new-side diff line of a PR file. |
+| multi-agent run | Two or more runs started by one review request on a PR and kept together; `running` while any of its runs is running, otherwise `done`. |
+| agent column | One agent's run inside a multi-agent run: status, verdict, score, duration, cost and findings. |
+| finding group | Findings of one multi-agent run about the same place: same file, lines at most 3 apart, and similar titles or the same category. |
+| take | One agent's position in a finding group: a severity, `ignored` (did not flag) or `no_result` (no stored review). |
+| disagreement | A finding group where an agent with a review did not flag the place or the severities differ. |
+| run estimate | The median duration and cost of an agent's 10 newest `done` runs with its current model; `null` without history. |
 
 ## Spec vocabulary
 
