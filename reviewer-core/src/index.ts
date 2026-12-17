@@ -40,11 +40,14 @@ export { parseUnifiedDiff } from './diff/parse.js';
 // Multi-model consensus — merge + dedupe findings from several reviewer models.
 export {
   mergeModelFindings,
+  groupFindings,
   CONSENSUS_LINE_TOLERANCE,
   CONSENSUS_TITLE_SIMILARITY,
   type MergedFinding,
   type ModelFindings,
   type MergeModelFindingsOptions,
+  type FindingGroup,
+  type GroupFindingsOptions,
 } from './review/consensus.js';
 
 // Map-reduce helpers (reduce partials, slice a file's diff).
