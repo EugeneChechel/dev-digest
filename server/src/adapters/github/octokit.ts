@@ -14,6 +14,8 @@ import type {
   IssueMeta,
   RepoFileContent,
   PrFileTouch,
+  WorkflowRunInfo,
+  RunArtifactResult,
 } from '@devdigest/shared';
 import { PrFileStatus } from '@devdigest/shared';
 import { withRetry, withTimeout } from '../../platform/resilience.js';
@@ -83,6 +85,37 @@ function priorPrsQuery(count: number): string {
       `f${i}:history(first:$n,path:$p${i}){nodes{associatedPullRequests(first:1){nodes{number title mergedAt author{login}}}}}`,
   ).join(' ');
   return `query($owner:String!,$name:String!,$branch:String!,$n:Int!,${vars}){repository(owner:$owner,name:$name){ref(qualifiedName:$branch){target{... on Commit{${aliases}}}}}}`;
+}
+
+/** Foreign payload of `GET /actions/workflows/{file}/runs`. */
+const WorkflowRunsResponse = z.object({
+  workflow_runs: z.array(
+    z.object({
+      id: z.number().int(),
+      run_attempt: z.number().int().nullish(),
+      conclusion: z.string().nullable(),
+      html_url: z.string(),
+      run_started_at: z.string().nullish(),
+      created_at: z.string(),
+      pull_requests: z.array(z.object({ number: z.number().int() })).nullish(),
+      head_repository: z.object({ full_name: z.string() }).nullish(),
+    }),
+  ),
+});
+
+/** Foreign payload of `GET /actions/runs/{id}/artifacts`. */
+const RunArtifactsResponse = z.object({
+  artifacts: z.array(
+    z.object({
+      id: z.number().int(),
+      expired: z.boolean(),
+      size_in_bytes: z.number().int(),
+    }),
+  ),
+});
+
+function httpStatus(err: unknown): number | undefined {
+  return (err as { status?: number })?.status;
 }
 
 function mapStatus(state: string, merged: boolean | undefined): PrStatus {
@@ -348,30 +381,41 @@ export class OctokitGitHubClient implements GitHubClient {
           const name = repo.name;
           const g = this.octokit.rest.git;
 
-          // Parent commit: the target branch if it already exists, else the base.
-          let parentSha: string;
+          // Does the target branch exist? Only a 404 means "no"; anything else is a real error.
           let branchExists = false;
+          let branchSha = '';
           try {
             const ref = await g.getRef({ owner, repo: name, ref: `heads/${payload.branch}` });
-            parentSha = ref.data.object.sha;
+            branchSha = ref.data.object.sha;
             branchExists = true;
-          } catch {
+          } catch (err) {
+            if (httpStatus(err) !== 404) throw err;
+          }
+
+          // Parent commit: the branch tip, unless it is reset (or missing) to the base tip.
+          let parentSha = branchSha;
+          if (payload.reset || !branchExists) {
             const baseRef = await g.getRef({ owner, repo: name, ref: `heads/${payload.base}` });
             parentSha = baseRef.data.object.sha;
           }
 
           // New tree layered on the parent's tree (so unrelated files are kept).
+          // An empty file cannot go inline into a tree: create its blob first.
           const parentCommit = await g.getCommit({ owner, repo: name, commit_sha: parentSha });
+          const entries = [];
+          for (const f of payload.files) {
+            if (f.contents === '') {
+              const blob = await g.createBlob({ owner, repo: name, content: '', encoding: 'utf-8' });
+              entries.push({ path: f.path, mode: '100644' as const, type: 'blob' as const, sha: blob.data.sha });
+            } else {
+              entries.push({ path: f.path, mode: '100644' as const, type: 'blob' as const, content: f.contents });
+            }
+          }
           const tree = await g.createTree({
             owner,
             repo: name,
             base_tree: parentCommit.data.tree.sha,
-            tree: payload.files.map((f) => ({
-              path: f.path,
-              mode: '100644',
-              type: 'blob',
-              content: f.contents,
-            })),
+            tree: entries,
           });
 
           const commit = await g.createCommit({
@@ -422,6 +466,98 @@ export class OctokitGitHubClient implements GitHubClient {
         TIMEOUT,
       ),
     );
+  }
+
+  async defaultBranch(repo: RepoRef): Promise<string> {
+    const res = await withRetry(() =>
+      withTimeout(this.octokit.rest.repos.get({ owner: repo.owner, repo: repo.name }), TIMEOUT),
+    );
+    return res.data.default_branch;
+  }
+
+  async listWorkflowRuns(
+    repo: RepoRef,
+    workflowFile: string,
+    limit: number,
+  ): Promise<WorkflowRunInfo[]> {
+    let raw: unknown;
+    try {
+      const res = await withRetry(() =>
+        withTimeout(
+          this.octokit.rest.actions.listWorkflowRuns({
+            owner: repo.owner,
+            repo: repo.name,
+            workflow_id: workflowFile,
+            event: 'pull_request',
+            status: 'completed',
+            per_page: limit,
+          }),
+          TIMEOUT,
+        ),
+      );
+      raw = res.data;
+    } catch (err) {
+      if (httpStatus(err) !== 404) throw err;
+      // 404: the workflow is not on the default branch yet, or the repo is not reachable.
+      // Reading the repo tells them apart: it throws when the repo is the problem.
+      await withRetry(() =>
+        withTimeout(this.octokit.rest.repos.get({ owner: repo.owner, repo: repo.name }), TIMEOUT),
+      );
+      return [];
+    }
+    return WorkflowRunsResponse.parse(raw).workflow_runs.map((r) => ({
+      id: r.id,
+      attempt: r.run_attempt ?? 1,
+      conclusion: r.conclusion,
+      url: r.html_url,
+      startedAt: r.run_started_at ?? r.created_at,
+      prNumber: r.pull_requests?.[0]?.number ?? null,
+      headRepo: r.head_repository?.full_name ?? null,
+    }));
+  }
+
+  async downloadRunArtifact(
+    repo: RepoRef,
+    runId: number,
+    name: string,
+    maxBytes: number,
+  ): Promise<RunArtifactResult> {
+    try {
+      const list = await withRetry(() =>
+        withTimeout(
+          this.octokit.rest.actions.listWorkflowRunArtifacts({
+            owner: repo.owner,
+            repo: repo.name,
+            run_id: runId,
+            name,
+            per_page: 1,
+          }),
+          TIMEOUT,
+        ),
+      );
+      const artifact = RunArtifactsResponse.parse(list.data).artifacts[0];
+      if (!artifact) return { ok: false, reason: 'missing' };
+      if (artifact.expired) return { ok: false, reason: 'expired' };
+      if (artifact.size_in_bytes > maxBytes) return { ok: false, reason: 'too_large' };
+      const res = await withRetry(() =>
+        withTimeout(
+          this.octokit.rest.actions.downloadArtifact({
+            owner: repo.owner,
+            repo: repo.name,
+            artifact_id: artifact.id,
+            archive_format: 'zip',
+          }),
+          TIMEOUT,
+        ),
+      );
+      if (!(res.data instanceof ArrayBuffer)) return { ok: false, reason: 'missing' };
+      // The size GitHub reported is not trusted: check what actually arrived.
+      if (res.data.byteLength > maxBytes) return { ok: false, reason: 'too_large' };
+      return { ok: true, zip: new Uint8Array(res.data) };
+    } catch (err) {
+      if (httpStatus(err) === 410) return { ok: false, reason: 'expired' };
+      throw err;
+    }
   }
 
   async getIssue(repo: RepoRef, n: number): Promise<IssueMeta> {
