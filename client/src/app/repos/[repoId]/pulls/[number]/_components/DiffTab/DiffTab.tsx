@@ -14,7 +14,7 @@ import {
 import { useSmartDiff } from "@/lib/hooks/smart-diff";
 import { notify } from "@/lib/toast";
 import type { PrDetail } from "@devdigest/shared";
-import { FindingCard } from "../FindingCard";
+import { FindingCard } from "@/components/finding-card";
 import { SmartDiffGroup } from "./_components/SmartDiffGroup";
 import { DEFAULT_DIFF_ORDER, ROLE_LABEL_KEY, type DiffOrder } from "./constants";
 import { buildRenderGroups } from "./helpers";

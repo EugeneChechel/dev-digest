@@ -1,0 +1,15 @@
+{
+  "extends": "../reviewer-core/tsconfig.json",
+  "compilerOptions": {
+    "typeRoots": ["./node_modules/@types"],
+    "sourceMap": false,
+    "paths": {
+      "@devdigest/shared": ["../server/src/vendor/shared/index.ts"],
+      "@devdigest/shared/*": ["../server/src/vendor/shared/*"],
+      "@devdigest/reviewer-core": ["../reviewer-core/src/index.ts"],
+      "zod": ["../reviewer-core/node_modules/zod"],
+      "zod/*": ["../reviewer-core/node_modules/zod/*"]
+    }
+  },
+  "include": ["src/**/*.ts"]
+}

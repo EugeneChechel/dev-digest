@@ -1,0 +1,20 @@
+{
+  "name": "@devdigest/agent-runner",
+  "version": "0.0.0",
+  "license": "MIT",
+  "private": true,
+  "type": "module",
+  "description": "DevDigest CI runner (M6-export-to-ci): reviews a PR with the agents exported to .devdigest/ in the repo. Bundled to one ESM file that the studio exports as .devdigest/runner.mjs.",
+  "scripts": {
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "build": "node build.mjs"
+  },
+  "dependencies": {
+    "yaml": "^2.8.1"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "esbuild": "^0.28.2",
+    "typescript": "^5.9.3"
+  }
+}

@@ -189,6 +189,8 @@ export async function reviewPullRequest(input: ReviewInput): Promise<ReviewOutco
       maxRetries,
       maxTokens: DEFAULT_REVIEW_MAX_OUTPUT_TOKENS,
       ...(input.sessionId ? { sessionId: input.sessionId } : {}),
+      // Every chunk repeats the context before its diff: let the provider cache it.
+      ...(chunks.length > 1 ? { cacheContext: true } : {}),
     });
     tokensIn += res.tokensIn;
     tokensOut += res.tokensOut;

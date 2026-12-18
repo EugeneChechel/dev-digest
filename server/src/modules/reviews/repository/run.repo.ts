@@ -1,5 +1,6 @@
-import { and, desc, eq } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray } from 'drizzle-orm';
 import type { Db } from '../../../db/client.js';
+import type { DbOrTx } from '../../../db/tx.js';
 import * as t from '../../../db/schema.js';
 import type { RunSummary, RunTrace } from '@devdigest/shared';
 import type { AgentRunRow } from '../../../db/rows.js';
@@ -48,7 +49,7 @@ export async function listRunsForPull(
     .from(t.agentRuns)
     .leftJoin(t.agents, eq(t.agents.id, t.agentRuns.agentId))
     .where(and(eq(t.agentRuns.workspaceId, workspaceId), eq(t.agentRuns.prId, prId)))
-    .orderBy(desc(t.agentRuns.ranAt));
+    .orderBy(desc(t.agentRuns.ranAt), asc(t.agentRuns.position));
   return rows.map(({ run, agentName }) => toRunSummary(run, agentName));
 }
 
@@ -71,6 +72,7 @@ function toRunSummary(run: AgentRunRow, agentName: string | null): RunSummary {
     ran_at: run.ranAt ? run.ranAt.toISOString() : null,
     score: run.score,
     blockers: run.blockers,
+    multi_agent_run_id: run.multiAgentRunId,
   };
 }
 
@@ -89,6 +91,19 @@ export async function getRunSummary(
   return { ...toRunSummary(row.run, row.agentName), pr_id: row.run.prId };
 }
 
+/** The multi-agent run a run belongs to (workspace-scoped): `undefined` = no such run, `null` = ordinary run. */
+export async function multiAgentRunIdOf(
+  db: DbOrTx,
+  workspaceId: string,
+  runId: string,
+): Promise<string | null | undefined> {
+  const [row] = await db
+    .select({ multiAgentRunId: t.agentRuns.multiAgentRunId })
+    .from(t.agentRuns)
+    .where(and(eq(t.agentRuns.id, runId), eq(t.agentRuns.workspaceId, workspaceId)));
+  return row ? row.multiAgentRunId : undefined;
+}
+
 /**
  * Delete one agent run (+ its trace via FK cascade) AND the review it produced.
  * Workspace-scoped. `reviews.run_id` has no FK to `agent_runs`, so the review
@@ -97,7 +112,7 @@ export async function getRunSummary(
  * in the Review Runs list below.
  */
 export async function deleteAgentRun(
-  db: Db,
+  db: DbOrTx,
   workspaceId: string,
   runId: string,
 ): Promise<boolean> {
@@ -136,7 +151,7 @@ export async function reapStaleRunningRuns(db: Db): Promise<number> {
 
 /** Create an agent_runs row in `running` state; returns its id (= the runId). */
 export async function createAgentRun(
-  db: Db,
+  db: DbOrTx,
   values: {
     workspaceId: string;
     agentId: string | null;
@@ -145,6 +160,12 @@ export async function createAgentRun(
     model: string | null;
     /** Groups the runs of one review request (see agent_runs.round_id). */
     roundId?: string | null;
+    /** Multi-agent run this run belongs to (null for an ordinary run). */
+    multiAgentRunId?: string | null;
+    /** Agent name at launch; survives rename and deletion of the agent. */
+    agentName?: string | null;
+    /** Launch order inside the request. */
+    position?: number | null;
   },
 ): Promise<string> {
   const [row] = await db
@@ -156,6 +177,9 @@ export async function createAgentRun(
       provider: values.provider,
       model: values.model,
       roundId: values.roundId ?? null,
+      multiAgentRunId: values.multiAgentRunId ?? null,
+      agentName: values.agentName ?? null,
+      position: values.position ?? null,
       status: 'running',
       source: 'local',
     })
@@ -163,12 +187,22 @@ export async function createAgentRun(
   return row!.id;
 }
 
+/** Statuses a run may move to `status` from: failed only from running; cancelled also from cancelled. */
+function allowedFrom(status: 'done' | 'failed' | 'cancelled'): string[] {
+  return status === 'cancelled' ? ['running', 'cancelled'] : ['running'];
+}
+
+/**
+ * Finalise a run. Returns false (and writes nothing) when the run is no longer in a
+ * status the move is allowed from, e.g. it was cancelled while its model call ran.
+ */
 export async function completeAgentRun(
-  db: Db,
+  db: DbOrTx,
   runId: string,
   values: {
     status: 'done' | 'failed' | 'cancelled';
-    durationMs: number;
+    /** Null = unknown (the run failed before an agent started). */
+    durationMs: number | null;
     tokensIn: number;
     tokensOut: number;
     /** Total USD; null = unknown (failed/cancelled run, unpriced model). */
@@ -182,8 +216,8 @@ export async function completeAgentRun(
     /** Failure reason (status='failed') / cancellation note. Null clears it. */
     error?: string | null;
   },
-): Promise<void> {
-  await db
+): Promise<boolean> {
+  const rows = await db
     .update(t.agentRuns)
     .set({
       status: values.status,
@@ -197,11 +231,13 @@ export async function completeAgentRun(
       blockers: values.blockers ?? null,
       error: values.error ?? null,
     })
-    .where(eq(t.agentRuns.id, runId));
+    .where(and(eq(t.agentRuns.id, runId), inArray(t.agentRuns.status, allowedFrom(values.status))))
+    .returning({ id: t.agentRuns.id });
+  return rows.length > 0;
 }
 
 /** Persist the WHOLE run log as ONE document. PK = runId → agent_runs. */
-export async function saveRunTrace(db: Db, runId: string, trace: RunTrace): Promise<void> {
+export async function saveRunTrace(db: DbOrTx, runId: string, trace: RunTrace): Promise<void> {
   await db
     .insert(t.runTraces)
     .values({ runId, trace })

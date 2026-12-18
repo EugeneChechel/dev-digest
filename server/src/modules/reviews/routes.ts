@@ -1,6 +1,13 @@
 import type { FastifyInstance } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
-import { RunRequest, RunResult } from '@devdigest/shared';
+import {
+  AgentRunEstimate,
+  MultiAgentRun,
+  MultiAgentRunSummary,
+  RunRequest,
+  RunResult,
+} from '@devdigest/shared';
+import { z } from 'zod';
 import type { RunEvent } from '@devdigest/shared';
 import { getContext } from '../_shared/context.js';
 import { IdParams } from '../_shared/schemas.js';
@@ -8,7 +15,11 @@ import { NotFoundError } from '../../platform/errors.js';
 
 /**
  * reviews module.
- *   POST   /pulls/:id/review  {agentId} | {all:true}  → run review(s); returns runs
+ *   POST   /pulls/:id/review  {agentId} | {all:true} | {agentIds}  → run review(s); returns runs
+ *   GET    /multi-agent-runs/:id                       → one multi-agent run (columns, groups)
+ *   GET    /pulls/:id/multi-agent-runs                 → the PR's 5 newest multi-agent runs
+ *   GET    /repos/:id/multi-agent-runs                 → the repo's 10 newest multi-agent runs (with PR)
+ *   GET    /agents/run-estimates                       → duration / cost estimate per agent
  *   GET    /runs/:id/events                            → SSE stream of RunEvent (replay-first)
  *   GET    /runs/:id                                   → one run (any status) + its review (RunResult)
  *   GET    /runs/:id/trace                             → the single-document RunTrace
@@ -33,14 +44,15 @@ export default async function reviewsRoutes(appBase: FastifyInstance) {
     const targets = await service.resolveTargets(workspaceId, {
       ...(body.agentId !== undefined ? { agentId: body.agentId } : {}),
       ...(body.all !== undefined ? { all: body.all } : {}),
+      ...(body.agentIds !== undefined ? { agentIds: body.agentIds } : {}),
     });
-    const { runs, reviews } = await service.runReview(
+    const { runs, reviews, multi_agent_run_id } = await service.runReview(
       workspaceId,
       req.params.id,
       targets,
       req.log,
     );
-    return { pr_id: req.params.id, runs, reviews };
+    return { pr_id: req.params.id, runs, reviews, multi_agent_run_id };
   });
 
   // ---- SSE: live run events (replay buffer first, then live; ends on done) -
@@ -102,6 +114,44 @@ export default async function reviewsRoutes(appBase: FastifyInstance) {
     const { workspaceId } = await getContext(container, req);
     return service.listRuns(workspaceId, req.params.id);
   });
+
+  // ---- Multi-agent runs ---------------------------------------------------
+  app.get(
+    '/multi-agent-runs/:id',
+    { schema: { params: IdParams, response: { 200: MultiAgentRun } } },
+    async (req) => {
+      const { workspaceId } = await getContext(container, req);
+      return service.getMultiAgentRun(workspaceId, req.params.id);
+    },
+  );
+
+  app.get(
+    '/pulls/:id/multi-agent-runs',
+    { schema: { params: IdParams, response: { 200: z.array(MultiAgentRunSummary) } } },
+    async (req) => {
+      const { workspaceId } = await getContext(container, req);
+      return service.listMultiAgentRuns(workspaceId, req.params.id);
+    },
+  );
+
+  app.get(
+    '/repos/:id/multi-agent-runs',
+    { schema: { params: IdParams, response: { 200: z.array(MultiAgentRunSummary) } } },
+    async (req) => {
+      const { workspaceId } = await getContext(container, req);
+      return service.listRepoMultiAgentRuns(workspaceId, req.params.id);
+    },
+  );
+
+  // Static path: wins over the agents module's `/agents/:id`.
+  app.get(
+    '/agents/run-estimates',
+    { schema: { response: { 200: z.array(AgentRunEstimate) } } },
+    async (req) => {
+      const { workspaceId } = await getContext(container, req);
+      return service.runEstimates(workspaceId);
+    },
+  );
 
   // ---- Delete one run from the history (+ its trace) ----------------------
   app.delete('/runs/:id', { schema: { params: IdParams } }, async (req) => {

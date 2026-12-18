@@ -75,6 +75,12 @@ export interface StructuredRequest<T> {
    * the `session_id` body field; ignored by providers that don't support it.
    */
   sessionId?: string;
+  /**
+   * The same context (everything before the diff) is about to be sent again, e.g. the
+   * map-reduce chunks of one review: a provider that needs an explicit cache mark
+   * (Anthropic models on OpenRouter) marks it, so later calls read it from the cache.
+   */
+  cacheContext?: boolean;
 }
 
 export interface StructuredResult<T> {
@@ -146,7 +152,29 @@ export interface CommitFilesPayload {
   base: string;
   message: string;
   files: CommitFile[];
+  /** true: parent = tip of `base`, even if `branch` exists (the branch is moved there). */
+  reset?: boolean;
 }
+
+/** A completed GitHub Actions workflow run (fields the CI import needs). */
+export interface WorkflowRunInfo {
+  id: number;
+  attempt: number;
+  conclusion: string | null;
+  url: string;
+  startedAt: string;
+  prNumber: number | null;
+  /** `owner/name` of the PR head repo; null when GitHub gives none. */
+  headRepo: string | null;
+  /** Commit the run checked out (the PR head). */
+  headSha: string;
+  /** GitHub id of the repo the run belongs to. */
+  repoId: number;
+}
+
+export type RunArtifactResult =
+  | { ok: true; zip: Uint8Array }
+  | { ok: false; reason: 'missing' | 'expired' | 'too_large' };
 
 /** A text file read from the repo at a ref (Contents API, raw). */
 export interface RepoFileContent {
@@ -181,7 +209,7 @@ export interface GitHubClient {
   /**
    * Commit `files` onto `branch` as ONE atomic commit (Git Data API: blobs →
    * tree → commit → ref). Creates the branch from `base` if missing, else
-   * fast-forwards it. Idempotent: re-publishing just adds a new commit.
+   * fast-forwards it; with `reset` the commit is built on the tip of `base`.
    */
   commitFiles(repo: RepoRef, payload: CommitFilesPayload): Promise<{ branch: string }>;
   /** The open PR whose head is `branch`, if any (so re-publish reuses it). */
@@ -202,6 +230,15 @@ export interface GitHubClient {
    * Paths missing on the branch yield nothing. Unmerged PRs are skipped.
    */
   listMergedPullsTouching(repo: RepoRef, branch: string, paths: string[], perPath: number): Promise<PrFileTouch[]>;
+  /** Default branch name of the repo (repos.get). */
+  defaultBranch(repo: RepoRef): Promise<string>;
+  /**
+   * Completed `pull_request` runs of one workflow file, newest first.
+   * A missing workflow on an accessible repo gives `[]`; an inaccessible repo throws.
+   */
+  listWorkflowRuns(repo: RepoRef, workflowFile: string, limit: number): Promise<WorkflowRunInfo[]>;
+  /** Download the artifact `name` of a run, refusing anything above `maxBytes`. */
+  downloadRunArtifact(repo: RepoRef, runId: number, name: string, maxBytes: number): Promise<RunArtifactResult>;
   /** GET /user — for "posting as @user". */
   currentLogin(): Promise<string>;
 }
