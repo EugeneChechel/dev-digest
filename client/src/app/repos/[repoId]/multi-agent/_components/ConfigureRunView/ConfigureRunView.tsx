@@ -12,7 +12,8 @@ import { AppShell } from "@/components/app-shell";
 import { formatUsd } from "@/lib/format";
 import { useAgents } from "@/lib/hooks/agents";
 import { usePulls } from "@/lib/hooks/core";
-import { usePullMultiAgentRuns } from "@/lib/hooks/multi-agent";
+import { usePullMultiAgentRuns, useRepoMultiAgentRuns } from "@/lib/hooks/multi-agent";
+import type { MultiAgentRunSummary } from "@devdigest/shared";
 import { offeredPulls, parsePrParam } from "./helpers";
 
 export function ConfigureRunView({ repoId, prParam }: { repoId: string; prParam: string | null }) {
@@ -24,6 +25,8 @@ export function ConfigureRunView({ repoId, prParam }: { repoId: string; prParam:
   const chosen = pulls.data?.find((p) => p.number === chosenNumber) ?? null;
   const prId = chosen?.id ?? null;
   const recent = usePullMultiAgentRuns(prId);
+  // Repo-wide history while no PR is chosen, so past runs stay reachable after navigating back.
+  const repoRecent = useRepoMultiAgentRuns(chosen ? null : repoId);
   const crumb = [{ label: t("page.crumb") }];
 
   if (pulls.isError || agents.isError) {
@@ -62,6 +65,11 @@ export function ConfigureRunView({ repoId, prParam }: { repoId: string; prParam:
           <Link href={`/repos/${repoId}/pulls`} className="text-sm font-semibold text-accent-text hover:underline">
             {t("configure.noPulls.cta")}
           </Link>
+          {(repoRecent.data ?? []).length > 0 && (
+            <div className="mt-6 w-full max-w-3xl px-7">
+              <RecentRuns repoId={repoId} title={t("configure.recentRepoRuns")} runs={repoRecent.data ?? []} />
+            </div>
+          )}
         </div>
       </AppShell>
     );
@@ -87,41 +95,83 @@ export function ConfigureRunView({ repoId, prParam }: { repoId: string; prParam:
         </label>
 
         {!chosen ? (
-          <p className="m-0 text-sm text-text-secondary">{t("configure.pickPrFirst")}</p>
+          <>
+            <p className="m-0 text-sm text-text-secondary">{t("configure.pickPrFirst")}</p>
+            {repoRecent.isLoading ? (
+              <Skeleton height={80} />
+            ) : (
+              <RecentRuns
+                repoId={repoId}
+                title={t("configure.recentRepoRuns")}
+                empty={t("configure.noRecentRepoRuns")}
+                runs={repoRecent.data ?? []}
+              />
+            )}
+          </>
         ) : (
           <>
             <div className="rounded-lg border border-border bg-bg-surface">
               <AgentPicker variant="page" repoId={repoId} prId={prId} prNumber={chosen.number} />
             </div>
-            <section aria-labelledby="recent-runs" className="flex flex-col gap-2">
-              <h2 id="recent-runs" className="m-0 text-sm font-semibold text-text-primary">
-                {t("configure.recentRuns")}
-              </h2>
-              {(recent.data ?? []).length === 0 ? (
-                <p className="m-0 text-xs text-text-muted">{t("configure.noRecentRuns")}</p>
-              ) : (
-                <ul className="m-0 flex list-none flex-col gap-1.5 p-0">
-                  {(recent.data ?? []).map((r) => (
-                    <li key={r.id}>
-                      <Link
-                        href={`/repos/${repoId}/multi-agent/${r.id}`}
-                        className="block rounded-md border border-border bg-bg-surface px-3 py-2 text-xs text-text-secondary hover:bg-bg-hover"
-                      >
-                        {t("configure.runRow", {
-                          time: new Date(r.ran_at).toLocaleString(),
-                          status: t(`page.status.${r.status}`),
-                          agents: t("configure.agentsCount", { count: r.agent_names.length }),
-                          cost: formatUsd(r.total_cost_usd),
-                        })}
-                      </Link>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </section>
+            <RecentRuns
+              repoId={repoId}
+              title={t("configure.recentRuns")}
+              empty={t("configure.noRecentRuns")}
+              runs={recent.data ?? []}
+            />
           </>
         )}
       </div>
     </AppShell>
+  );
+}
+
+/** Links to past multi-agent runs; rows carry the PR when the list spans the whole repo. */
+function RecentRuns({
+  repoId,
+  title,
+  empty,
+  runs,
+}: {
+  repoId: string;
+  title: string;
+  empty?: string;
+  runs: MultiAgentRunSummary[];
+}) {
+  const t = useTranslations("runs");
+  return (
+    <section aria-labelledby="recent-runs" className="flex flex-col gap-2">
+      <h2 id="recent-runs" className="m-0 text-sm font-semibold text-text-primary">
+        {title}
+      </h2>
+      {runs.length === 0 ? (
+        <p className="m-0 text-xs text-text-muted">{empty}</p>
+      ) : (
+        <ul className="m-0 flex list-none flex-col gap-1.5 p-0">
+          {runs.map((r) => (
+            <li key={r.id}>
+              <Link
+                href={`/repos/${repoId}/multi-agent/${r.id}`}
+                className="flex flex-col gap-0.5 rounded-md border border-border bg-bg-surface px-3 py-2 text-xs text-text-secondary hover:bg-bg-hover"
+              >
+                {r.pr_number != null && (
+                  <span className="truncate font-semibold text-text-primary">
+                    {t("configure.prRef", { number: r.pr_number, title: r.pr_title ?? "" })}
+                  </span>
+                )}
+                <span>
+                  {t("configure.runRow", {
+                    time: new Date(r.ran_at).toLocaleString(),
+                    status: t(`page.status.${r.status}`),
+                    agents: t("configure.agentsCount", { count: r.agent_names.length }),
+                    cost: formatUsd(r.total_cost_usd),
+                  })}
+                </span>
+              </Link>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
   );
 }

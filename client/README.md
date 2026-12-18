@@ -187,6 +187,8 @@ Specs: [client](../specs/client/M6-eval-pipeline.md), [server](../specs/server/M
   nav item *Multi-Agent Review*). Enabled agents are ticked by default (first 10); each row
   shows its estimate (`useRunEstimates`) and the footer the parallel total. Two or more agents
   open the result page; one agent opens the PR's Agent runs tab.
+  Without `?pr=` the page lists the repo's 10 newest multi-agent runs (`useRepoMultiAgentRuns`),
+  each with its PR, so past runs stay reachable after navigating away.
 - **Result page** (`/repos/[repoId]/multi-agent/[runId]`, `MultiAgentRunView/`): **Columns**
   (one per agent, scrolling inside its own block past 5) or **Tabs + detail** with the full
   `FindingCard`, plus **Where agents disagree** under both. View, agent tab and open trace

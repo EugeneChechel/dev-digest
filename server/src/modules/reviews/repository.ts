@@ -196,6 +196,14 @@ export class ReviewRepository {
     return multiRepo.recentMultiAgentRuns(this.db, workspaceId, prId, limit);
   }
 
+  recentRepoMultiAgentRuns(
+    workspaceId: string,
+    repoId: string,
+    limit: number,
+  ): Promise<(multiRepo.MultiAgentRunHead & { prNumber: number; prTitle: string })[]> {
+    return multiRepo.recentRepoMultiAgentRuns(this.db, workspaceId, repoId, limit);
+  }
+
   multiAgentMembers(multiAgentRunIds: string[]): Promise<multiRepo.MultiAgentMember[]> {
     return multiRepo.membersOf(this.db, multiAgentRunIds);
   }

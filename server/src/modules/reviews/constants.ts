@@ -20,5 +20,8 @@ export const CONFLICT_NOTE_MAX_CHARS = 200;
 /** How many newest multi-agent runs of a PR the history route returns. */
 export const MULTI_AGENT_HISTORY_LIMIT = 5;
 
+/** How many newest multi-agent runs of a repo the Configure run page lists. */
+export const REPO_MULTI_AGENT_HISTORY_LIMIT = 10;
+
 /** How many newest `done` runs of an agent feed its duration / cost estimate. */
 export const ESTIMATE_SAMPLE_SIZE = 10;

@@ -14,6 +14,7 @@ export const multiAgentKeys = {
   all: ["multi-agent"] as const,
   run: (id: string) => ["multi-agent", "run", id] as const,
   pull: (prId: string) => ["multi-agent", "pull", prId] as const,
+  repo: (repoId: string) => ["multi-agent", "repo", repoId] as const,
   estimates: ["multi-agent", "estimates"] as const,
 };
 
@@ -36,6 +37,16 @@ export function usePullMultiAgentRuns(prId: string | null | undefined) {
     queryKey: multiAgentKeys.pull(prId ?? ""),
     queryFn: () => api.get<MultiAgentRunSummary[]>(`/pulls/${prId}/multi-agent-runs`),
     enabled: !!prId,
+  });
+}
+
+/** The 10 newest multi-agent runs across a repo's PRs, each with its PR number and title. */
+export function useRepoMultiAgentRuns(repoId: string | null | undefined) {
+  return useQuery({
+    queryKey: multiAgentKeys.repo(repoId ?? ""),
+    queryFn: () => api.get<MultiAgentRunSummary[]>(`/repos/${repoId}/multi-agent-runs`),
+    enabled: !!repoId,
+    refetchInterval: (query) => (query.state.data?.some((r) => r.status === "running") ? MULTI_AGENT_POLL_MS : false),
   });
 }
 

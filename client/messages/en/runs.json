@@ -211,6 +211,9 @@
     "loadError": "Couldn’t load pull requests or agents",
     "recentRuns": "Recent runs",
     "noRecentRuns": "No multi-agent runs on this PR yet.",
+    "recentRepoRuns": "Recent runs in this repo",
+    "noRecentRepoRuns": "No multi-agent runs in this repo yet.",
+    "prRef": "#{number} {title}",
     "runRow": "{time} · {status} · {agents} · {cost}",
     "agentsCount": "{count, plural, one {# agent} other {# agents}}"
   }

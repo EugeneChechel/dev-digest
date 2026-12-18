@@ -100,6 +100,9 @@ export const MultiAgentRunSummary = z.object({
   agent_names: z.array(z.string()),
   total_duration_ms: z.number().int().nullable(),
   total_cost_usd: z.number().nullable(),
+  /** Set by the repo-wide list (GET /repos/:id/multi-agent-runs) only. */
+  pr_number: z.number().int().optional(),
+  pr_title: z.string().optional(),
 });
 export type MultiAgentRunSummary = z.infer<typeof MultiAgentRunSummary>;
 

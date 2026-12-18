@@ -18,6 +18,7 @@ import { NotFoundError } from '../../platform/errors.js';
  *   POST   /pulls/:id/review  {agentId} | {all:true} | {agentIds}  → run review(s); returns runs
  *   GET    /multi-agent-runs/:id                       → one multi-agent run (columns, groups)
  *   GET    /pulls/:id/multi-agent-runs                 → the PR's 5 newest multi-agent runs
+ *   GET    /repos/:id/multi-agent-runs                 → the repo's 10 newest multi-agent runs (with PR)
  *   GET    /agents/run-estimates                       → duration / cost estimate per agent
  *   GET    /runs/:id/events                            → SSE stream of RunEvent (replay-first)
  *   GET    /runs/:id                                   → one run (any status) + its review (RunResult)
@@ -130,6 +131,15 @@ export default async function reviewsRoutes(appBase: FastifyInstance) {
     async (req) => {
       const { workspaceId } = await getContext(container, req);
       return service.listMultiAgentRuns(workspaceId, req.params.id);
+    },
+  );
+
+  app.get(
+    '/repos/:id/multi-agent-runs',
+    { schema: { params: IdParams, response: { 200: z.array(MultiAgentRunSummary) } } },
+    async (req) => {
+      const { workspaceId } = await getContext(container, req);
+      return service.listRepoMultiAgentRuns(workspaceId, req.params.id);
     },
   );
 

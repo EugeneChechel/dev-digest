@@ -150,7 +150,7 @@ export function useRunReview() {
     onSuccess: (_d, { prId }) => {
       qc.invalidateQueries({ queryKey: ["reviews", prId] });
       qc.invalidateQueries({ queryKey: reviewsKeys.runs(prId) });
-      qc.invalidateQueries({ queryKey: multiAgentKeys.pull(prId) });
+      qc.invalidateQueries({ queryKey: multiAgentKeys.all });
     },
   });
 }
