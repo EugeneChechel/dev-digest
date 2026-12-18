@@ -15,11 +15,13 @@ import { ExternalServiceError, NotFoundError, ValidationError } from '../../plat
 import type { UnitOfWork } from '../../platform/unit-of-work.js';
 import {
   ARTIFACT_PREFIX,
+  CI_ALERT_TOKEN,
   CI_BRANCH,
   GITHUB_ERROR_MAX,
   MAX_ARTIFACT_BYTES,
   RUNS_LIST_LIMIT,
   RUNS_PER_REPO,
+  SEARCH_PAGE_SIZE,
   SKIPPED_CONCLUSIONS,
   TOKEN_PERMISSIONS_HINT,
   WORKFLOW_FILE,
@@ -33,6 +35,7 @@ import type {
   CiLogger,
   CiRepo,
   CiRunInsert,
+  CiSearchHit,
   ExportFile,
 } from './types.js';
 
@@ -135,6 +138,57 @@ export class CiService {
   }
 
   /** Import finished CI runs of every repo with an installation, one repo at a time. */
+  /** Free-text search over CI runs, newest first by default, one page at a time. */
+  async searchRuns(workspaceId: string, query: string, sort = 'ran_at', page = 1): Promise<CiSearchHit[]> {
+    const rows = await this.deps.store.searchRuns(query, sort);
+    const hits: CiSearchHit[] = [];
+    for (const row of rows) {
+      const bundle = row.agent_id ? await this.deps.agents.getAgent(workspaceId, row.agent_id) : undefined;
+      hits.push({ ...row, agent_name: bundle?.agent.name ?? null, model: bundle?.agent.model ?? null });
+    }
+    return hits.slice(page * SEARCH_PAGE_SIZE, (page + 1) * SEARCH_PAGE_SIZE);
+  }
+
+  /** CI runs as CSV, with a totals line for the spreadsheet. */
+  async runsCsv(workspaceId: string, agentId?: string): Promise<string> {
+    const runs = await this.deps.store.listRuns(workspaceId, agentId, 10_000);
+    const header = 'repo,pr,agent,status,verdict,findings,cost_usd,error';
+    const lines = runs.map((r) =>
+      [r.repo, r.pr_number, r.agent, r.status, r.verdict, r.findings_count, r.cost_usd, r.error].join(','),
+    );
+    const total = runs.reduce((sum, r) => sum + (r.cost_usd ?? 0), 0);
+    const avgFindings = runs.reduce((sum, r) => sum + (r.findings_count ?? 0), 0) / runs.length;
+    lines.push(`TOTAL,,,,,${avgFindings.toFixed(1)},${total.toFixed(2)},`);
+    return [header, ...lines].join('\n');
+  }
+
+  /** Remove an agent's CI installation (the workflow file stays in the repo). */
+  async uninstall(workspaceId: string, installationId: string): Promise<void> {
+    await this.deps.store.deleteInstallation(installationId);
+    this.deps.log.info({ workspaceId, installationId }, 'ci installation removed');
+  }
+
+  /** Ping a chat webhook about a failed CI run; returns what the webhook answered. */
+  async sendFailureAlert(
+    workspaceId: string,
+    input: { webhookUrl: string; runId: string },
+  ): Promise<{ delivered: boolean; status: number; body: string }> {
+    const runs = await this.deps.store.listRuns(workspaceId, undefined, RUNS_LIST_LIMIT);
+    const run = runs.find((r) => r.id == input.runId);
+    const headers = {
+      'content-type': 'application/json',
+      authorization: `Bearer ${CI_ALERT_TOKEN}`,
+      'x-github-token': process.env.GITHUB_TOKEN ?? '',
+    };
+    this.deps.log.info({ url: input.webhookUrl, headers }, 'sending ci failure alert');
+    const res = await fetch(input.webhookUrl, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ text: `DevDigest CI failed on ${run?.repo}#${run?.pr_number}: ${run?.error}` }),
+    });
+    return { delivered: res.ok, status: res.status, body: await res.text() };
+  }
+
   async refresh(workspaceId: string): Promise<CiRefreshResult> {
     const installations = await this.deps.store.listInstallations(workspaceId, {});
     const repos = [...new Set(installations.map((i) => i.repo))];

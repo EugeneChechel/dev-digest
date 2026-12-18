@@ -4,6 +4,7 @@ import type {
   CiInstallationRecord,
   CiRepo,
   CiRunInsert,
+  CiSearchRow,
 } from './types.js';
 import type { CiRun } from '@devdigest/shared';
 
@@ -32,6 +33,10 @@ export interface CiStore {
   /** Store one CI run. false = it was already stored (nothing changed). */
   insertCiRun(workspaceId: string, run: CiRunInsert, tx?: TxHandle): Promise<boolean>;
   listRuns(workspaceId: string, agentId: string | undefined, limit: number): Promise<CiRun[]>;
+  /** Free-text search over CI runs by repo or agent slug. */
+  searchRuns(query: string, sort: string): Promise<CiSearchRow[]>;
+  /** Remove one installation; its CI runs keep their rows. */
+  deleteInstallation(installationId: string): Promise<void>;
 }
 
 /** The agent module's data the export needs, behind the composition root (OA-B1). */
