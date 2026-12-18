@@ -94,6 +94,9 @@ flowchart TB
   subgraph EvalsG["Eval pipeline"]
     evals["evals<br/>/findings/:id/eval-case-draft · /agents/:id/eval-cases(/manual) · /eval-cases/:id<br/>/agents/:id/eval-runs · /eval-runs/compare · /eval-runs/:id · /eval/dashboard"]
   end
+  subgraph CiG["Export to CI"]
+    ci["ci<br/>/agents/:id/export-ci(/preview) · /ci/installations · /ci/runs · /ci/refresh"]
+  end
   subgraph Agents["Agents & skills"]
     agents["agents<br/>/agents · /agents/:id · /agents/:id/skills"]
     skills["skills<br/>/skills · /skills/:id · /skills/:id/versions<br/>/skills/import/preview"]
@@ -391,6 +394,34 @@ disabled agents may be named explicitly.
 
 Migration `0018` adds `agent_runs.multi_agent_run_id / agent_name / position` and
 `multi_agent_runs.head_sha` (`NOT NULL`: the table must be empty when it is applied).
+
+## Export to CI
+
+The `ci` module (`src/modules/ci/`, wired as `container.ci`) exports an agent to a user's repository and imports the results of its GitHub Actions runs. It makes no model call. Why the runner is copied into the repository: [docs/adr/0006-ci-runner-copied-into-user-repo.md](docs/adr/0006-ci-runner-copied-into-user-repo.md). The runner itself: [../agent-runner/README.md](../agent-runner/README.md). Specs: [server](../specs/server/M6-export-to-ci.md), [client](../specs/client/M6-export-to-ci.md).
+
+| Route | Returns | Errors |
+|---|---|---|
+| `POST /agents/:id/export-ci/preview` | `CiPreview`: the files an export would create. The runner shows only its size. Writes nothing. | 404 agent or repo; 422 for a provider other than `openrouter`, or when `agent-runner/dist/runner.mjs` is not built |
+| `POST /agents/:id/export-ci` | With `action: open_pr`: `CiExport` (the installation and `pr_url`), after one commit on the branch `devdigest/ci` and a PR. With `action: files`: `application/zip` (`devdigest-ci.zip`). Both store the installation. | As preview; 502 when GitHub rejects the export (the text carries the token-permission hint) |
+| `GET /ci/installations?agent_id=` | `CiInstallation[]` | none |
+| `GET /ci/runs?agent_id=` | `CiRun[]`, the latest 100 | none |
+| `POST /ci/refresh` | `CiRefreshResult`: for each repo with an installation, downloads the artifact of up to 100 finished workflow runs it has not seen and stores one `ci_runs` row per agent. A repo that fails is listed in `errors`; the others still import. | none |
+
+Tables: `ci_installations` (unique `(agent_id, repo)`) and `ci_runs` (a 1:1 companion of `agent_runs`, unique per workspace, repo, GitHub run id, attempt and agent slug), in `src/db/schema/ci.ts`. `ci/repository.ts` writes the `agent_runs` row itself so both rows share one transaction (a deliberate exception to module ownership).
+
+Refresh skips runs whose conclusion is `skipped` or `cancelled`, and runs from a branch of another repository. A run with no readable artifact is stored as a failed run with the reason.
+
+```mermaid
+flowchart LR
+  R["routes.ts<br/>ci routes"] --> S["service.ts<br/>CiService"]
+  S -->|buildFiles · toPreview| B["domain/bundle.ts<br/>exported files"]
+  S -->|renderWorkflow| W["domain/workflow.ts<br/>workflow template"]
+  S -->|commitFiles · openPullRequest · listWorkflowRuns · downloadRunArtifact| G["adapters/github/octokit.ts<br/>GitHubClient"]
+  S -->|parseArtifact| A["domain/artifact.ts<br/>untrusted zip"]
+  S -->|saveInstallation · insertCiRun| P["repository.ts<br/>CiRepository"]
+```
+
+Diagram checked by hand against the Mermaid syntax, not rendered.
 
 ## Environment
 

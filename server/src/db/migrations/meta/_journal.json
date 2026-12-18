@@ -134,6 +134,13 @@
       "when": 1797476433109,
       "tag": "0018_flaky_stellaris",
       "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1797557298612,
+      "tag": "0019_lovely_zarek",
+      "breakpoints": true
     }
   ]
 }

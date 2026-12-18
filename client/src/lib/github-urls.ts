@@ -35,3 +35,8 @@ export function githubBlobUrl(
   }
   return url;
 }
+
+/** True only for https://github.com/ URLs: the only links rendered from CI data. */
+export function isGithubUrl(url: string | null | undefined): url is string {
+  return typeof url === "string" && url.startsWith(`${HOST}/`);
+}

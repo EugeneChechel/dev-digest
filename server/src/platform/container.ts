@@ -7,6 +7,7 @@ import type {
   Embedder,
   LLMProvider,
 } from '@devdigest/shared';
+import { readFile } from 'node:fs/promises';
 import type { AppConfig } from './config.js';
 import type { Db } from '../db/client.js';
 import { JobRunner } from './jobs.js';
@@ -43,6 +44,8 @@ import { BriefRepository } from '../modules/brief/repository.js';
 import { BriefService } from '../modules/brief/service.js';
 import { extractClosingRefs, stripNonProse } from '../modules/intent/domain/refs.js';
 import { classifyFile } from '../modules/smart-diff/helpers.js';
+import { CiRepository } from '../modules/ci/repository.js';
+import { CiService } from '../modules/ci/service.js';
 import { EvalsRepository } from '../modules/evals/repository.js';
 import { EvalsService } from '../modules/evals/service.js';
 import { EvalRunner } from '../modules/evals/runner.js';
@@ -124,6 +127,7 @@ export class Container {
   private _blast?: BlastService;
   private _onboarding?: OnboardingService;
   private _brief?: BriefService;
+  private _ci?: CiService;
   private _evals?: EvalsService;
   private _evalsStore?: EvalsRepository;
   private _evalRunner?: EvalRunner;
@@ -265,6 +269,50 @@ export class Container {
       resolveModel: (ws) => resolveFeatureModel(this, ws, 'conventions'),
       systemPrompt: () => loadPromptTemplate('conventions.system.md'),
       uow: this.uow,
+      log: this.log,
+    }));
+  }
+
+  /** Export to CI + CI runs, wired in the composition root (OA-C1). */
+  get ci(): CiService {
+    return (this._ci ??= new CiService({
+      store: new CiRepository(this.db),
+      uow: this.uow,
+      agents: {
+        getAgent: async (workspaceId, agentId) => {
+          const row = await this.agentsRepo.getById(workspaceId, agentId);
+          if (!row) return undefined;
+          const links = await this.agentsRepo.linkedSkills(agentId);
+          return {
+            agent: {
+              id: row.id,
+              name: row.name,
+              provider: row.provider,
+              model: row.model,
+              systemPrompt: row.systemPrompt,
+              strategy: row.strategy,
+              ciFailOn: row.ciFailOn,
+            },
+            skills: links.map(({ skill }) => ({
+              id: skill.id,
+              name: skill.name,
+              description: skill.description,
+              body: skill.body,
+              enabled: skill.enabled,
+            })),
+          };
+        },
+      },
+      github: () => this.github(),
+      readRunner: async () => {
+        try {
+          return await readFile(this.config.ciRunnerPath, 'utf8');
+        } catch (err) {
+          if ((err as NodeJS.ErrnoException).code === 'ENOENT') return null;
+          throw err;
+        }
+      },
+      now: () => new Date(),
       log: this.log,
     }));
   }

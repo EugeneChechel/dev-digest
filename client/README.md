@@ -30,6 +30,8 @@ flowchart TD
 
   AGENTS["/agents"] --> AGENT["/agents/:id<br/>editor (config · skills · evals)"]
   EVALDASH["/eval<br/>Eval Dashboard"] -->|"GET /eval/dashboard"| API
+  CIRUNS["/ci-runs<br/>CI Runs"] -->|"GET /ci/runs · POST /ci/refresh"| API
+  AGENT -->|"?tab=ci: /ci/installations · /ci/runs · /agents/:id/export-ci(/preview)"| API
   SETTINGS["/settings/:section<br/>API keys · models"]
 
   PULLS -->|"GET /repos/:id/pulls · /repos/:id/index-state"| API
@@ -177,6 +179,13 @@ Specs: [client](../specs/client/M6-eval-pipeline.md), [server](../specs/server/M
 - **Eval case modal** (`src/components/eval-case-modal/`). In `draft` mode it loads `GET /findings/:id/eval-case-draft` (`useEvalDraft`) with a scope toggle (`file` or `pr`), an agent picker and a confirmation box for `must_not_flag`. Save sends `head_sha` and `input_sha256` from the draft. On 409 `eval_case_head_changed` it offers **Reload draft**. In `edit` mode it changes name, notes and expectations; the input stays frozen. In `manual` mode (Case Editor, **New eval case** in the Evals tab) the user pastes a unified diff, a PR title and expectations; Save posts `POST /agents/:id/eval-cases/manual` (`useCreateManualEvalCase`). Known server error codes have their own messages in `messages/en/eval.json` (`KNOWN_ERROR_CODES` in `constants.ts`).
 - **Evals tab** (`/agents/:id?tab=evals`, `AgentEditor/_components/EvalsTab/`). Run controls, metric cards with deltas against the previous `done` run, a metric trend (`EvalTrendChart`: recall, precision and citation pass rate per `done` run, tooltip with model, prompt version, eval set version, cost and cases; a warning and dashed markers when runs use different eval sets), the case list (edit, delete, **New eval case**), a stale banner, and run history with a **Compare** modal (`CompareModal`, two finished runs selected). **Run** starts `POST /agents/:id/eval-runs`; a 409 `eval_run_active` follows the run already going. `useEvalRun` polls `GET /eval-runs/:id` every 2 s (`EVAL_POLL_MS`) while the run is `queued` or `running`; `useEvalRunSync` then refreshes the cases, the history and the dashboard.
 - **Eval Dashboard** (`/eval`, `src/app/eval/_components/EvalDashboardView/`). One row per enabled agent (or any agent with evals) with its latest run, a Stale badge, and the recent runs. **Run all agents** (`useStartAllEvalRuns`) starts one run per agent with cases and no run in progress, one request after another. Nav item **Eval Dashboard** (`src/vendor/ui/nav.ts`).
+
+## Export to CI
+
+Two places use the CI API (server side: [../server/README.md](../server/README.md#export-to-ci), runner: [../agent-runner/README.md](../agent-runner/README.md)). Hooks are in `src/lib/hooks/ci.ts`, constants in `src/lib/ci.ts`, copy in `messages/en/ci.json` (namespace `ci`). Specs: [client](../specs/client/M6-export-to-ci.md), [server](../specs/server/M6-export-to-ci.md).
+
+- **CI tab** (`/agents/:id?tab=ci`, `AgentEditor/_components/CiTab/`). Lists the agent's installations with the last run status, the **Fail CI on** gate (saved through `useUpdateAgent`), the agent's latest CI runs, and **Add to CI**, which opens the Export Wizard (`CiTab/_components/ExportWizard`). The button is disabled for an agent whose provider is not OpenRouter. The tab shows stored data only; it never asks GitHub.
+- **CI Runs page** (`/ci-runs`, `src/app/ci-runs/_components/CiRunsView/`). Shows stored runs at once. Opening the page and **Refresh** call `POST /ci/refresh` (`useCiRefresh`); repos that fail are listed above the table. The table is `src/components/ci-runs-table/`. Nav item **CI Runs** (`src/vendor/ui/nav.ts`).
 
 `use-focus-trap.ts` was moved to `src/lib/` and is shared by the eval case modal, the Compare modal and `CreateSkillModal`.
 

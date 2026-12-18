@@ -38,6 +38,8 @@ exception is `08-onboarding-tour`: it clicks Generate, which writes only to the
 ephemeral hermetic DB and makes 0 model calls, because the seeded repo has no
 repo-intel index (the tour ends as a skeleton). It needs a freshly seeded DB: on
 a rerun the button reads "Regenerate" and the flow fails.
+`11-export-to-ci` is another exception: the zip export stores one CI installation in the same
+ephemeral DB and calls neither GitHub nor a model.
 
 > **Precondition: a freshly-seeded DB.** Flow `02` follows the home redirect to
 > the *first* repo, so it assumes the seeded demo repo is the only one. CI
@@ -114,3 +116,4 @@ a CI artifact by `.github/workflows/e2e-web.yml`).
 | `08-onboarding-tour` | nav → `/repos/:id/tour` → Generate → skeleton tour, five sections, "0 model calls" (allowed exception: writes only the hermetic DB) |
 | `09-pr-brief` | PR #482 → Overview → PR Brief block → Generate brief → no-API-key message → link to Settings (allowed exception: needs a keyless environment; focus-click deep link and Back are unit-tested) |
 | `10-conventions` | nav → `/repos/:id/conventions` → empty state → Run extraction → no-API-key message with a Settings link (allowed exception: needs a keyless environment and a never-scanned repo; "Extracted" skill on the Skills page is a manual check) |
+| `11-export-to-ci` | agent → CI tab → Export Wizard → zip → secret reminder → installation "Waiting for first run"; `/ci-runs` empty state (allowed exception: writes one installation to the hermetic DB) |

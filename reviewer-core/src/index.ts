@@ -7,7 +7,7 @@
  *
  * Consumers wire it via a tsconfig path alias (`@devdigest/reviewer-core` →
  * `../reviewer-core/src`) and consume the TypeScript source directly (tsx in
- * dev, vitest in tests, @vercel/ncc bundle in the runner). The package itself
+ * dev, vitest in tests, an esbuild bundle in agent-runner). The package itself
  * never emits JS — its `build` is a type-check.
  */
 

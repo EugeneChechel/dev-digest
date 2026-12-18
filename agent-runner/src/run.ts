@@ -1,173 +1,298 @@
-import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
-import type { LLMProvider, GitHubReviewPayload, CiResultArtifact } from '@devdigest/shared';
-import { reviewPullRequest, toReviewPayload, gateTriggered, countBlockers } from '@devdigest/reviewer-core';
-import { loadManifest } from './manifest.js';
-import { loadSkillBodies } from './skills.js';
-import { resolvePrContext, type CiEnv } from './context.js';
-import { parseUnifiedDiff, stripIgnoredFiles } from './diff.js';
-import { fetchPrDiff, postGithubReview, postPrComment, type FetchLike } from './github.js';
-import { buildResultArtifact } from './artifact.js';
-import { RunnerError } from './errors.js';
+import { parse as parseYaml } from 'yaml';
+import {
+  AgentManifest,
+  type CiAgentResult,
+  type CiPostAs,
+  type CiResultArtifact,
+  type GitHubReviewPayload,
+  type LLMProvider,
+  type Verdict,
+} from '@devdigest/shared';
+import {
+  gateTriggered,
+  parseUnifiedDiff,
+  reviewPullRequest,
+  toReviewPayload,
+} from '@devdigest/reviewer-core';
+import { blockPath, normalizeDiffPaths } from './diff-paths.js';
+import type { RunnerGitHub } from './github.js';
 
 /**
- * `runCi` — the runner's single orchestration entry point (T8). Mirrors the
- * pipeline a local studio review runs (assemblePrompt/wrapUntrusted →
- * completeStructured → groundFindings, all INSIDE `reviewPullRequest`) so CI
- * and local stay in parity (AC-36): this file never re-implements or
- * hand-rolls any of that — it only resolves CI-specific inputs (manifest,
- * skills, diff, PR context) and hands them to the SAME reviewer-core engine
- * the studio calls, then turns the grounded result into GitHub side effects.
- *
- * Deterministic gate (AC-23): the GitHub review event + blocker count are
- * computed from `countBlockers`/`gateTriggered` + the manifest's `ci_fail_on`
- * against the GROUNDED findings — never from `review.verdict` (the model's
- * self-report), which is discarded here on purpose.
- *
- * Hard-fail (Q5): a single try/catch wraps the ENTIRE pipeline. Any failure —
- * invalid manifest (AC-20), missing skill file, unresolvable CI context,
- * diff-fetch failure, or an LLM/model-call error inside `reviewPullRequest` —
- * short-circuits to `{ exitCode: 1, artifact: null, posted: null }` before any
- * GitHub post or artifact write. Do not add per-stage catches that post partial
- * state; the whole point is that a failure anywhere upstream of "we have a
- * grounded review" produces NOTHING (no synthetic review skeleton).
+ * The runner's logic with everything injected, so it runs in Vitest without a
+ * network (M6-export-to-ci). `main.ts` wires the real fs, GitHub and OpenRouter.
  */
 
-export type PostAs = 'github_review' | 'pr_comment' | 'none';
+// Mirrors of server/src/modules/ci/constants.ts (the runner cannot import the server).
+export const AGENTS_DIR = '.devdigest/agents';
+export const SKILLS_DIR = '.devdigest/skills';
+export const RESULT_FILE = 'devdigest-result.json';
+const WORKFLOW_PATH = '.github/workflows/devdigest-review.yml';
 
-export interface RunCiDeps {
-  /** Directory containing `agents/` and `skills/` (checked-in `.devdigest/`). */
-  devdigestDir: string;
-  env: CiEnv;
-  /** Injected LLM provider — `OpenRouterProvider` in production, a stub in tests. */
-  llm: LLMProvider;
-  /** How to post the result — `'github_review' | 'pr_comment' | 'none'` (AC-24). */
-  postAs: PostAs;
-  /** Absolute path to write the `CiResultArtifact` JSON to. */
-  resultPath: string;
-  fetchImpl?: FetchLike;
-  readFile?: typeof readFileSync;
-  readDir?: typeof readdirSync;
-  writeFile?: typeof writeFileSync;
-  now?: () => number;
-  /**
-   * Override diff retrieval (tests supply a fixture diff directly instead of
-   * hitting the GitHub API). Defaults to `fetchPrDiff` via the GitHub REST API.
-   */
-  fetchDiff?: (
-    ctx: { owner: string; repo: string; prNumber: number },
-    token: string,
-    fetchImpl: FetchLike,
-  ) => Promise<string>;
+const SKILL_SLUG = /^[a-z0-9-]+$/;
+const ERROR_MAX = 500;
+const REVIEW_TASK = 'Review this pull request.';
+/** GitHub rejects review and comment bodies above 65,536 characters. */
+const BODY_MAX = 60_000;
+
+/** Files a PR can change without being worth a review (spec "Excluded from review"). */
+const EXCLUDED_PREFIXES = ['.devdigest/'];
+const EXCLUDED_PATHS = [WORKFLOW_PATH];
+const EXCLUDED_BASENAMES = [
+  'package-lock.json',
+  'npm-shrinkwrap.json',
+  'pnpm-lock.yaml',
+  'yarn.lock',
+  'bun.lock',
+  'Cargo.lock',
+  'composer.lock',
+  'Gemfile.lock',
+  'poetry.lock',
+  'uv.lock',
+  'go.sum',
+];
+const EXCLUDED_SUFFIXES = ['.min.js', '.min.css', '.map', '.snap'];
+
+export function isExcluded(path: string): boolean {
+  const base = path.slice(path.lastIndexOf('/') + 1);
+  return (
+    EXCLUDED_PREFIXES.some((p) => path.startsWith(p)) ||
+    EXCLUDED_PATHS.includes(path) ||
+    EXCLUDED_BASENAMES.includes(base) ||
+    EXCLUDED_SUFFIXES.some((s) => path.endsWith(s))
+  );
 }
 
-export interface RunCiSuccess {
-  exitCode: number;
-  artifact: CiResultArtifact;
-  posted: { kind: PostAs; payload?: GitHubReviewPayload };
-  blockers: number;
-  gateTriggered: boolean;
-  error?: undefined;
-}
-
-export interface RunCiFailure {
-  exitCode: number;
-  artifact: null;
-  posted: null;
-  blockers?: undefined;
-  gateTriggered?: undefined;
-  error: string;
-}
-
-export type RunCiResult = RunCiSuccess | RunCiFailure;
-
-export async function runCi(deps: RunCiDeps): Promise<RunCiResult> {
-  const readFile = deps.readFile ?? readFileSync;
-  const readDir = deps.readDir ?? readdirSync;
-  const writeFile = deps.writeFile ?? writeFileSync;
-  const now = deps.now ?? Date.now;
-  const fetchImpl = deps.fetchImpl ?? fetch;
-  const fetchDiffImpl = deps.fetchDiff ?? fetchPrDiff;
-
-  try {
-    // 1. Load + validate the manifest BEFORE it is used for anything (AC-20).
-    const manifest = loadManifest(deps.devdigestDir, { readFile, readDir });
-    const skills = loadSkillBodies(deps.devdigestDir, manifest.skills, readFile);
-
-    // 2. Resolve CI context (PR number/title/body/repo) from env + event payload.
-    const ctx = resolvePrContext(deps.env, readFile);
-
-    const githubToken = deps.env.GITHUB_TOKEN;
-    if (deps.postAs !== 'none' && !githubToken) {
-      throw new RunnerError(`GITHUB_TOKEN is required to post as '${deps.postAs}'`);
-    }
-
-    // 3. Assemble the diff from the CI context. Strip DevDigest's own exported
-    //    artifacts (`.devdigest/**`, the generated workflow) BEFORE parse: the
-    //    minified runner bundle would otherwise fail the whole review with a
-    //    GitHub 422 "diff too large", and reviewing our own config is noise.
-    const rawDiff = await fetchDiffImpl(ctx, githubToken ?? '', fetchImpl);
-    const diff = parseUnifiedDiff(stripIgnoredFiles(rawDiff));
-
-    // 4. Run the SAME engine the studio uses. `reviewPullRequest` internally
-    //    calls `assemblePrompt`/`wrapUntrusted` (diff → `<untrusted
-    //    source="diff">`, prDescription → `<untrusted source="pr-description">`,
-    //    AC-21) and the mandatory `groundFindings()` gate (AC-22: an all-dropped
-    //    result is a valid zero-finding review, not an error — it flows through
-    //    normally below).
-    const start = now();
-    const outcome = await reviewPullRequest({
-      systemPrompt: manifest.system_prompt,
-      model: manifest.model,
-      diff,
-      llm: deps.llm,
-      strategy: manifest.strategy,
-      skills,
-      prDescription: ctx.body,
-      task: `Review PR #${ctx.prNumber}: ${ctx.title}`,
-    });
-    const durationMs = now() - start;
-
-    // 5. Deterministic verdict/gate from GROUNDED findings + `ci_fail_on`
-    //    (AC-23) — never `outcome.review.verdict`.
-    const payload = toReviewPayload(outcome.review, {
-      failOn: manifest.ci_fail_on,
-      diff,
-      title: manifest.name,
-    });
-    const blockers = countBlockers(outcome.review.findings, manifest.ci_fail_on);
-    const triggered = gateTriggered(outcome.review.findings, manifest.ci_fail_on);
-
-    // 6. Build + write the artifact before posting, so a GitHub-side posting
-    //    failure never loses the already-computed, already-grounded result.
-    const artifact = buildResultArtifact({
-      findings: outcome.review.findings,
-      costUsd: outcome.costUsd,
-      durationMs,
-      agent: manifest.name,
-      prNumber: ctx.prNumber,
-    });
-    writeFile(deps.resultPath, `${JSON.stringify(artifact, null, 2)}\n`);
-
-    // 7. Post per `post_as` (AC-24).
-    if (deps.postAs === 'github_review') {
-      await postGithubReview(ctx, githubToken as string, payload, fetchImpl);
-    } else if (deps.postAs === 'pr_comment') {
-      await postPrComment(ctx, githubToken as string, payload.body, fetchImpl);
-    }
-    // 'none' → post nothing (exit-code only).
-
-    // 8. Exit non-zero IFF the gate triggered REQUEST_CHANGES (AC-25).
-    return {
-      exitCode: triggered ? 1 : 0,
-      artifact,
-      posted: { kind: deps.postAs, payload },
-      blockers,
-      gateTriggered: triggered,
-    };
-  } catch (err) {
-    // Hard-fail (Q5): non-zero exit, nothing posted, no artifact, no synthetic
-    // review skeleton — regardless of which stage above threw.
-    const message = err instanceof Error ? err.message : String(err);
-    return { exitCode: 1, artifact: null, posted: null, error: message };
+/**
+ * Drop the `diff --git` sections of excluded files. Quoted (non-ASCII) paths are decoded
+ * first, so the engine and grounding see real paths. A section's file comes from its
+ * `+++`/`---`/`rename to` lines, not from the ambiguous `diff --git` header.
+ */
+export function filterDiff(raw: string): string {
+  const lines = normalizeDiffPaths(raw).split('\n');
+  const out: string[] = [];
+  let i = 0;
+  while (i < lines.length) {
+    let j = i + 1;
+    while (j < lines.length && !lines[j]!.startsWith('diff --git ')) j++;
+    const section = lines.slice(i, j);
+    const path = lines[i]!.startsWith('diff --git ') ? blockPath(section) : null;
+    if (path === null || !isExcluded(path)) out.push(...section);
+    i = j;
   }
+  return out.join('\n');
+}
+
+export interface RunnerFiles {
+  /** File names (not paths) directly inside `dir`; empty when the dir is missing. */
+  list(dir: string): Promise<string[]>;
+  read(path: string): Promise<string>;
+  write(path: string, contents: string): Promise<void>;
+}
+
+export interface RunDeps {
+  files: RunnerFiles;
+  github: RunnerGitHub;
+  /** null when the key is missing: agents then fail with that reason (a PR with no reviewable files still passes). */
+  llm: LLMProvider | null;
+  postAs: CiPostAs;
+  now: () => number;
+  log: (line: string) => void;
+  pr: { number: number | null; title: string; body: string };
+  /** Secret values to mask in error texts. */
+  secrets: string[];
+}
+
+export interface RunOutcome {
+  artifact: CiResultArtifact | null;
+  exitCode: 0 | 1;
+}
+
+interface Pending {
+  slug: string;
+  result: CiAgentResult;
+  payload: GitHubReviewPayload | null;
+  gated: boolean;
+}
+
+const VERDICT_BY_EVENT: Record<GitHubReviewPayload['event'], Verdict> = {
+  APPROVE: 'approve',
+  COMMENT: 'comment',
+  REQUEST_CHANGES: 'request_changes',
+};
+
+function mask(text: string, secrets: string[]): string {
+  let out = text;
+  for (const s of secrets) if (s) out = out.split(s).join('***');
+  return out.slice(0, ERROR_MAX);
+}
+
+function toSlug(file: string): string {
+  const stem = file.replace(/\.ya?ml$/, '').toLowerCase().replace(/[^a-z0-9-]/g, '-');
+  return stem.slice(0, 100) || 'agent';
+}
+
+function failedResult(slug: string, error: string): CiAgentResult {
+  return {
+    agent: slug,
+    status: 'failed',
+    error,
+    verdict: null,
+    findings_count: null,
+    cost_usd: null,
+    duration_ms: null,
+  };
+}
+
+export async function runAgents(deps: RunDeps): Promise<RunOutcome> {
+  const { files, github, log } = deps;
+  const err = (e: unknown) => mask(e instanceof Error ? e.message : String(e), deps.secrets);
+
+  const manifestFiles = (await files.list(AGENTS_DIR))
+    .filter((f) => /\.ya?ml$/.test(f))
+    .sort();
+  if (manifestFiles.length === 0) {
+    log(`No agent manifests in ${AGENTS_DIR}`);
+    return { artifact: null, exitCode: 1 };
+  }
+
+  const finish = async (pending: Pending[], exitCode: 0 | 1): Promise<RunOutcome> => {
+    const artifact: CiResultArtifact = {
+      pr_number: deps.pr.number,
+      results: pending.map((p) => p.result),
+    };
+    await files.write(RESULT_FILE, JSON.stringify(artifact));
+    for (const p of pending) {
+      const count = p.result.findings_count != null ? ` (${p.result.findings_count} findings)` : '';
+      // Already masked; one line, so the text cannot start a `::workflow command::` of its own.
+      const reason = p.result.error ? `: ${p.result.error.replace(/\s+/g, ' ')}` : '';
+      log(`${p.slug}: ${p.result.status}${count}${reason}`);
+    }
+    return { artifact, exitCode };
+  };
+
+  const pending: Pending[] = manifestFiles.map((f) => ({
+    slug: toSlug(f),
+    result: failedResult(toSlug(f), 'not processed'),
+    payload: null,
+    gated: false,
+  }));
+
+  // The diff of the PR without excluded files; a failure here fails every agent.
+  let diffRaw: string;
+  try {
+    diffRaw = filterDiff(await github.getDiff());
+  } catch (e) {
+    for (const p of pending) p.result = failedResult(p.slug, `Could not read the PR diff: ${err(e)}`);
+    return finish(pending, 1);
+  }
+  const diff = parseUnifiedDiff(diffRaw);
+
+  if (diff.files.length === 0) {
+    for (const p of pending) {
+      p.result = {
+        agent: p.slug,
+        status: 'no_findings',
+        error: null,
+        verdict: null,
+        findings_count: null,
+        cost_usd: null,
+        duration_ms: null,
+      };
+    }
+    return finish(pending, 0);
+  }
+
+  for (const [i, file] of manifestFiles.entries()) {
+    const p = pending[i]!;
+    const started = deps.now();
+    try {
+      if (!deps.llm) throw new Error('OPENROUTER_API_KEY is not set in the repository secrets');
+      const manifest = AgentManifest.parse(parseYaml(await files.read(`${AGENTS_DIR}/${file}`)));
+      const skills: string[] = [];
+      for (const slug of manifest.skills) {
+        if (!SKILL_SLUG.test(slug)) throw new Error(`Invalid skill slug "${slug.slice(0, 60)}"`);
+        skills.push(await files.read(`${SKILLS_DIR}/${slug}.md`));
+      }
+      const outcome = await reviewPullRequest({
+        systemPrompt: manifest.system_prompt,
+        model: manifest.model,
+        diff,
+        llm: deps.llm,
+        strategy: manifest.strategy,
+        skills,
+        // Title and body are untrusted: they travel only inside the engine's wrapped block.
+        prDescription: `${deps.pr.title}\n\n${deps.pr.body}`,
+        task: REVIEW_TASK,
+      });
+      const payload = toReviewPayload(outcome.review, {
+        title: manifest.name,
+        failOn: manifest.ci_fail_on,
+        diff,
+      });
+      p.payload = payload;
+      p.gated = gateTriggered(outcome.review.findings, manifest.ci_fail_on);
+      p.result = {
+        agent: p.slug,
+        status: 'succeeded',
+        error: null,
+        verdict: VERDICT_BY_EVENT[payload.event],
+        findings_count: Math.min(outcome.review.findings.length, 10_000),
+        cost_usd:
+          outcome.costUsd != null && Number.isFinite(outcome.costUsd)
+            ? Math.min(Math.max(outcome.costUsd, 0), 10_000)
+            : null,
+        duration_ms: Math.max(0, Math.round(deps.now() - started)),
+      };
+    } catch (e) {
+      p.result = {
+        ...failedResult(p.slug, err(e)),
+        duration_ms: Math.max(0, Math.round(deps.now() - started)),
+      };
+    }
+  }
+
+  // Posts after all reviews: agents whose gate did not trip first, tripped ones last.
+  const toPost = [...pending.filter((p) => !p.gated), ...pending.filter((p) => p.gated)];
+  if (deps.postAs !== 'none') {
+    for (const p of toPost) {
+      if (!p.payload) continue;
+      try {
+        await post(deps, p.payload);
+      } catch (e) {
+        p.result = { ...p.result, status: 'failed', error: `Could not post the result: ${err(e)}` };
+      }
+    }
+  }
+
+  const bad = pending.some((p) => p.gated || p.result.status === 'failed');
+  return finish(pending, bad ? 1 : 0);
+}
+
+/** Keeps a body under GitHub's limit; the full result stays in the job's artifact. */
+export function capBody(body: string): string {
+  if (body.length <= BODY_MAX) return body;
+  return `${body.slice(0, BODY_MAX)}\n\n_…cut to fit GitHub's limit; ${body.length - BODY_MAX} characters left out._`;
+}
+
+async function post(deps: RunDeps, payload: GitHubReviewPayload): Promise<void> {
+  const body = capBody(payload.body);
+  if (deps.postAs === 'pr_comment') {
+    await deps.github.postComment(body);
+    return;
+  }
+  const attempts: GitHubReviewPayload[] = [{ ...payload, body }];
+  // One inline comment GitHub cannot anchor rejects the whole review: the body lists every finding.
+  if (payload.comments?.length) attempts.push({ body, event: payload.event });
+  // GitHub can refuse an APPROVE (e.g. "Actions may not approve"); the verdict stays `approve`.
+  if (payload.event === 'APPROVE') attempts.push({ body, event: 'COMMENT' });
+  let last: unknown;
+  for (const attempt of attempts) {
+    try {
+      await deps.github.postReview(attempt);
+      return;
+    } catch (e) {
+      last = e;
+    }
+  }
+  throw last;
 }
