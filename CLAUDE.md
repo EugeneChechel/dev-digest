@@ -14,12 +14,13 @@ before changing that module.
 | `client/` | `@devdigest/web` | Next.js 15 studio UI | [client/CLAUDE.md](client/CLAUDE.md) |
 | `reviewer-core/` | `@devdigest/reviewer-core` | Pure engine: diff → prompt → LLM → grounded findings | [reviewer-core/CLAUDE.md](reviewer-core/CLAUDE.md) |
 | `e2e/` | `@devdigest/e2e` | Deterministic browser e2e (agent-browser) | [e2e/CLAUDE.md](e2e/CLAUDE.md) |
+| `agent-runner/` | `@devdigest/agent-runner` | CI runner bundled into the user's repo by Export to CI (npm) | [agent-runner/README.md](agent-runner/README.md) |
 
 ## Global rules
 
 - **No monorepo workspace.** Every module is a standalone package with its own
   lockfile. Install and run commands from inside the module directory.
-  `server/` and `client/` use **pnpm**; `reviewer-core/` and `e2e/` use **npm**.
+  `server/` and `client/` use **pnpm**; `reviewer-core/`, `e2e/` and `agent-runner/` use **npm**.
 - **Cross-package code is shared through tsconfig path aliases**, not published
   packages (`@devdigest/shared`, `@devdigest/reviewer-core`, `@devdigest/ui`).
 - **Zod contracts live in `@devdigest/shared`.** Don't redefine a contract

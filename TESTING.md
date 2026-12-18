@@ -47,6 +47,17 @@ Its `architecture` job runs dependency-cruiser (`server/.dependency-cruiser.cjs`
 to enforce the onion layering; known legacy violations are baselined in
 `server/.dependency-cruiser-known-violations.json`.
 
+**Export to CI suites** (all under `server/test/`; the runner's logic is tested from the server because `agent-runner/` has no test runner of its own):
+
+| Suite | Lane | Covers |
+|---|---|---|
+| `ci-domain.test.ts`, `github-ci.test.ts` | server-unit | file bundle, workflow template, artifact zip parsing, shared-contract parity; GitHub client calls against a `fetch` stub |
+| `ci-runner.test.ts` | server-unit | imports `agent-runner/src/run.ts`: diff exclusion, exit codes, posting fallbacks, prompt injection through the PR title |
+| `ci-runner-bundle.test.ts` | server-unit | builds the bundle with `build.mjs --outfile <tmp>`, runs it against local HTTP stubs, checks that the OpenRouter key and the GitHub token are not in the bundle, the artifact or stdout/stderr |
+| `ci.it.test.ts` | server-integration | preview, export (PR and zip), refresh and list on a real Postgres; uses a stub runner file (`ciRunnerPath`), not the built bundle |
+
+The `server-unit` lane installs `agent-runner` (`npm ci`) in both the `typecheck` job (which also runs `npm run typecheck` and `npm run build` there) and the `unit` job, because these tests import its source. `e2e-web` builds the bundle before it starts the API.
+
 **server-integration** — the `*.it.test.ts` files. Each starts a real Postgres
 (pgvector) via testcontainers, builds the Fastify app, migrates + seeds, and
 drives routes end-to-end: reviews + run lifecycle (incl. grounding), agents CRUD,
@@ -66,7 +77,7 @@ of `@devdigest/shared`) and the workflow file. See [`mcp/README.md`](mcp/README.
 
 **e2e web** — see `e2e/README.md`. Deterministic agent-browser flows over the
 main journeys (boot → PR list → PR detail; agents) against a real seeded stack.
-No `chat`, no model key. `./scripts/e2e.sh` also isolates secrets: an empty
+No `chat`, no model key. Flow `11-export-to-ci` walks the Export Wizard to the zip path (the stack has no GitHub token) and checks the installation on the CI tab and the empty `/ci-runs` page; it is a documented exception that writes one installation to the hermetic DB. `./scripts/e2e.sh` also isolates secrets: an empty
 temp `DEVDIGEST_SECRETS_PATH` file and empty provider and GitHub keys, so no
 real key can reach a flow.
 
