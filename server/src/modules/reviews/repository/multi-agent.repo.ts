@@ -86,6 +86,30 @@ export async function recentMultiAgentRuns(
   return rows.map((r) => ({ id: r.id, prId: r.prId, ranAt: r.ranAt, headSha: r.headSha }));
 }
 
+/** The newest multi-agent runs across a repo's PRs (workspace-scoped), newest first. */
+export async function recentRepoMultiAgentRuns(
+  db: DbOrTx,
+  workspaceId: string,
+  repoId: string,
+  limit: number,
+): Promise<(MultiAgentRunHead & { prNumber: number; prTitle: string })[]> {
+  const rows = await db
+    .select({ run: t.multiAgentRuns, prNumber: t.pullRequests.number, prTitle: t.pullRequests.title })
+    .from(t.multiAgentRuns)
+    .innerJoin(t.pullRequests, eq(t.pullRequests.id, t.multiAgentRuns.prId))
+    .where(and(eq(t.multiAgentRuns.workspaceId, workspaceId), eq(t.pullRequests.repoId, repoId)))
+    .orderBy(desc(t.multiAgentRuns.ranAt))
+    .limit(limit);
+  return rows.map(({ run: r, prNumber, prTitle }) => ({
+    id: r.id,
+    prId: r.prId,
+    ranAt: r.ranAt,
+    headSha: r.headSha,
+    prNumber,
+    prTitle,
+  }));
+}
+
 /** Runs of the given multi-agent runs, in launch order. */
 export async function membersOf(db: DbOrTx, multiAgentRunIds: string[]): Promise<MultiAgentMember[]> {
   if (multiAgentRunIds.length === 0) return [];

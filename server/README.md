@@ -387,7 +387,8 @@ disabled agents may be named explicitly.
   launched), totals, `stale` (PR head moved) and the disagreement groups. Groups come from
   `groupFindings` in reviewer-core — the same match rule as model consensus — computed on
   read in `domain/multi-agent.ts`; none while running or with fewer than two stored reviews.
-  `GET /pulls/:id/multi-agent-runs` lists the last 5; deleting the last run of a set deletes
+  `GET /pulls/:id/multi-agent-runs` lists the last 5 of a PR, `GET /repos/:id/multi-agent-runs`
+  the last 10 of a repo (with `pr_number` / `pr_title`); deleting the last run of a set deletes
   the set (row locked `FOR UPDATE`).
 - **Estimates.** `GET /agents/run-estimates`: per agent, the median duration and cost of its
   10 newest `done` runs with its current provider and model; `null` without history.

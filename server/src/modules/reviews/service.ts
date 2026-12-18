@@ -26,7 +26,7 @@ import {
   summarizeColumns,
   toColumnStatus,
 } from './domain/multi-agent.js';
-import { MULTI_AGENT_HISTORY_LIMIT } from './constants.js';
+import { MULTI_AGENT_HISTORY_LIMIT, REPO_MULTI_AGENT_HISTORY_LIMIT } from './constants.js';
 
 // Re-export DTO types + converters for backward-compatible imports from
 // './service.js' (these previously lived here; logic now in ./helpers.ts).
@@ -332,6 +332,17 @@ export class ReviewService {
     const pull = await this.repo.getPull(workspaceId, prId);
     if (!pull) throw new NotFoundError('Pull request not found');
     const heads = await this.repo.recentMultiAgentRuns(workspaceId, prId, MULTI_AGENT_HISTORY_LIMIT);
+    return this.summarizeMultiAgentRuns(heads);
+  }
+
+  /** The newest multi-agent runs across a repo's PRs (up to 10), newest first, with their PR. */
+  async listRepoMultiAgentRuns(workspaceId: string, repoId: string): Promise<MultiAgentRunSummary[]> {
+    const heads = await this.repo.recentRepoMultiAgentRuns(workspaceId, repoId, REPO_MULTI_AGENT_HISTORY_LIMIT);
+    const summaries = await this.summarizeMultiAgentRuns(heads);
+    return summaries.map((s, i) => ({ ...s, pr_number: heads[i]!.prNumber, pr_title: heads[i]!.prTitle }));
+  }
+
+  private async summarizeMultiAgentRuns(heads: { id: string; ranAt: Date }[]): Promise<MultiAgentRunSummary[]> {
     const members = await this.repo.multiAgentMembers(heads.map((h) => h.id));
     return heads.map((h) => {
       const own = members.filter((m) => m.multiAgentRunId === h.id);

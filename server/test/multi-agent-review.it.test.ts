@@ -454,6 +454,11 @@ d('Multi-Agent Review server (Testcontainers pg)', () => {
     // each entry names its agents
     expect(history[0].agent_names).toEqual(['Alpha', 'Beta']);
 
+    const repoHistory = (await app.inject({ method: 'GET', url: `/repos/${pr.repoId}/multi-agent-runs` })).json();
+    // the repo-wide list holds only this repo's runs (other tests use other repos), newest first, each with its PR
+    expect(repoHistory.map((h: { id: string }) => h.id)).toEqual([...ids].reverse());
+    expect(repoHistory[0]).toMatchObject({ pr_number: 482, pr_title: 'Add rate limiting', agent_names: ['Alpha', 'Beta'] });
+
     const missing = randomUUID();
     const r1 = await app.inject({ method: 'GET', url: `/multi-agent-runs/${missing}` });
     const r2 = await app.inject({ method: 'GET', url: `/pulls/${missing}/multi-agent-runs` });
