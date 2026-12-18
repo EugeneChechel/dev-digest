@@ -41,7 +41,9 @@ Exported from `src/index.ts`: `assemblePrompt` / `wrapUntrusted` (prompt),
 / `parseWithRepair` / `StructuredOutputError` / `isStructuredOutputError`
 (structured output), `INJECTION_GUARD` (prompt), `parseUnifiedDiff` (raw `git diff`
 → `UnifiedDiff`; the server's `adapters/git/diff-parser.ts` re-exports it),
-`mergeModelFindings` / `MergedFinding` (multi-model consensus), plus the `run`
+`mergeModelFindings` / `MergedFinding` (multi-model consensus), `groupFindings` /
+`FindingGroup` (the same match rule, returning every member of each group with its
+source — used by the server's multi-agent disagreements), plus the `run`
 entrypoint and `reduce`.
 
 `StructuredOutputError` is thrown when the model answered but its output never

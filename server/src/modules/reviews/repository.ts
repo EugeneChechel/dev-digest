@@ -214,7 +214,7 @@ export class ReviewRepository {
     runId: string,
     values: {
       status: 'done' | 'failed' | 'cancelled';
-      durationMs: number;
+      durationMs: number | null;
       tokensIn: number;
       tokensOut: number;
       costUsd?: number | null;

@@ -75,6 +75,7 @@ export function useDeleteRun(prId: string | null | undefined) {
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["pr-runs", prId] });
       qc.invalidateQueries({ queryKey: ["reviews", prId] });
+      qc.invalidateQueries({ queryKey: multiAgentKeys.all });
       if (prId) qc.invalidateQueries({ queryKey: smartDiffKeys.pull(prId) });
     },
   });
@@ -94,6 +95,7 @@ export function useDeleteReview(prId: string | null | undefined) {
     mutationFn: (reviewId: string) => api.del<{ ok: boolean }>(`/reviews/${reviewId}`),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["reviews", prId] });
+      qc.invalidateQueries({ queryKey: multiAgentKeys.all });
       if (prId) qc.invalidateQueries({ queryKey: smartDiffKeys.pull(prId) });
     },
   });

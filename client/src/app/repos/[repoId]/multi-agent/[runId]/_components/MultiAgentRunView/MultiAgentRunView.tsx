@@ -72,7 +72,8 @@ export function MultiAgentRunView({ repoId, runId }: { repoId: string; runId: st
     );
   }
 
-  if (query.isError || !run) {
+  // Keep the last data on screen when a refresh fails; the error state is for "no data yet".
+  if (!run) {
     const notFound = query.error instanceof ApiError && query.error.status === 404;
     return (
       <AppShell crumb={crumb}>

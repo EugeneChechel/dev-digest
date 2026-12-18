@@ -12,7 +12,7 @@ import type { RunEvent, RunEventKind } from '@devdigest/shared';
  */
 
 /** Wall-clock time-of-day (HH:MM:SS, local) stamped on each log line. */
-function clockTime(): string {
+export function clockTime(): string {
   return new Date().toTimeString().slice(0, 8);
 }
 

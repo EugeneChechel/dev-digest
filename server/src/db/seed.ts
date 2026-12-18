@@ -377,99 +377,102 @@ async function seedMultiAgentRun(
     .limit(1);
   const base = (oldest?.createdAt ?? new Date()).getTime() - 60 * 60 * 1000;
 
-  const agentRows = await db.select().from(t.agents).where(eq(t.agents.workspaceId, workspaceId));
-  const [multi] = await db
-    .insert(t.multiAgentRuns)
-    .values({ workspaceId, prId: pr.id, headSha: pr.headSha, ranAt: new Date(base) })
-    .returning({ id: t.multiAgentRuns.id });
+  // One transaction: an interrupted seed must not leave a half-written run behind.
+  await db.transaction(async (tx) => {
+    const agentRows = await tx.select().from(t.agents).where(eq(t.agents.workspaceId, workspaceId));
+    const [multi] = await tx
+      .insert(t.multiAgentRuns)
+      .values({ workspaceId, prId: pr.id, headSha: pr.headSha, ranAt: new Date(base) })
+      .returning({ id: t.multiAgentRuns.id });
 
-  for (const [position, seedRun] of MULTI_AGENT_SEED.entries()) {
-    const at = new Date(base + position * 1000);
-    const agent = agentRows.find((a) => a.name === seedRun.agentName);
-    const [run] = await db
-      .insert(t.agentRuns)
-      .values({
-        workspaceId,
-        agentId: agent?.id ?? null,
-        prId: pr.id,
-        ranAt: at,
-        provider: DEFAULT_PROVIDER,
-        model: 'seed',
-        durationMs: seedRun.durationMs,
-        tokensIn: seedRun.tokensIn,
-        tokensOut: seedRun.tokensOut,
-        costUsd: seedRun.costUsd,
-        status: 'done',
-        findingsCount: seedRun.findings.length,
-        grounding: `${seedRun.findings.length}/${seedRun.findings.length} passed`,
-        score: seedRun.score,
-        blockers: seedRun.findings.filter((f) => f.severity === 'CRITICAL').length,
-        multiAgentRunId: multi!.id,
-        agentName: seedRun.agentName,
-        position,
-      })
-      .returning({ id: t.agentRuns.id });
+    for (const [position, seedRun] of MULTI_AGENT_SEED.entries()) {
+      const at = new Date(base + position * 1000);
+      const agent = agentRows.find((a) => a.name === seedRun.agentName);
+      const [run] = await tx
+        .insert(t.agentRuns)
+        .values({
+          workspaceId,
+          agentId: agent?.id ?? null,
+          prId: pr.id,
+          ranAt: at,
+          provider: DEFAULT_PROVIDER,
+          model: 'seed',
+          durationMs: seedRun.durationMs,
+          tokensIn: seedRun.tokensIn,
+          tokensOut: seedRun.tokensOut,
+          costUsd: seedRun.costUsd,
+          status: 'done',
+          findingsCount: seedRun.findings.length,
+          grounding: `${seedRun.findings.length}/${seedRun.findings.length} passed`,
+          score: seedRun.score,
+          blockers: seedRun.findings.filter((f) => f.severity === 'CRITICAL').length,
+          multiAgentRunId: multi!.id,
+          agentName: seedRun.agentName,
+          position,
+        })
+        .returning({ id: t.agentRuns.id });
 
-    const [review] = await db
-      .insert(t.reviews)
-      .values({
-        workspaceId,
-        prId: pr.id,
-        agentId: agent?.id ?? null,
-        runId: run!.id,
-        kind: 'review',
-        verdict: seedRun.verdict,
-        summary: seedRun.summary,
-        score: seedRun.score,
-        model: 'seed',
-        createdAt: at,
-      })
-      .returning({ id: t.reviews.id });
-    await db.insert(t.findings).values(
-      seedRun.findings.map((f) => ({
-        reviewId: review!.id,
-        file: f.file,
-        startLine: f.startLine,
-        endLine: f.endLine,
-        severity: f.severity,
-        category: f.category,
-        title: f.title,
-        rationale: f.rationale,
-        suggestion: f.suggestion,
-        confidence: f.confidence,
-      })),
-    );
+      const [review] = await tx
+        .insert(t.reviews)
+        .values({
+          workspaceId,
+          prId: pr.id,
+          agentId: agent?.id ?? null,
+          runId: run!.id,
+          kind: 'review',
+          verdict: seedRun.verdict,
+          summary: seedRun.summary,
+          score: seedRun.score,
+          model: 'seed',
+          createdAt: at,
+        })
+        .returning({ id: t.reviews.id });
+      await tx.insert(t.findings).values(
+        seedRun.findings.map((f) => ({
+          reviewId: review!.id,
+          file: f.file,
+          startLine: f.startLine,
+          endLine: f.endLine,
+          severity: f.severity,
+          category: f.category,
+          title: f.title,
+          rationale: f.rationale,
+          suggestion: f.suggestion,
+          confidence: f.confidence,
+        })),
+      );
 
-    const trace: RunTrace = {
-      config: {
-        agent: seedRun.agentName,
-        version: '1',
-        provider: DEFAULT_PROVIDER,
-        model: 'seed',
-        pr: pr.number,
-        source: 'local',
-      },
-      stats: {
-        duration_ms: seedRun.durationMs,
-        tokens_in: seedRun.tokensIn,
-        tokens_out: seedRun.tokensOut,
-        cost_usd: seedRun.costUsd,
-        findings: seedRun.findings.length,
-        grounding: `${seedRun.findings.length}/${seedRun.findings.length} passed`,
-      },
-      prompt_assembly: { system: '', skills: null, memory: null, specs: null, user: '' },
-      tool_calls: [],
-      raw_output: '',
-      memory_pulled: [],
-      specs_read: [],
-      log: [
-        { t: '00:00:00', kind: 'info', msg: `Starting review with agent "${seedRun.agentName}"` },
-        { t: '00:00:01', kind: 'tool', msg: 'Loading PR diff' },
-        { t: '00:00:08', kind: 'result', msg: `Persisted review with ${seedRun.findings.length} finding(s)` },
-      ],
-    };
-    await db.insert(t.runTraces).values({ runId: run!.id, trace });
-  }
+      const trace: RunTrace = {
+        config: {
+          agent: seedRun.agentName,
+          version: '1',
+          provider: DEFAULT_PROVIDER,
+          model: 'seed',
+          pr: pr.number,
+          source: 'local',
+        },
+        stats: {
+          duration_ms: seedRun.durationMs,
+          tokens_in: seedRun.tokensIn,
+          tokens_out: seedRun.tokensOut,
+          cost_usd: seedRun.costUsd,
+          findings: seedRun.findings.length,
+          grounding: `${seedRun.findings.length}/${seedRun.findings.length} passed`,
+        },
+        prompt_assembly: { system: '', skills: null, memory: null, specs: null, user: '' },
+        tool_calls: [],
+        raw_output: '',
+        memory_pulled: [],
+        specs_read: [],
+        log: [
+          { t: '00:00:00', kind: 'info', msg: `Starting review with agent "${seedRun.agentName}"` },
+          { t: '00:00:01', kind: 'tool', msg: 'Loading PR diff' },
+          { t: '00:00:08', kind: 'result', msg: `Persisted review with ${seedRun.findings.length} finding(s)` },
+        ],
+      };
+      await tx.insert(t.runTraces).values({ runId: run!.id, trace });
+    }
+  });
 }
 
 /**

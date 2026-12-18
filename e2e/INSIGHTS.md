@@ -20,6 +20,7 @@ Never edit or delete entries in a session; supersede with a new dated entry. Pru
 
 ## Recurring Errors & Fixes
 - **Flows 02/04/05 fail against a normal dev DB** → they follow the redirect to the *first* repo and assume only the seeded one exists → use `./scripts/e2e.sh` (hermetic stack).
+- **2026-12-17 · Flows fail at random when two worktrees run e2e at once** → `e2e.sh` defaults to one container name (`devdigest-e2e-postgres`), fixed ports 3100/3101/5433, and agent-browser's shared `default` session; a second run replaces the DB, kills the other's listeners and drives the same browser → give each run `E2E_PG_CONTAINER`, `E2E_PG_PORT`, `E2E_API_PORT`, `E2E_WEB_PORT` and `AGENT_BROWSER_SESSION` of its own.
 
 ## Session Notes
 

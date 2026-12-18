@@ -1,5 +1,5 @@
 # Development Plan: Multi-Agent Review (M7)
-Статус: implemented · Дата: 2026-12-16 · Модулі: reviewer-core, server, client, обидві копії `@devdigest/shared` (mcp лише перевіряється) · Spec: `specs/server/M7-multi-agent-review.md` (SPEC-23, approved), `specs/client/M7-multi-agent-review.md` (SPEC-24, approved) · Режим: multi-agent
+Статус: verified · Дата: 2026-12-16 · Модулі: reviewer-core, server, client, обидві копії `@devdigest/shared` (mcp лише перевіряється) · Spec: `specs/server/M7-multi-agent-review.md` (SPEC-23, approved), `specs/client/M7-multi-agent-review.md` (SPEC-24, approved) · Режим: multi-agent
 
 Шлях збереження: `docs/plans/2026-12-16-multi-agent-review.md`. Блокуючих питань немає. `S23` = SPEC-23, `S24` = SPEC-24. Під час планування код лише читався: тести, typecheck і build не запускалися.
 
@@ -9,6 +9,7 @@
 - `/code-review low` — одразу після частини 1, лише для сервера. Далі `test-writer`, потім `architecture-reviewer` ∥ `plan-verifier` (Sonnet, final).
 - Новий флоу `e2e/flows/11` не пишемо: наявні флоу й ручний прохід головної сесії на окремій тестовій БД.
 - Агенти отримують вирізку `scripts/plan-slice.mjs`, а `plan-verifier` — таблицю `scripts/ac-coverage.mjs`.
+- **Підсумок (2026-12-17):** architecture-reviewer PASS; plan-verifier final — блокували лише S24 AC-69 і AC-74, обидва виправлено й перевірено в браузері. Виправлено MAN-2, PV-1…PV-4, ARCH-1, CR-4, CR-5; прийнято як є CR-1, CR-2, CR-3, MAN-1. Усі перевірки й 10/10 e2e зелені. Міграцію 0018 на dev-БД застосовує користувач (таблиця `multi_agent_runs` має бути порожня).
 
 ## 1. Мета і Definition of Done
 - Мета: один запит запускає вибраний набір агентів паралельно й зберігає їх як multi-agent run. Клієнт показує колонки, вкладки, розбіжності та наявний сайдбар Run Trace для кожного агента.

@@ -189,7 +189,7 @@ describe("MultiAgentRunView — URL state", () => {
     // the sidebar of the named run is open
     expect(await screen.findByText("Agent run · Done Agent")).toBeInTheDocument();
     // the Tabs view is active with the named agent selected
-    expect(screen.getByRole("button", { name: "tabs" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("button", { name: "Tabs + detail" })).toHaveAttribute("aria-pressed", "true");
     expect(screen.getByRole("button", { name: /^Done Agent/ })).toHaveAttribute("aria-pressed", "true");
   });
 
@@ -198,11 +198,11 @@ describe("MultiAgentRunView — URL state", () => {
     await screen.findByRole("region", { name: "Runner" });
 
     // unknown view → Columns
-    expect(screen.getByRole("button", { name: "columns" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("button", { name: "Columns" })).toHaveAttribute("aria-pressed", "true");
     // unknown trace → no sidebar
     expect(screen.queryByText(/^Agent run ·/)).not.toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole("button", { name: "tabs" }));
+    fireEvent.click(screen.getByRole("button", { name: "Tabs + detail" }));
     // unknown agent in Tabs → the first agent is selected
     expect(await screen.findByRole("button", { name: /^View trace Runner/ })).toBeInTheDocument();
   });

@@ -24,7 +24,7 @@ interface Props {
 
 export function ColumnsView({ columns, ranAt, now, cancelling, onOpenTrace, onCancel }: Props) {
   return (
-    <div className="overflow-x-auto px-7 pb-6 pt-5">
+    <div className="relative overflow-x-auto px-7 pb-6 pt-5">
       <div className="grid auto-cols-[minmax(220px,1fr)] grid-flow-col gap-3">
         {columns.map((c) => (
           <ColumnCard

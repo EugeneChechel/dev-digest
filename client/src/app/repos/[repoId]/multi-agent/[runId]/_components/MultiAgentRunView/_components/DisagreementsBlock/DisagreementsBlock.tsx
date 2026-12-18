@@ -95,7 +95,7 @@ function Group({
           <span className="ml-1.5 truncate text-[13px] font-semibold">{g.title}</span>
         </HoverHint>
       </div>
-      <div className="overflow-x-auto">
+      <div className="relative overflow-x-auto">
         <div className="grid auto-cols-[minmax(220px,1fr)] grid-flow-col gap-px bg-border">
           {g.takes.map((take) => (
             <Take key={take.run_id} take={take} columns={columns} onOpenTake={onOpenTake} />
@@ -128,7 +128,9 @@ function Take({
 
   const body = (
     <>
-      <div className="mb-1 truncate text-[11.5px] font-semibold text-text-secondary">{take.persona}</div>
+      <HoverHint text={take.persona} focusable className="flex w-full min-w-0">
+        <div className="mb-1 truncate text-[11.5px] font-semibold text-text-secondary">{take.persona}</div>
+      </HoverHint>
       <div className="mb-1 flex items-center gap-1.5">
         {/* fua-allow: FUA-S2 severity colour is looked up at runtime */}
         <span className="size-[7px] shrink-0 rounded-full bg-text-muted" style={sev ? { background: sev.c } : undefined} />

@@ -42,7 +42,7 @@ export function TabsView({
 
   return (
     <div className="pb-6">
-      <div role="group" aria-label={t("page.agentTabs")} className="flex gap-0.5 overflow-x-auto border-b border-border px-7">
+      <div role="group" aria-label={t("page.agentTabs")} className="relative flex gap-0.5 overflow-x-auto border-b border-border px-7">
         {columns.map((col) => {
           const on = col.run_id === c.run_id;
           return (
@@ -55,7 +55,9 @@ export function TabsView({
                 on ? "border-accent font-semibold text-text-primary" : "border-transparent font-medium text-text-secondary"
               }`}
             >
-              <span className="max-w-[160px] truncate">{col.agent_name}</span>
+              <HoverHint text={col.agent_name} focusable>
+                <span className="max-w-[160px] truncate">{col.agent_name}</span>
+              </HoverHint>
               <span className="tnum text-[11px] font-bold">
                 {col.score != null ? col.score : t(`page.status.${col.status}`)}
               </span>

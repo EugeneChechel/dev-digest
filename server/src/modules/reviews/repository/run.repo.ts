@@ -201,7 +201,8 @@ export async function completeAgentRun(
   runId: string,
   values: {
     status: 'done' | 'failed' | 'cancelled';
-    durationMs: number;
+    /** Null = unknown (the run failed before an agent started). */
+    durationMs: number | null;
     tokensIn: number;
     tokensOut: number;
     /** Total USD; null = unknown (failed/cancelled run, unpriced model). */

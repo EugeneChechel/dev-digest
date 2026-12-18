@@ -96,10 +96,10 @@ diff" (`OffPatchFindings`). The shared **Show/Hide comments** button toggles
 finding cards together with GitHub comments; dots, stripes and labels stay visible.
 
 **Render-slot design.** `src/components/diff-viewer` knows nothing about the PR
-route's `FindingCard`. `DiffViewer` takes an optional `findings: DiffFindingApi`
+shared `FindingCard` (`src/components/finding-card`). `DiffViewer` takes an optional `findings: DiffFindingApi`
 (`diff-viewer/findings.ts`), next to `commenting`. It carries the findings, the
 `show` flag and a `renderFinding(finding)` slot. `DiffTab` fills the slot with the
-route's `FindingCard` and `useFindingAction()`, so accept and dismiss work in
+shared `FindingCard` and `useFindingAction()`, so accept and dismiss work in
 place. Without `findings`, the viewer renders as before.
 
 **Refetching.** `useSmartDiff` uses `staleTime: 0`. Finding actions, deleting a
@@ -173,12 +173,31 @@ Every call goes through `src/lib/hooks/eval.ts`; constants and formatters are in
 (the runtime constants mirror the server, because `client/` imports only types from `@devdigest/shared`).
 Specs: [client](../specs/client/M6-eval-pipeline.md), [server](../specs/server/M6-eval-pipeline.md).
 
-- **Finding card** (`FindingCard/_components/EvalCaseAction`). Every finding without a case shows **Turn into eval case**. A decided finding opens the modal directly (accepted → `must_find`, dismissed → `must_not_flag`); an undecided one first asks which expectation the case keeps and records it as Accept or Dismiss (`useFindingAction`), then opens the modal. A finding with `eval_case_id` shows **In eval set**, a link to `/agents/:id?tab=evals`. The agent of the case is read lazily with `GET /eval-cases/:id` (`useEvalCase`).
+- **Finding card** (`src/components/finding-card/_components/EvalCaseAction`). Every finding without a case shows **Turn into eval case**. A decided finding opens the modal directly (accepted → `must_find`, dismissed → `must_not_flag`); an undecided one first asks which expectation the case keeps and records it as Accept or Dismiss (`useFindingAction`), then opens the modal. A finding with `eval_case_id` shows **In eval set**, a link to `/agents/:id?tab=evals`. The agent of the case is read lazily with `GET /eval-cases/:id` (`useEvalCase`).
 - **Eval case modal** (`src/components/eval-case-modal/`). In `draft` mode it loads `GET /findings/:id/eval-case-draft` (`useEvalDraft`) with a scope toggle (`file` or `pr`), an agent picker and a confirmation box for `must_not_flag`. Save sends `head_sha` and `input_sha256` from the draft. On 409 `eval_case_head_changed` it offers **Reload draft**. In `edit` mode it changes name, notes and expectations; the input stays frozen. In `manual` mode (Case Editor, **New eval case** in the Evals tab) the user pastes a unified diff, a PR title and expectations; Save posts `POST /agents/:id/eval-cases/manual` (`useCreateManualEvalCase`). Known server error codes have their own messages in `messages/en/eval.json` (`KNOWN_ERROR_CODES` in `constants.ts`).
 - **Evals tab** (`/agents/:id?tab=evals`, `AgentEditor/_components/EvalsTab/`). Run controls, metric cards with deltas against the previous `done` run, a metric trend (`EvalTrendChart`: recall, precision and citation pass rate per `done` run, tooltip with model, prompt version, eval set version, cost and cases; a warning and dashed markers when runs use different eval sets), the case list (edit, delete, **New eval case**), a stale banner, and run history with a **Compare** modal (`CompareModal`, two finished runs selected). **Run** starts `POST /agents/:id/eval-runs`; a 409 `eval_run_active` follows the run already going. `useEvalRun` polls `GET /eval-runs/:id` every 2 s (`EVAL_POLL_MS`) while the run is `queued` or `running`; `useEvalRunSync` then refreshes the cases, the history and the dashboard.
 - **Eval Dashboard** (`/eval`, `src/app/eval/_components/EvalDashboardView/`). One row per enabled agent (or any agent with evals) with its latest run, a Stale badge, and the recent runs. **Run all agents** (`useStartAllEvalRuns`) starts one run per agent with cases and no run in progress, one request after another. Nav item **Eval Dashboard** (`src/vendor/ui/nav.ts`).
 
 `use-focus-trap.ts` was moved to `src/lib/` and is shared by the eval case modal, the Compare modal and `CreateSkillModal`.
+
+## Multi-Agent Review
+
+- **Starting.** `src/components/agent-picker/` is the one agent choice, used by the PR page's
+  **Run Review** popover and the **Configure run** page (`/repos/[repoId]/multi-agent?pr=N`,
+  nav item *Multi-Agent Review*). Enabled agents are ticked by default (first 10); each row
+  shows its estimate (`useRunEstimates`) and the footer the parallel total. Two or more agents
+  open the result page; one agent opens the PR's Agent runs tab.
+- **Result page** (`/repos/[repoId]/multi-agent/[runId]`, `MultiAgentRunView/`): **Columns**
+  (one per agent, scrolling inside its own block past 5) or **Tabs + detail** with the full
+  `FindingCard`, plus **Where agents disagree** under both. View, agent tab and open trace
+  live in the URL (`view`, `agent`, `trace`). The run polls every 4 s while running; Cancel and
+  Cancel all call `POST /runs/:id/cancel`.
+- **Logs.** *View trace* opens `src/components/run-trace-drawer/` — the same sidebar as the PR
+  page (configuration, stats, prompt assembly, tool calls, raw output, Live log). A running run
+  opens on Live log; the stored trace is retried every 4 s (max 15) while it is not written.
+- `src/components/finding-card/` and `run-trace-drawer/` moved out of the PR route so both
+  pages share them; `src/components/hover-hint/` gives cut-off text its full value on hover
+  and focus.
 
 ## Testing
 

@@ -123,8 +123,8 @@
     "selectPr": "Select PR",
     "prItem": "#{number} · {title}",
     "view": {
-      "columns": "columns",
-      "tabs": "tabs"
+      "columns": "Columns",
+      "tabs": "Tabs + detail"
     },
     "runAll": "Run all agents",
     "running": "Running…",

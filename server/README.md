@@ -362,6 +362,36 @@ flowchart LR
 
 Diagram checked by hand against the Mermaid syntax, not rendered.
 
+## Multi-agent review
+
+`POST /pulls/:id/review` takes `agentId`, `all: true` or `agentIds` (1–10 distinct uuids, in
+launch order). Two or more targets create a `multi_agent_runs` row (with the PR head SHA) and
+all `agent_runs` in **one transaction**; the response carries `multi_agent_run_id` (null for a
+single agent). Every target must exist in the workspace (404 otherwise, nothing written);
+disabled agents may be named explicitly.
+
+- **Execution.** `ReviewRunExecutor` loads the diff and the intent once, then runs the agents
+  through `p-queue` with `MAX_PARALLEL_REVIEWS = 10`. A failing agent fails only its own run;
+  a diff failure fails every run that is still `running`.
+- **Finishing a run.** One `uow.run`: `completeAgentRun(done)` with `WHERE status = 'running'`
+  first (false → `RunCancelledError`, rollback), then review, findings, trace, `markReviewed`.
+  The live log announces the persisted review and `runBus.complete` fires only after commit.
+  Failed and cancelled runs save their trace before their status, so every settled run has one.
+- **Cancel.** `RunBus` keeps the cancelled flag after `complete()`; `cancelRun` only flips a
+  `running` row. Checks run before the agent starts, between engine steps and after the model
+  returns; schema retries inside one model call are not interrupted.
+- **Reading.** `GET /multi-agent-runs/:id` returns columns in launch order (name and model as
+  launched), totals, `stale` (PR head moved) and the disagreement groups. Groups come from
+  `groupFindings` in reviewer-core — the same match rule as model consensus — computed on
+  read in `domain/multi-agent.ts`; none while running or with fewer than two stored reviews.
+  `GET /pulls/:id/multi-agent-runs` lists the last 5; deleting the last run of a set deletes
+  the set (row locked `FOR UPDATE`).
+- **Estimates.** `GET /agents/run-estimates`: per agent, the median duration and cost of its
+  10 newest `done` runs with its current provider and model; `null` without history.
+
+Migration `0018` adds `agent_runs.multi_agent_run_id / agent_name / position` and
+`multi_agent_runs.head_sha` (`NOT NULL`: the table must be empty when it is applied).
+
 ## Environment
 
 `server/.env` (copied from `.env.example`):

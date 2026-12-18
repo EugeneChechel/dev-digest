@@ -5,11 +5,13 @@ import type {
   Provider,
   Review,
   RunIntentCall,
+  RunLogLine,
   RunTrace,
   UnifiedDiff,
 } from '@devdigest/shared';
 import { reviewPullRequest, countBlockers } from '@devdigest/reviewer-core';
 import { RunLogger } from '../../platform/run-logger.js';
+import { clockTime } from '../../platform/sse.js';
 import * as schema from '../../db/schema.js';
 import type { AgentRow } from '../../db/rows.js';
 import type { ReviewRepository, FindingRow, PullRow, ReviewRow } from './repository.js';
@@ -20,6 +22,9 @@ import { loadDiff } from './diff-loader.js';
 import { renderSkills, type RenderedSkills } from '../_shared/skills-prompt.js';
 
 /** Thrown by a run when the user cancels it mid-flight (between map files). */
+const RUN_COMPLETE_MSG = 'Run complete; trace persisted';
+const persistedMsg = (reviewId: string, count: number) => `Persisted review ${reviewId} with ${count} finding(s)`;
+
 export class RunCancelledError extends Error {
   constructor() {
     super('Run cancelled');
@@ -104,7 +109,8 @@ export class ReviewRunExecutor {
         await this.repo
           .completeAgentRun(runId, {
             status: cancelled ? 'cancelled' : 'failed',
-            durationMs: 0,
+            // Failed before any agent started: the duration is unknown, not zero.
+            durationMs: null,
             tokensIn: 0,
             tokensOut: 0,
             costUsd: null,
@@ -358,8 +364,12 @@ export class ReviewRunExecutor {
           tx,
         );
         const findingRows = await this.repo.insertFindings(review.id, keptFindings, tx);
-        runLog.result(`Persisted review ${review.id} with ${findingRows.length} finding(s)`);
-        runLog.info('Run complete; trace persisted');
+        // The closing lines go into the stored log now, but are published to the live log only
+        // after the commit: a rolled-back run must not announce a persisted review.
+        const closing: RunLogLine[] = [
+          { t: clockTime(), kind: 'result', msg: persistedMsg(review.id, findingRows.length) },
+          { t: clockTime(), kind: 'info', msg: RUN_COMPLETE_MSG },
+        ];
 
         const trace: RunTrace = {
           config: {
@@ -407,7 +417,7 @@ export class ReviewRunExecutor {
           specs_read: [],
           // Persisted log = the run's FULL event buffer (incl. shared pre-work:
           // diff load + intent), not just events recorded inside this method.
-          log: runLog.logFor(runId),
+          log: [...runLog.logFor(runId), ...closing],
         };
         await this.repo.saveRunTrace(runId, trace, tx);
 
@@ -416,6 +426,8 @@ export class ReviewRunExecutor {
         await this.repo.markReviewed(pull.id, pull.headSha, tx);
         return { review, findingRows };
       });
+      runLog.result(persistedMsg(review.id, findingRows.length));
+      runLog.info(RUN_COMPLETE_MSG);
       this.container.runBus.complete(runId);
 
       return { review, findings: findingRows, grounding, raw: outcome.review };
