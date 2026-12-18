@@ -251,6 +251,16 @@ describe('parseArtifact (untrusted zip)', () => {
       reason: 'Result artifact does not match the result format.',
     });
   });
+
+  it('AC-23 rejects a PR number Postgres cannot store and an error text with a NUL (CR-2)', () => {
+    for (const bad of [
+      { pr_number: 3_000_000_000, results: [entry] },
+      { pr_number: 1, results: [{ ...entry, status: 'failed', error: 'a\u0000b' }] },
+    ]) {
+      // both would abort the insert, so the artifact is invalid
+      expect(parseArtifact(zip({ [RESULT_FILE]: JSON.stringify(bad) }))).toMatchObject({ ok: false });
+    }
+  });
 });
 
 describe('shared contract parity (NFR-4)', () => {

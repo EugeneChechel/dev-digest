@@ -22,22 +22,3 @@ export const CI_WORKFLOW_MAX_LENGTH = 102_400;
 
 /** Provider the CI runner supports. */
 export const CI_PROVIDER = "openrouter";
-
-const GITHUB_PREFIX = "https://github.com/";
-
-/** True only for https://github.com/ URLs — the only links we render from CI data. */
-export function isGithubUrl(url: string | null | undefined): url is string {
-  return typeof url === "string" && url.startsWith(GITHUB_PREFIX);
-}
-
-/** Saves a blob through a temporary link (browser download). */
-export function saveBlob(blob: Blob, name: string): void {
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = name;
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-  URL.revokeObjectURL(url);
-}

@@ -118,6 +118,15 @@ function httpStatus(err: unknown): number | undefined {
   return (err as { status?: number })?.status;
 }
 
+/** An SDK failure as the app's error: a short reason for the user, the raw text as `cause`. */
+function githubError(what: string, err: unknown): ExternalServiceError {
+  const status = httpStatus(err);
+  const reason = status === 404 ? ': not found, or the token has no access' : '';
+  return new ExternalServiceError(status ? `${what}${reason} (HTTP ${status})` : what, {
+    cause: err instanceof Error ? err.message : String(err),
+  });
+}
+
 function mapStatus(state: string, merged: boolean | undefined): PrStatus {
   if (merged) return 'merged';
   if (state === 'closed') return 'closed';
@@ -432,7 +441,8 @@ export class OctokitGitHubClient implements GitHubClient {
               repo: name,
               ref: `heads/${payload.branch}`,
               sha: commit.data.sha,
-              force: true,
+              // Fast-forward only, unless the branch restarts: a commit that landed meanwhile is kept.
+              force: payload.reset === true,
             });
           } else {
             await g.createRef({
@@ -469,10 +479,14 @@ export class OctokitGitHubClient implements GitHubClient {
   }
 
   async defaultBranch(repo: RepoRef): Promise<string> {
-    const res = await withRetry(() =>
-      withTimeout(this.octokit.rest.repos.get({ owner: repo.owner, repo: repo.name }), TIMEOUT),
-    );
-    return res.data.default_branch;
+    try {
+      const res = await withRetry(() =>
+        withTimeout(this.octokit.rest.repos.get({ owner: repo.owner, repo: repo.name }), TIMEOUT),
+      );
+      return res.data.default_branch;
+    } catch (err) {
+      throw githubError('GitHub repository lookup failed', err);
+    }
   }
 
   async listWorkflowRuns(
@@ -497,15 +511,15 @@ export class OctokitGitHubClient implements GitHubClient {
       );
       raw = res.data;
     } catch (err) {
-      if (httpStatus(err) !== 404) throw err;
+      if (httpStatus(err) !== 404) throw githubError('GitHub workflow runs lookup failed', err);
       // 404: the workflow is not on the default branch yet, or the repo is not reachable.
       // Reading the repo tells them apart: it throws when the repo is the problem.
-      await withRetry(() =>
-        withTimeout(this.octokit.rest.repos.get({ owner: repo.owner, repo: repo.name }), TIMEOUT),
-      );
+      await this.defaultBranch(repo);
       return [];
     }
-    return WorkflowRunsResponse.parse(raw).workflow_runs.map((r) => ({
+    const parsed = WorkflowRunsResponse.safeParse(raw);
+    if (!parsed.success) throw new ExternalServiceError('GitHub returned workflow runs in an unexpected shape');
+    return parsed.data.workflow_runs.map((r) => ({
       id: r.id,
       attempt: r.run_attempt ?? 1,
       conclusion: r.conclusion,
@@ -535,7 +549,9 @@ export class OctokitGitHubClient implements GitHubClient {
           TIMEOUT,
         ),
       );
-      const artifact = RunArtifactsResponse.parse(list.data).artifacts[0];
+      const listed = RunArtifactsResponse.safeParse(list.data);
+      if (!listed.success) throw new ExternalServiceError('GitHub returned artifacts in an unexpected shape');
+      const artifact = listed.data.artifacts[0];
       if (!artifact) return { ok: false, reason: 'missing' };
       if (artifact.expired) return { ok: false, reason: 'expired' };
       if (artifact.size_in_bytes > maxBytes) return { ok: false, reason: 'too_large' };
@@ -556,7 +572,8 @@ export class OctokitGitHubClient implements GitHubClient {
       return { ok: true, zip: new Uint8Array(res.data) };
     } catch (err) {
       if (httpStatus(err) === 410) return { ok: false, reason: 'expired' };
-      throw err;
+      if (err instanceof ExternalServiceError) throw err;
+      throw githubError('GitHub artifact download failed', err);
     }
   }
 

@@ -122,7 +122,7 @@ export const CiExportInput = CiPreviewInput.extend({
   /** "open_pr" opens a PR with the files; "files" returns them as a zip. */
   action: z.enum(['open_pr', 'files']),
   /** Edited workflow text (the only editable file), at most 100 KB. */
-  workflow: z.string().max(102_400).optional(),
+  workflow: z.string().max(102_400).refine((s) => s.trim().length > 0, 'The workflow is empty.').optional(),
 });
 export type CiExportInput = z.infer<typeof CiExportInput>;
 /** Caller-facing input type — `.default()` fields stay optional (web hooks). */
@@ -180,7 +180,8 @@ export type CiRefreshResult = z.infer<typeof CiRefreshResult>;
 export const CiAgentResult = z.object({
   agent: z.string().regex(/^[a-z0-9-]{1,100}$/),
   status: CiRunStatus,
-  error: z.string().max(1000).nullable(),
+  // No NUL: Postgres text cannot hold it, and one bad run must not block an import.
+  error: z.string().max(1000).refine((s) => !s.includes('\u0000')).nullable(),
   verdict: Verdict.nullable(),
   findings_count: z.number().int().min(0).max(10_000).nullable(),
   cost_usd: z.number().min(0).max(10_000).nullable(),
@@ -193,7 +194,7 @@ export type CiAgentResult = z.infer<typeof CiAgentResult>;
  * The server treats it as untrusted: any workflow in the repo can upload one.
  */
 export const CiResultArtifact = z.object({
-  pr_number: z.number().int().positive().nullable(),
+  pr_number: z.number().int().positive().max(2_147_483_647).nullable(),
   results: z.array(CiAgentResult).min(1).max(50),
 });
 export type CiResultArtifact = z.infer<typeof CiResultArtifact>;

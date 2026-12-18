@@ -199,4 +199,36 @@ describe("ExportWizard", () => {
     // the chosen repo is still in the summary
     expect(screen.getByText(/will be added to acme\/api/)).toBeInTheDocument();
   });
+
+  it("AC-5 (CR-6) blocks Continue and explains why while the edited workflow is blank", async () => {
+    mockApi({ ...base, [PREVIEW]: { body: previewFixture() } });
+    mount();
+    await toPreview();
+    fireEvent.click(screen.getByRole("button", { name: /devdigest-review\.yml/ }));
+    fireEvent.change(screen.getByRole("textbox"), { target: { value: "  \n" } });
+    // a blank workflow cannot go on to Configure
+    expect(screen.getByRole("alert")).toHaveTextContent("The workflow cannot be empty.");
+    expect(continueBtn()).toBeDisabled();
+  });
+
+  it("AC-9 (CR-9) stays open on Escape while an export runs, so the result is not lost", async () => {
+    mockApi({ ...base, [PREVIEW]: { body: previewFixture() }, [EXPORT]: { body: { installation: {}, pr_url: "https://github.com/acme/api/pull/9" } } });
+    const onClose = vi.fn();
+    renderCi(<ExportWizard agent={agentFixture()} onClose={onClose} />);
+    await toInstall();
+    let release!: () => void;
+    const gate = new Promise<void>((r) => (release = r));
+    const inner = globalThis.fetch;
+    vi.stubGlobal("fetch", (input: RequestInfo | URL, init?: RequestInit) =>
+      String(input).endsWith("/export-ci") && init?.method === "POST" ? gate.then(() => inner(input, init)) : inner(input, init),
+    );
+    fireEvent.click(screen.getByRole("button", { name: /Open a PR with these files/ }));
+    await waitFor(() => expect(screen.getByRole("button", { name: /Open a PR with these files/ })).toBeDisabled());
+    fireEvent.keyDown(document, { key: "Escape" });
+    // the wizard ignores the close while the request runs
+    expect(onClose).not.toHaveBeenCalled();
+    release();
+    // and then shows the PR link
+    expect(await screen.findByRole("link", { name: "View pull request" })).toBeInTheDocument();
+  });
 });

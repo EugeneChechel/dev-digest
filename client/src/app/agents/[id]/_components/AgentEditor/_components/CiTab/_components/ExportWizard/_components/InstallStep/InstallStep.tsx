@@ -5,7 +5,8 @@
 import React from "react";
 import { useTranslations } from "next-intl";
 import { Button } from "@devdigest/ui";
-import { CI_SECRET_NAME, isGithubUrl } from "@/lib/ci";
+import { CI_SECRET_NAME } from "@/lib/ci";
+import { isGithubUrl } from "@/lib/github-urls";
 
 interface Props {
   repo: string;

@@ -78,14 +78,21 @@ export function PreviewStep({ files, loading, error, onRetry, workflowDraft, onW
             (current.contents === null ? (
               <p className="m-0 text-sm text-text-secondary">{t("exportWizard.preview.sizeOnly", { size: current.size })}</p>
             ) : current.editable ? (
-              <textarea
-                aria-label={t("exportWizard.preview.editLabel", { path: current.path })}
-                value={workflowDraft ?? current.contents}
-                maxLength={CI_WORKFLOW_MAX_LENGTH}
-                rows={16}
-                onChange={(e) => onWorkflowChange(e.target.value)}
-                className="w-full resize-y rounded-md border border-border-strong bg-code-bg p-2 font-mono text-xs text-text-primary"
-              />
+              <>
+                <textarea
+                  aria-label={t("exportWizard.preview.editLabel", { path: current.path })}
+                  value={workflowDraft ?? current.contents}
+                  maxLength={CI_WORKFLOW_MAX_LENGTH}
+                  rows={16}
+                  onChange={(e) => onWorkflowChange(e.target.value)}
+                  className="w-full resize-y rounded-md border border-border-strong bg-code-bg p-2 font-mono text-xs text-text-primary"
+                />
+                {(workflowDraft ?? current.contents).trim() === "" && (
+                  <p role="alert" className="m-0 mt-1 text-xs text-crit">
+                    {t("exportWizard.preview.emptyWorkflow")}
+                  </p>
+                )}
+              </>
             ) : (
               <pre
                 aria-label={t("exportWizard.preview.contentsLabel", { path: current.path })}

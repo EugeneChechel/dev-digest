@@ -18,6 +18,9 @@
 // Real timers on purpose (real database); every timestamp that matters is a fixed ISO string in the GitHub fake.
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { randomUUID } from 'node:crypto';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
 import { strToU8, unzipSync, zipSync } from 'fflate';
 import { eq } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
@@ -71,12 +74,15 @@ d('ci routes (Testcontainers pg)', () => {
   let pg: PgFixture;
   let workspaceId: string;
   const open: FastifyInstance[] = [];
+  // A stand-in bundle: the real one (agent-runner/dist) is git-ignored and not built in this lane.
+  let stubDir = '';
+  let stubRunner = '';
 
   async function app(gh: MockGitHubOptions | MockGitHubClient = {}, cfg: Partial<{ ciRunnerPath: string }> = {}) {
     const github = gh instanceof MockGitHubClient ? gh : new MockGitHubClient(gh);
     const llm = new MockLLMProvider('openai');
     const a = await buildApp({
-      config: { ...loadConfig({ ...process.env, NODE_ENV: 'test' } as NodeJS.ProcessEnv), ...cfg },
+      config: { ...loadConfig({ ...process.env, NODE_ENV: 'test' } as NodeJS.ProcessEnv), ciRunnerPath: stubRunner, ...cfg },
       db: pg.handle.db,
       overrides: {
         embedder: new MockEmbedder(),
@@ -117,6 +123,9 @@ d('ci routes (Testcontainers pg)', () => {
     (await a.inject({ method: 'GET', url: `/ci/runs?agent_id=${agentId}` })).json() as CiRun[];
 
   beforeAll(async () => {
+    stubDir = await mkdtemp(path.join(os.tmpdir(), 'devdigest-ci-it-'));
+    stubRunner = path.join(stubDir, 'runner.mjs');
+    await writeFile(stubRunner, `// stub runner bundle\n${'x'.repeat(2000)}\n`);
     pg = await startPg();
     await seed(pg.handle.db);
     const [ws] = await pg.handle.db.select().from(t.workspaces);
@@ -124,6 +133,7 @@ d('ci routes (Testcontainers pg)', () => {
   });
   afterAll(async () => {
     await pg?.stop();
+    if (stubDir) await rm(stubDir, { recursive: true, force: true });
   });
   afterEach(async () => {
     vi.restoreAllMocks();
@@ -190,6 +200,14 @@ d('ci routes (Testcontainers pg)', () => {
       const { a, github } = await app();
       const res = await exportReq(a, agentId, repo.full, { workflow: 'x'.repeat(102_401) });
       // the body fails validation and nothing is committed
+      expect(res.statusCode).toBe(422);
+      expect(github.committed).toHaveLength(0);
+    });
+
+    it('AC-5 rejects a blank workflow text (CR-6)', async () => {
+      const { a, github } = await app();
+      const res = await exportReq(a, agentId, repo.full, { workflow: '  \n' });
+      // an empty workflow would switch reviews off: it is refused and nothing is committed
       expect(res.statusCode).toBe(422);
       expect(github.committed).toHaveLength(0);
     });

@@ -14,6 +14,7 @@ import {
   reviewPullRequest,
   toReviewPayload,
 } from '@devdigest/reviewer-core';
+import { blockPath, normalizeDiffPaths } from './diff-paths.js';
 import type { RunnerGitHub } from './github.js';
 
 /**
@@ -30,6 +31,8 @@ const WORKFLOW_PATH = '.github/workflows/devdigest-review.yml';
 const SKILL_SLUG = /^[a-z0-9-]+$/;
 const ERROR_MAX = 500;
 const REVIEW_TASK = 'Review this pull request.';
+/** GitHub rejects review and comment bodies above 65,536 characters. */
+const BODY_MAX = 60_000;
 
 /** Files a PR can change without being worth a review (spec "Excluded from review"). */
 const EXCLUDED_PREFIXES = ['.devdigest/'];
@@ -59,18 +62,22 @@ export function isExcluded(path: string): boolean {
   );
 }
 
-/** Drop the `diff --git` sections of excluded files (for a rename the NEW path counts). */
+/**
+ * Drop the `diff --git` sections of excluded files. Quoted (non-ASCII) paths are decoded
+ * first, so the engine and grounding see real paths. A section's file comes from its
+ * `+++`/`---`/`rename to` lines, not from the ambiguous `diff --git` header.
+ */
 export function filterDiff(raw: string): string {
+  const lines = normalizeDiffPaths(raw).split('\n');
   const out: string[] = [];
-  let skipping = false;
-  for (const line of raw.split('\n')) {
-    if (line.startsWith('diff --git ')) {
-      const m = /^diff --git "?a\/.* "?b\/(.*?)"?$/.exec(line);
-      skipping = m?.[1] ? isExcluded(m[1]) : false;
-    } else if (line.startsWith('rename to ')) {
-      skipping = isExcluded(line.slice('rename to '.length));
-    }
-    if (!skipping) out.push(line);
+  let i = 0;
+  while (i < lines.length) {
+    let j = i + 1;
+    while (j < lines.length && !lines[j]!.startsWith('diff --git ')) j++;
+    const section = lines.slice(i, j);
+    const path = lines[i]!.startsWith('diff --git ') ? blockPath(section) : null;
+    if (path === null || !isExcluded(path)) out.push(...section);
+    i = j;
   }
   return out.join('\n');
 }
@@ -261,16 +268,31 @@ export async function runAgents(deps: RunDeps): Promise<RunOutcome> {
   return finish(pending, bad ? 1 : 0);
 }
 
+/** Keeps a body under GitHub's limit; the full result stays in the job's artifact. */
+export function capBody(body: string): string {
+  if (body.length <= BODY_MAX) return body;
+  return `${body.slice(0, BODY_MAX)}\n\n_…cut to fit GitHub's limit; ${body.length - BODY_MAX} characters left out._`;
+}
+
 async function post(deps: RunDeps, payload: GitHubReviewPayload): Promise<void> {
+  const body = capBody(payload.body);
   if (deps.postAs === 'pr_comment') {
-    await deps.github.postComment(payload.body);
+    await deps.github.postComment(body);
     return;
   }
-  try {
-    await deps.github.postReview(payload);
-  } catch (e) {
-    // GitHub can refuse an APPROVE (e.g. "Actions may not approve"); the verdict stays `approve`.
-    if (payload.event !== 'APPROVE') throw e;
-    await deps.github.postReview({ ...payload, event: 'COMMENT' });
+  const attempts: GitHubReviewPayload[] = [{ ...payload, body }];
+  // One inline comment GitHub cannot anchor rejects the whole review: the body lists every finding.
+  if (payload.comments?.length) attempts.push({ body, event: payload.event });
+  // GitHub can refuse an APPROVE (e.g. "Actions may not approve"); the verdict stays `approve`.
+  if (payload.event === 'APPROVE') attempts.push({ body, event: 'COMMENT' });
+  let last: unknown;
+  for (const attempt of attempts) {
+    try {
+      await deps.github.postReview(attempt);
+      return;
+    } catch (e) {
+      last = e;
+    }
   }
+  throw last;
 }

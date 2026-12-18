@@ -147,7 +147,13 @@ export class CiService {
           installations.filter((i) => i.repo === repo),
         );
         result.imported += counts.imported;
-        this.deps.log.info({ repo, ...counts }, 'ci: refreshed');
+        if (counts.unstored > 0) {
+          result.errors.push({ repo, message: `${counts.unstored} CI run(s) could not be stored; they are retried on the next refresh.` });
+        }
+        this.deps.log.info(
+          { repo, found: counts.found, imported: counts.imported, skipped: counts.skipped },
+          'ci: refreshed',
+        );
       } catch (err) {
         const message = githubErrorText(err);
         result.errors.push({ repo, message });
@@ -210,7 +216,7 @@ export class CiService {
     workspaceId: string,
     fullName: string,
     installations: CiInstallationRecord[],
-  ): Promise<{ found: number; imported: number; skipped: number }> {
+  ): Promise<{ found: number; imported: number; skipped: number; unstored: number }> {
     const github = await this.deps.github();
     const [owner, name] = fullName.split('/') as [string, string];
     const ref = { owner, name };
@@ -225,19 +231,25 @@ export class CiService {
     );
 
     let imported = 0;
+    let unstored = 0;
     for (const run of todo) {
       const rows = await this.rowsForRun(github, ref, fullName, run, installations);
       if (rows.length === 0) continue;
-      const stored = await this.deps.uow.run(async (tx) => {
-        let n = 0;
-        for (const row of rows) {
-          if (await this.deps.store.insertCiRun(workspaceId, row, tx)) n += 1;
-        }
-        return n;
-      });
-      imported += stored;
+      try {
+        imported += await this.deps.uow.run(async (tx) => {
+          let n = 0;
+          for (const row of rows) {
+            if (await this.deps.store.insertCiRun(workspaceId, row, tx)) n += 1;
+          }
+          return n;
+        });
+      } catch (err) {
+        // One run that cannot be stored must not block the others; it is retried next time.
+        unstored += 1;
+        this.deps.log.warn({ repo: fullName, runId: run.id, error: githubErrorText(err) }, 'ci: run not stored');
+      }
     }
-    return { found: runs.length, imported, skipped: runs.length - todo.length };
+    return { found: runs.length, imported, skipped: runs.length - todo.length, unstored };
   }
 
   /** CI run rows of one Actions run: one per agent, or one failed row without an agent. */

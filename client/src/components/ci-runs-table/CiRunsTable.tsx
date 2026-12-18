@@ -6,11 +6,10 @@
 import React from "react";
 import { useFormatter, useTranslations } from "next-intl";
 import type { CiRun, CiRunStatus } from "@devdigest/shared";
-import { isGithubUrl } from "@/lib/ci";
+import { isGithubUrl } from "@/lib/github-urls";
+import { MAX_ROWS } from "./constants";
 import { NO_VALUE, formatUsd } from "@/lib/format";
 
-/** Most rows rendered at once (the API returns at most 100). */
-const MAX_ROWS = 100;
 
 const STATUS_CLASS: Record<CiRunStatus, string> = {
   succeeded: "bg-ok-bg text-ok",

@@ -14,7 +14,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { CiResultArtifact } from '@devdigest/shared';
 import type { GitHubReviewPayload } from '@devdigest/shared';
 import { MockLLMProvider } from '../src/adapters/mocks.js';
-import { filterDiff, isExcluded, runAgents, type RunDeps } from '../../agent-runner/src/run.js';
+import { capBody, filterDiff, isExcluded, runAgents, type RunDeps } from '../../agent-runner/src/run.js';
 
 const DIFF_SRC = `diff --git a/src/a.ts b/src/a.ts
 --- a/src/a.ts
@@ -70,6 +70,7 @@ function harness(opts: {
   llm?: MockLLMProvider | null;
   postAs?: RunDeps['postAs'];
   rejectApprove?: boolean;
+  rejectInline?: boolean;
   postError?: Error;
   pr?: RunDeps['pr'];
   secrets?: string[];
@@ -97,6 +98,7 @@ function harness(opts: {
       postReview: async (payload) => {
         if (opts.postError) throw opts.postError;
         if (opts.rejectApprove && payload.event === 'APPROVE') throw new Error('Unprocessable: Actions may not approve');
+        if (opts.rejectInline && payload.comments?.length) throw new Error('Unprocessable: line could not be resolved');
         posted.push({ kind: 'review', payload });
       },
       postComment: async (body) => {
@@ -325,5 +327,43 @@ describe('runAgents', () => {
     expect(all).toContain('***');
     // every log line is one line, so a message cannot start its own workflow command
     expect(h.logs.every((l) => !l.includes('\n'))).toBe(true);
+  });
+});
+
+describe('review fixes (code review round 1)', () => {
+  it('AC-13 judges a section by its real path, so a folder named "src b" cannot hide a file (CR-10)', () => {
+    const tricky = 'diff --git a/src b/.devdigest/evil.ts b/src b/.devdigest/evil.ts\nnew file mode 100644\n--- /dev/null\n+++ b/src b/.devdigest/evil.ts\n@@ -0,0 +1 @@\n+x\n';
+    // the file lives under "src b/", not under .devdigest/, so it is reviewed
+    expect(filterDiff(tricky)).toContain('+++ b/src b/.devdigest/evil.ts');
+    // a deleted lockfile is still excluded by its old path
+    const deleted = 'diff --git a/yarn.lock b/yarn.lock\ndeleted file mode 100644\n--- a/yarn.lock\n+++ /dev/null\n@@ -1 +0,0 @@\n-x\n';
+    expect(filterDiff(deleted)).not.toContain('yarn.lock');
+  });
+
+  it('AC-13 decodes quoted non-ASCII paths, so findings on them stay grounded (CR-7)', () => {
+    const quoted = 'diff --git "a/src/\\320\\264.ts" "b/src/\\320\\264.ts"\nnew file mode 100644\n--- /dev/null\n+++ "b/src/\\320\\264.ts"\n@@ -0,0 +1 @@\n+x\n';
+    // the header carries the readable path
+    expect(filterDiff(quoted)).toContain('+++ b/src/д.ts');
+  });
+
+  it('AC-16 reposts a review without inline comments when GitHub cannot anchor one (CR-12)', async () => {
+    const llm = new MockLLMProvider('openai', { structured: review(finding('WARNING')) });
+    const h = harness({ llm, rejectInline: true, manifests: { 'a.yaml': manifest('A') } });
+    const out = await runAgents(h.deps);
+    // the review still lands, with the findings in its body only
+    expect(h.posted).toHaveLength(1);
+    expect(h.posted[0]!.payload!.comments).toBeUndefined();
+    expect(h.posted[0]!.payload!.body).toContain('WARNING problem');
+    expect(artifactOf(h).results[0]!.status).toBe('succeeded');
+    expect(out.exitCode).toBe(0);
+  });
+
+  it('AC-16 keeps a review body under GitHub\'s 65,536-character limit (CR-13)', () => {
+    // a short body is unchanged
+    expect(capBody('short')).toBe('short');
+    // a long one is cut and says so
+    const cut = capBody('x'.repeat(80_000));
+    expect(cut.length).toBeLessThan(65_536);
+    expect(cut).toContain('characters left out');
   });
 });

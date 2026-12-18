@@ -1,20 +1,15 @@
 import { and, desc, eq, inArray, sql } from 'drizzle-orm';
 import { Verdict } from '@devdigest/shared';
-import type { CiRun, CiRunStatus } from '@devdigest/shared';
+import type { CiRun } from '@devdigest/shared';
 import type { Db } from '../../db/client.js';
 import * as t from '../../db/schema.js';
 import { executor } from '../../db/tx.js';
 import type { TxHandle } from '../../platform/unit-of-work.js';
+import { toRunStatus } from './helpers.js';
 import type { CiStore } from './ports.js';
 import type { CiInstallationRecord, CiRepo, CiRunInsert } from './types.js';
 
 type InstallationRow = typeof t.ciInstallations.$inferSelect;
-
-/** `failed` stays failed; a finished run with no findings is `no_findings`. */
-function toRunStatus(status: string | null, findingsCount: number | null): CiRunStatus {
-  if (status === 'failed') return 'failed';
-  return (findingsCount ?? 0) === 0 ? 'no_findings' : 'succeeded';
-}
 
 function toInstallation(
   row: InstallationRow,

@@ -80,7 +80,8 @@
       "editableBadge": "editable",
       "sizeOnly": "{size} bytes · contents not shown",
       "contentsLabel": "Contents of {path}",
-      "editLabel": "Edit {path}"
+      "editLabel": "Edit {path}",
+      "emptyWorkflow": "The workflow cannot be empty."
     },
     "configure": {
       "triggerLabel": "Run on pull request",

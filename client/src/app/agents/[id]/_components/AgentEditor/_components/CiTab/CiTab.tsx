@@ -13,9 +13,8 @@ import { CI_FAIL_ON_VALUES, CI_PROVIDER } from "@/lib/ci";
 import { useUpdateAgent } from "@/lib/hooks/agents";
 import { useCiInstallations, useCiRuns } from "@/lib/hooks/ci";
 import { ExportWizard } from "./_components/ExportWizard";
+import { RECENT_RUNS } from "./constants";
 
-/** Latest runs shown on the tab. */
-const RECENT_RUNS = 10;
 
 export function CiTab({ agent }: { agent: Agent }) {
   const t = useTranslations("ci");

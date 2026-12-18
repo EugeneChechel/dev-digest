@@ -7,7 +7,8 @@ import React from "react";
 import { useTranslations } from "next-intl";
 import { Button, ExportWizardSteps, Modal } from "@devdigest/ui";
 import type { Agent, CiPostAs, CiTrigger } from "@devdigest/shared";
-import { CI_DEFAULT_TRIGGERS, saveBlob } from "@/lib/ci";
+import { CI_DEFAULT_TRIGGERS } from "@/lib/ci";
+import { saveBlob } from "@/lib/download";
 import { useRepos } from "@/lib/hooks/core";
 import { useCiPreview, useDownloadCiZip, useExportToCi } from "@/lib/hooks/ci";
 import { useFocusTrap } from "@/lib/use-focus-trap";
@@ -27,7 +28,6 @@ interface Props {
 export function ExportWizard({ agent, onClose, onReturnFocus }: Props) {
   const t = useTranslations("ci");
   const anchorRef = React.useRef<HTMLDivElement>(null);
-  useFocusTrap(anchorRef, onReturnFocus, onClose);
 
   const [step, setStep] = React.useState(0);
   const [repo, setRepo] = React.useState("");
@@ -40,6 +40,11 @@ export function ExportWizard({ agent, onClose, onReturnFocus }: Props) {
   const openPr = useExportToCi(agent.id);
   const zip = useDownloadCiZip(agent.id);
   const pending = openPr.isPending || zip.isPending;
+  // While an export runs the wizard stays open, so the PR link or the download is not lost.
+  const close = () => {
+    if (!pending) onClose();
+  };
+  useFocusTrap(anchorRef, onReturnFocus, close);
 
   /** Runs `apply` unless the user declines to lose their workflow edit. */
   const change = (apply: () => void) => {
@@ -68,7 +73,8 @@ export function ExportWizard({ agent, onClose, onReturnFocus }: Props) {
   };
 
   const previewReady = preview.isSuccess;
-  const canContinue = step === 0 ? repo !== "" : step === 1 ? previewReady : true;
+  const draftBlank = workflowDraft !== null && workflowDraft.trim() === "";
+  const canContinue = step === 0 ? repo !== "" : step === 1 ? previewReady && !draftBlank : true;
   const labels = WIZARD_STEPS.map((k) => t(`exportWizard.steps.${k}`));
   const stepKey = WIZARD_STEPS[step]!;
   const done = openPr.isSuccess || zip.isSuccess;
@@ -78,7 +84,7 @@ export function ExportWizard({ agent, onClose, onReturnFocus }: Props) {
       width={860}
       title={t("exportWizard.title")}
       subtitle={t("exportWizard.subtitle", { agentName: agent.name })}
-      onClose={onClose}
+      onClose={close}
       footer={
         <div className="flex justify-end gap-2">
           {done ? (

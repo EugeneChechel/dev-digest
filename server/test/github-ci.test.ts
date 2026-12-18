@@ -90,6 +90,9 @@ describe('commitFiles', () => {
     const commit = calls.find((c) => c.method === 'POST' && c.path.endsWith('/git/commits'))!;
     // agents already on the branch stay: the parent is the branch tip
     expect(commit.body.parents).toEqual(['old-ci-tip']);
+    // a fast-forward only, so a commit that landed meanwhile is not overwritten (CR-8)
+    const update = calls.find((c) => c.method === 'PATCH')!;
+    expect(update.body).toMatchObject({ sha: 'new-commit', force: false });
     // the default branch tip is never read in this case
     expect(calls.some((c) => c.path.endsWith('/git/ref/heads/main'))).toBe(false);
     const tree = calls.find((c) => c.method === 'POST' && c.path.endsWith('/git/trees'))!;
