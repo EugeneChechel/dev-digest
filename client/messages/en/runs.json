@@ -11,7 +11,14 @@
     "title": "Where agents disagree",
     "onlyConflicts": "Show only conflicts",
     "empty": "No conflicts — the agents agree on every flagged location.",
-    "didNotFlag": "did not flag"
+    "didNotFlag": "did not flag",
+    "waiting": "{count, plural, one {Waiting for # agent} other {Waiting for # agents}}",
+    "needTwo": "At least two finished agents are needed to compare.",
+    "noFindings": "No findings.",
+    "noResult": "no result",
+    "dismissed": "dismissed",
+    "openLocation": "Open {location} in Files changed",
+    "takeOf": "{agent}: {state}. Open in Tabs + detail"
   },
   "tabs": {
     "noSummary": "No summary."
@@ -112,27 +119,102 @@
   },
   "page": {
     "title": "Multi-Agent Review",
-    "subtitle": "this PR through every enabled agent in parallel",
+    "subtitle": "this PR through the agents you pick, in parallel",
     "selectPr": "Select PR",
     "prItem": "#{number} · {title}",
     "view": {
-      "columns": "columns",
-      "tabs": "tabs"
+      "columns": "Columns",
+      "tabs": "Tabs + detail"
     },
     "runAll": "Run all agents",
     "running": "Running…",
-    "meta": "{count} agents · fan-out via p-queue · {duration}s total · {cost}",
     "noAgents": {
       "title": "Enable agents to run reviews",
-      "body": "Multi-agent review runs the PR through every enabled agent in parallel. You have no agents enabled yet.",
+      "body": "Multi-agent review runs the PR through the agents you pick, in parallel. You have no agents enabled yet.",
       "cta": "Go to Agents"
     },
     "noRun": {
       "title": "No multi-agent run yet",
-      "bodyReady": "Run all enabled agents on this PR to see N columns + conflicts.",
+      "bodyReady": "Pick two or more agents to see their columns and where they disagree.",
       "bodySelect": "Select a PR to begin.",
       "cta": "Run all agents"
     },
-    "crumb": "Multi-Agent Review"
+    "crumb": "Multi-Agent Review",
+    "configureRun": "Configure run",
+    "summary": "{count, plural, one {# agent} other {# agents}} · parallel fan-out · {duration} total · {cost}",
+    "viewSwitch": "View",
+    "stale": "PR has new commits",
+    "staleLink": "Findings link to commit {sha}",
+    "loading": "Loading multi-agent run…",
+    "notFound": {
+      "title": "Multi-agent run not found",
+      "body": "It may have been deleted, or the link is wrong.",
+      "cta": "Configure run"
+    },
+    "loadError": {
+      "title": "Couldn't load this multi-agent run",
+      "retry": "Retry"
+    },
+    "status": {
+      "running": "running",
+      "done": "done",
+      "failed": "failed",
+      "cancelled": "cancelled"
+    },
+    "elapsed": "{duration} elapsed",
+    "cancel": "Cancel",
+    "cancelAll": "Cancel all",
+    "announce": "{agent}: {status}",
+    "interrupted": "Interrupted",
+    "score": "Score {score}",
+    "duration": "Duration",
+    "cost": "Cost",
+    "model": "Model",
+    "agentTabs": "Agents",
+    "noAgentRuns": "This run has no agents.",
+    "noSummary": "No summary yet.",
+    "totalCost": "{cost} total",
+    "totalCostIncomplete": "{cost} total (incomplete: some costs unknown)"
+  },
+  "picker": {
+    "heading": "Pick agents to run",
+    "selectAll": "Select all",
+    "clear": "Clear",
+    "disabled": "disabled",
+    "noEstimate": "no estimate yet",
+    "estimate": "{duration} · {cost}",
+    "total": "≈ {duration} · {cost}",
+    "fanOut": "parallel fan-out",
+    "fromPastRuns": "from past runs",
+    "notIncluded": "{count, plural, one {# agent not fully included} other {# agents not fully included}}",
+    "runMulti": "Run multi-agent review ({count})",
+    "runOne": "Run {name}",
+    "runOnePage": "Run 1 agent",
+    "selectAgent": "Select an agent",
+    "tooMany": "At most {max} agents can run at once.",
+    "runInProgress": "A run is in progress on this PR.",
+    "openAgentRuns": "Open Agent runs",
+    "startError": "Could not start the review.",
+    "empty": {
+      "title": "No agents yet — create one to run a review.",
+      "cta": "Go to Agents"
+    }
+  },
+  "configure": {
+    "prLabel": "Pull request",
+    "pickPrFirst": "Pick a pull request first",
+    "noPulls": {
+      "title": "No open pull requests",
+      "body": "There is nothing to review in this repo right now.",
+      "cta": "Go to Pull Requests"
+    },
+    "loadError": "Couldn’t load pull requests or agents",
+    "recentRuns": "Recent runs",
+    "noRecentRuns": "No multi-agent runs on this PR yet.",
+    "recentRepoRuns": "Recent runs in this repo",
+    "noRecentRepoRuns": "No multi-agent runs in this repo yet.",
+    "prRef": "#{number} {title}",
+    "runRow": "{time} · {status} · {agents} · {cost}",
+    "agentsCount": "{count, plural, one {# agent} other {# agents}}"
   }
 }

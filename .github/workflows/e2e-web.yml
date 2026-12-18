@@ -15,12 +15,14 @@ on:
       - 'client/**'
       - 'server/**'
       - 'e2e/**'
+      - 'agent-runner/**'
       - '.github/workflows/e2e-web.yml'
   pull_request:
     paths:
       - 'client/**'
       - 'server/**'
       - 'e2e/**'
+      - 'agent-runner/**'
       - '.github/workflows/e2e-web.yml'
 
 permissions:
@@ -78,6 +80,14 @@ jobs:
       - name: Install reviewer-core deps
         working-directory: reviewer-core
         run: npm ci
+
+      # "Export to CI" reads the bundled runner from agent-runner/dist/runner.mjs
+      # (git-ignored), so the e2e API needs it built. agent-runner uses npm.
+      - name: Build the CI runner bundle
+        working-directory: agent-runner
+        run: |
+          npm ci
+          npm run build
 
       - name: Start API (:3001)
         working-directory: server

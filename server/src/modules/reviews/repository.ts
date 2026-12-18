@@ -21,6 +21,10 @@ export type ReviewRow = typeof t.reviews.$inferSelect;
 import * as reviewRepo from './repository/review.repo.js';
 import * as runRepo from './repository/run.repo.js';
 import * as pullRepo from './repository/pull.repo.js';
+import * as multiRepo from './repository/multi-agent.repo.js';
+import type { TxHandle } from '../../platform/unit-of-work.js';
+import { executor } from '../../db/tx.js';
+export type { MultiAgentRunHead, MultiAgentMember } from './repository/multi-agent.repo.js';
 
 export class ReviewRepository {
   constructor(private db: Db) {}
@@ -51,12 +55,12 @@ export class ReviewRepository {
     summary: string | null;
     score: number | null;
     model: string | null;
-  }): Promise<ReviewRow> {
-    return reviewRepo.insertReview(this.db, values);
+  }, tx?: TxHandle): Promise<ReviewRow> {
+    return reviewRepo.insertReview(executor(this.db, tx), values);
   }
 
-  insertFindings(reviewId: string, findings: Finding[]): Promise<FindingRow[]> {
-    return reviewRepo.insertFindings(this.db, reviewId, findings);
+  insertFindings(reviewId: string, findings: Finding[], tx?: TxHandle): Promise<FindingRow[]> {
+    return reviewRepo.insertFindings(executor(this.db, tx), reviewId, findings);
   }
 
   /** Reviews for a PR (newest first), each with its findings. */
@@ -102,8 +106,13 @@ export class ReviewRepository {
   }
 
   /** Delete one agent run (+ its trace via FK cascade). Workspace-scoped. */
-  deleteAgentRun(workspaceId: string, runId: string): Promise<boolean> {
-    return runRepo.deleteAgentRun(this.db, workspaceId, runId);
+  deleteAgentRun(workspaceId: string, runId: string, tx?: TxHandle): Promise<boolean> {
+    return runRepo.deleteAgentRun(executor(this.db, tx), workspaceId, runId);
+  }
+
+  /** The multi-agent run of a run: `undefined` = no such run, `null` = ordinary run. */
+  multiAgentRunIdOf(workspaceId: string, runId: string, tx?: TxHandle): Promise<string | null | undefined> {
+    return runRepo.multiAgentRunIdOf(executor(this.db, tx), workspaceId, runId);
   }
 
   /** Mark a still-running run as cancelled (no-op if it already finished). */
@@ -154,15 +163,66 @@ export class ReviewRepository {
     provider: string | null;
     model: string | null;
     roundId?: string | null;
-  }): Promise<string> {
-    return runRepo.createAgentRun(this.db, values);
+    multiAgentRunId?: string | null;
+    agentName?: string | null;
+    position?: number | null;
+  }, tx?: TxHandle): Promise<string> {
+    return runRepo.createAgentRun(executor(this.db, tx), values);
   }
 
+  // ---- multi-agent runs ---------------------------------------------------
+
+  insertMultiAgentRun(
+    values: { workspaceId: string; prId: string; headSha: string },
+    tx?: TxHandle,
+  ): Promise<string> {
+    return multiRepo.insertMultiAgentRun(executor(this.db, tx), values);
+  }
+
+  /** Lock the multi-agent run row (FOR UPDATE) for the rest of the transaction. */
+  lockMultiAgentRun(id: string, tx?: TxHandle): Promise<void> {
+    return multiRepo.lockMultiAgentRun(executor(this.db, tx), id);
+  }
+
+  deleteMultiAgentRunIfEmpty(id: string, tx?: TxHandle): Promise<void> {
+    return multiRepo.deleteMultiAgentRunIfEmpty(executor(this.db, tx), id);
+  }
+
+  getMultiAgentRun(workspaceId: string, id: string): Promise<multiRepo.MultiAgentRunHead | undefined> {
+    return multiRepo.getMultiAgentRun(this.db, workspaceId, id);
+  }
+
+  recentMultiAgentRuns(workspaceId: string, prId: string, limit: number): Promise<multiRepo.MultiAgentRunHead[]> {
+    return multiRepo.recentMultiAgentRuns(this.db, workspaceId, prId, limit);
+  }
+
+  recentRepoMultiAgentRuns(
+    workspaceId: string,
+    repoId: string,
+    limit: number,
+  ): Promise<(multiRepo.MultiAgentRunHead & { prNumber: number; prTitle: string })[]> {
+    return multiRepo.recentRepoMultiAgentRuns(this.db, workspaceId, repoId, limit);
+  }
+
+  multiAgentMembers(multiAgentRunIds: string[]): Promise<multiRepo.MultiAgentMember[]> {
+    return multiRepo.membersOf(this.db, multiAgentRunIds);
+  }
+
+  /** The newest review of each run (by run id), with findings. */
+  reviewsForRuns(workspaceId: string, runIds: string[]): Promise<Map<string, ReviewRecord>> {
+    return multiRepo.reviewsForRuns(this.db, workspaceId, runIds);
+  }
+
+  estimateSamples(workspaceId: string) {
+    return multiRepo.estimateSamples(this.db, workspaceId);
+  }
+
+  /** Finalise a run; false when it is no longer in a status the move is allowed from. */
   completeAgentRun(
     runId: string,
     values: {
       status: 'done' | 'failed' | 'cancelled';
-      durationMs: number;
+      durationMs: number | null;
       tokensIn: number;
       tokensOut: number;
       costUsd?: number | null;
@@ -175,18 +235,19 @@ export class ReviewRepository {
       /** Failure reason (status='failed') / cancellation note. Null clears it. */
       error?: string | null;
     },
-  ): Promise<void> {
-    return runRepo.completeAgentRun(this.db, runId, values);
+    tx?: TxHandle,
+  ): Promise<boolean> {
+    return runRepo.completeAgentRun(executor(this.db, tx), runId, values);
   }
 
   /** Record the head SHA a review ran against (PR-list freshness derivation). */
-  markReviewed(prId: string, sha: string): Promise<void> {
-    return pullRepo.markReviewed(this.db, prId, sha);
+  markReviewed(prId: string, sha: string, tx?: TxHandle): Promise<void> {
+    return pullRepo.markReviewed(executor(this.db, tx), prId, sha);
   }
 
   /** Persist the WHOLE run log as ONE document. PK = runId → agent_runs. */
-  saveRunTrace(runId: string, trace: RunTrace): Promise<void> {
-    return runRepo.saveRunTrace(this.db, runId, trace);
+  saveRunTrace(runId: string, trace: RunTrace, tx?: TxHandle): Promise<void> {
+    return runRepo.saveRunTrace(executor(this.db, tx), runId, trace);
   }
 
   getRunTrace(runId: string): Promise<RunTrace | undefined> {

@@ -1,6 +1,8 @@
 "use client";
 
 import React from "react";
+import Link from "next/link";
+import { useParams } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { Badge, Icon, CircularScore, type IconName } from "@devdigest/ui";
 import type { RunSummary, PrCommit } from "@devdigest/shared";
@@ -101,6 +103,7 @@ export function RunHistory({
   onDelete?: (runId: string) => void;
 }) {
   const t = useTranslations("prReview");
+  const repoId = useParams<{ repoId: string }>()?.repoId;
   if (runs.length === 0 && commits.length === 0) return null;
 
   const items: TimelineItem[] = [
@@ -181,6 +184,14 @@ export function RunHistory({
                   {r.provider}/{r.model}
                 </span>
               </div>
+              {r.multi_agent_run_id && repoId && (
+                <Link
+                  href={`/repos/${repoId}/multi-agent/${r.multi_agent_run_id}`}
+                  className="text-xs font-semibold text-accent-text hover:underline"
+                >
+                  {t("timeline.multiAgentRun")}
+                </Link>
+              )}
               {r.status === "failed" && r.error && (
                 <div
                   style={{ fontSize: 12, color: "var(--crit)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}

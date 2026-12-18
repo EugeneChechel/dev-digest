@@ -7,7 +7,7 @@
  *
  * Consumers wire it via a tsconfig path alias (`@devdigest/reviewer-core` →
  * `../reviewer-core/src`) and consume the TypeScript source directly (tsx in
- * dev, vitest in tests, @vercel/ncc bundle in the runner). The package itself
+ * dev, vitest in tests, an esbuild bundle in agent-runner). The package itself
  * never emits JS — its `build` is a type-check.
  */
 
@@ -40,11 +40,14 @@ export { parseUnifiedDiff } from './diff/parse.js';
 // Multi-model consensus — merge + dedupe findings from several reviewer models.
 export {
   mergeModelFindings,
+  groupFindings,
   CONSENSUS_LINE_TOLERANCE,
   CONSENSUS_TITLE_SIMILARITY,
   type MergedFinding,
   type ModelFindings,
   type MergeModelFindingsOptions,
+  type FindingGroup,
+  type GroupFindingsOptions,
 } from './review/consensus.js';
 
 // Map-reduce helpers (reduce partials, slice a file's diff).
@@ -72,7 +75,7 @@ export {
 
 // The single OpenAI-compatible structured provider (OpenRouter), shared by the
 // CI runner and the server's openrouter path. Owns session grouping + guards.
-export { OpenRouterProvider, type OpenRouterProviderOptions } from './llm/openrouter.js';
+export { OpenRouterProvider, markCacheableContext, type OpenRouterProviderOptions } from './llm/openrouter.js';
 
 // Intent layer: derive a PR's motivation/scope with a cheap model + render it for the review prompt.
 export {

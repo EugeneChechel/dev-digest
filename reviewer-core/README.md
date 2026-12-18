@@ -41,7 +41,9 @@ Exported from `src/index.ts`: `assemblePrompt` / `wrapUntrusted` (prompt),
 / `parseWithRepair` / `StructuredOutputError` / `isStructuredOutputError`
 (structured output), `INJECTION_GUARD` (prompt), `parseUnifiedDiff` (raw `git diff`
 → `UnifiedDiff`; the server's `adapters/git/diff-parser.ts` re-exports it),
-`mergeModelFindings` / `MergedFinding` (multi-model consensus), plus the `run`
+`mergeModelFindings` / `MergedFinding` (multi-model consensus), `groupFindings` /
+`FindingGroup` (the same match rule, returning every member of each group with its
+source — used by the server's multi-agent disagreements), plus the `run`
 entrypoint and `reduce`.
 
 `StructuredOutputError` is thrown when the model answered but its output never
@@ -53,6 +55,13 @@ loop) and `signal` (cancels the in-flight request). The SDK `timeout` is passed
 per request only together with a pinned `transportRetries`; without it the
 client keeps its defaults. Contracts (`Review`, `Finding`, `Verdict`, …) come from
 `@devdigest/shared`.
+
+**Prompt caching.** The map-reduce chunks of one review repeat everything before the
+diff (`DIFF_HEADING`), so `reviewPullRequest` sets `cacheContext` on their calls. For
+`anthropic/*` models `OpenRouterProvider` then sends that part with
+`cache_control: ephemeral` (`markCacheableContext`); later chunks read it at the cache
+price. Other OpenRouter models cache a repeated prefix by themselves. A single-pass call
+is never marked: a cache write costs more than a plain call.
 
 ## Cross-vendor review (XR)
 

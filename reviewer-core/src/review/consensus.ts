@@ -60,19 +60,34 @@ function rangesNear(a: Finding, b: Finding, tolerance: number): boolean {
   return a.start_line <= bEnd + tolerance && b.start_line <= aEnd + tolerance;
 }
 
-interface Group {
-  members: { model: string; finding: Finding; tokens: Set<string> }[];
+interface GroupMember<F extends Finding> {
+  source: string;
+  finding: F;
+  tokens: Set<string>;
 }
 
-function matches(
-  group: Group,
+/** A group of findings that describe the same issue, with every member kept. */
+export interface FindingGroup<F extends Finding> {
+  /** All members in input order (inputs in order, findings in order). */
+  members: { source: string; finding: F }[];
+  /** Highest severity, then highest confidence, then first seen. */
+  strongest: F;
+}
+
+export interface GroupFindingsOptions {
+  lineTolerance?: number;
+  titleSimilarity?: number;
+}
+
+function matches<F extends Finding>(
+  members: GroupMember<F>[],
   file: string,
   f: Finding,
   tokens: Set<string>,
   tolerance: number,
   similarity: number,
 ): boolean {
-  return group.members.some(
+  return members.some(
     (m) =>
       normalizePath(m.finding.file) === file &&
       rangesNear(m.finding, f, tolerance) &&
@@ -80,32 +95,53 @@ function matches(
   );
 }
 
-export function mergeModelFindings(
-  inputs: ModelFindings[],
-  opts: MergeModelFindingsOptions = {},
-): MergedFinding[] {
+/**
+ * Group findings of several sources by the shared match rule. A finding joins the
+ * first group holding a matching finding; groups come back in order of appearance.
+ */
+export function groupFindings<F extends Finding>(
+  inputs: { source: string; findings: F[] }[],
+  opts: GroupFindingsOptions = {},
+): FindingGroup<F>[] {
   const tolerance = opts.lineTolerance ?? CONSENSUS_LINE_TOLERANCE;
   const similarity = opts.titleSimilarity ?? CONSENSUS_TITLE_SIMILARITY;
-  const groups: Group[] = [];
+  const groups: GroupMember<F>[][] = [];
 
-  for (const { model, findings } of inputs) {
+  for (const { source, findings } of inputs) {
     for (const finding of findings) {
       const file = normalizePath(finding.file);
       const tokens = titleTokens(finding.title);
       const group = groups.find((g) => matches(g, file, finding, tokens, tolerance, similarity));
-      if (group) group.members.push({ model, finding, tokens });
-      else groups.push({ members: [{ model, finding, tokens }] });
+      if (group) group.push({ source, finding, tokens });
+      else groups.push([{ source, finding, tokens }]);
     }
   }
 
-  const merged = groups.map((g): MergedFinding => {
-    // Strongest representative: highest severity, then highest confidence, then first seen.
-    let best = g.members[0]!.finding;
-    for (const { finding } of g.members) {
+  return groups.map((members) => {
+    let best = members[0]!.finding;
+    for (const { finding } of members) {
       const d = SEVERITY_RANK[finding.severity] - SEVERITY_RANK[best.severity];
       if (d > 0 || (d === 0 && finding.confidence > best.confidence)) best = finding;
     }
-    const models = [...new Set(g.members.map((m) => m.model))];
+    return {
+      members: members.map(({ source, finding }) => ({ source, finding })),
+      strongest: best,
+    };
+  });
+}
+
+export function mergeModelFindings(
+  inputs: ModelFindings[],
+  opts: MergeModelFindingsOptions = {},
+): MergedFinding[] {
+  const groups = groupFindings(
+    inputs.map(({ model, findings }) => ({ source: model, findings })),
+    opts,
+  );
+
+  const merged = groups.map((g): MergedFinding => {
+    const best = g.strongest;
+    const models = [...new Set(g.members.map((m) => m.source))];
     return {
       ...best,
       file: normalizePath(best.file),

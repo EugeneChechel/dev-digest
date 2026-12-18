@@ -63,3 +63,9 @@ before tests and reviews, keeps reports and a resumable state in `.claude/runs/<
 
 Plans are committed with the feature branch, so reviewers can check the code
 against them.
+
+## Briefs for agents
+
+`node scripts/plan-slice.mjs <plan> --steps 1-6 --out <file>` cuts the plan and its specs down to
+one chunk: contracts, the chosen steps, and the text of every AC / NFR / EC they name. Give an
+`implementer` the brief instead of the plan; it fails if a step or a criterion does not exist.
