@@ -84,3 +84,23 @@ export interface CiLogger {
   info: (obj: unknown, msg?: string) => void;
   warn: (obj: unknown, msg?: string) => void;
 }
+
+/** One row of a free-text CI run search, as the SQL returns it. */
+export interface CiSearchRow {
+  id: string;
+  repo: string;
+  pr_number: number | null;
+  verdict: string | null;
+  github_url: string | null;
+  agent_id: string | null;
+  status: string | null;
+  findings_count: number | null;
+  cost_usd: number | null;
+  ran_at: string;
+}
+
+/** A search hit with the agent's display name. */
+export interface CiSearchHit extends CiSearchRow {
+  agent_name: string | null;
+  model: string | null;
+}

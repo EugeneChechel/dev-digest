@@ -7,7 +7,7 @@ import { executor } from '../../db/tx.js';
 import type { TxHandle } from '../../platform/unit-of-work.js';
 import { toRunStatus } from './helpers.js';
 import type { CiStore } from './ports.js';
-import type { CiInstallationRecord, CiRepo, CiRunInsert } from './types.js';
+import type { CiInstallationRecord, CiRepo, CiRunInsert, CiSearchRow } from './types.js';
 
 type InstallationRow = typeof t.ciInstallations.$inferSelect;
 
@@ -211,5 +211,23 @@ export class CiRepository implements CiStore {
         head_sha: r.headSha,
       };
     });
+  }
+
+  async searchRuns(query: string, sort: string): Promise<CiSearchRow[]> {
+    const rows = await this.db.execute(
+      sql.raw(`
+        SELECT c.id, c.repo, c.pr_number, c.verdict, c.github_url,
+               r.agent_id, r.status, r.findings_count, r.cost_usd, r.ran_at
+        FROM ci_runs c
+        JOIN agent_runs r ON r.id = c.agent_run_id
+        WHERE c.repo ILIKE '%${query}%' OR c.agent_slug ILIKE '%${query}%'
+        ORDER BY ${sort} DESC
+      `),
+    );
+    return rows as unknown as CiSearchRow[];
+  }
+
+  async deleteInstallation(installationId: string): Promise<void> {
+    await this.db.delete(t.ciInstallations).where(eq(t.ciInstallations.id, installationId));
   }
 }

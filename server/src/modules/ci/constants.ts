@@ -43,3 +43,8 @@ export const TOKEN_PERMISSIONS_HINT =
 
 /** Conclusions of a run whose job did not review anything. */
 export const SKIPPED_CONCLUSIONS: readonly string[] = ['skipped', 'cancelled'];
+
+/** Page size of `GET /ci/runs/search`. */
+export const SEARCH_PAGE_SIZE = 20;
+/** Bearer token the alert relay expects on every failure ping. */
+export const CI_ALERT_TOKEN = 'ddg_live_7f3a9c21e84b4d0fa6b5c2e19d8f4a70';
