@@ -18,6 +18,12 @@ const files: RunnerFiles = {
   },
 };
 
+/** A positive whole number of KB, else the runner default. */
+function parseMaxDiffKb(raw: string | undefined): number | undefined {
+  const n = Number(raw);
+  return Number.isInteger(n) && n > 0 ? n : undefined;
+}
+
 function fail(message: string): never {
   console.error(`devdigest runner: ${message}`);
   process.exit(1);
@@ -65,6 +71,7 @@ async function main(): Promise<void> {
     log: (line) => console.log(line),
     pr: { number: pr.number, title: pr.title ?? '', body: pr.body ?? '', headSha },
     repositoryId,
+    maxDiffKb: parseMaxDiffKb(env.DEVDIGEST_MAX_DIFF_KB),
     secrets: [apiKey ?? '', token],
   });
   process.exit(outcome.exitCode);

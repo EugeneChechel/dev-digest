@@ -20,6 +20,8 @@ export const ARTIFACT_PREFIX = 'devdigest-result-';
 
 /** Limit for the raw artifact zip and for the unpacked result file. */
 export const MAX_ARTIFACT_BYTES = 1_048_576;
+/** Default limit of the reviewed PR diff, written into the workflow (editable there). */
+export const MAX_DIFF_KB = 300;
 /** Completed workflow runs read per repo on a refresh. */
 export const RUNS_PER_REPO = 100;
 /** CI runs returned by the list route. */

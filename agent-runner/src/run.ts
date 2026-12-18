@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { parse as parseYaml } from 'yaml';
 import {
   AgentManifest,
@@ -33,6 +34,35 @@ const ERROR_MAX = 500;
 const REVIEW_TASK = 'Review this pull request.';
 /** GitHub rejects review and comment bodies above 65,536 characters. */
 const BODY_MAX = 60_000;
+/** Default diff limit when the workflow sets none (mirrors MAX_DIFF_KB on the server). */
+export const DEFAULT_MAX_DIFF_KB = 300;
+/** Bump when the review logic changes, so older results are not reused. */
+const RESULT_KEY_VERSION = 1;
+/**
+ * Hidden first line of every posted result. A later job with the same key (same filtered
+ * diff, manifest, skills and post mode) reuses it instead of calling the model again.
+ */
+const MARKER = /^<!-- devdigest-result agent=([a-z0-9-]{1,100}) key=([0-9a-f]{64}) verdict=(approve|comment|request_changes) findings=(\d{1,5}) -->/;
+
+export function resultMarker(m: { agent: string; key: string; verdict: Verdict; findings: number }): string {
+  return `<!-- devdigest-result agent=${m.agent} key=${m.key} verdict=${m.verdict} findings=${m.findings} -->`;
+}
+
+/** Earlier results by `agent:key`, read from bodies the Actions bot posted. */
+export function parseMarkers(bodies: string[]): Map<string, { verdict: Verdict; findings: number }> {
+  const out = new Map<string, { verdict: Verdict; findings: number }>();
+  for (const body of bodies) {
+    const m = MARKER.exec(body);
+    if (m) out.set(`${m[1]}:${m[2]}`, { verdict: m[3] as Verdict, findings: Number(m[4]) });
+  }
+  return out;
+}
+
+export function resultKey(parts: { diff: string; manifest: string; skills: string[]; postAs: CiPostAs }): string {
+  return createHash('sha256')
+    .update(JSON.stringify([RESULT_KEY_VERSION, parts.diff, parts.manifest, parts.skills, parts.postAs]))
+    .digest('hex');
+}
 
 /** Files a PR can change without being worth a review (spec "Excluded from review"). */
 const EXCLUDED_PREFIXES = ['.devdigest/'];
@@ -100,6 +130,8 @@ export interface RunDeps {
   pr: { number: number | null; title: string; body: string; headSha: string };
   /** GitHub id of the repo the job runs in (from the event payload). */
   repositoryId: number;
+  /** Largest filtered diff (KB) sent to the model; above it every agent fails without a call. */
+  maxDiffKb?: number;
   /** Secret values to mask in error texts. */
   secrets: string[];
 }
@@ -191,6 +223,15 @@ export async function runAgents(deps: RunDeps): Promise<RunOutcome> {
   }
   const diff = parseUnifiedDiff(diffRaw);
 
+  // A size cap keeps one huge PR from costing much; failing (not passing) keeps the gate.
+  const maxKb = deps.maxDiffKb ?? DEFAULT_MAX_DIFF_KB;
+  const diffKb = Math.ceil(Buffer.byteLength(diffRaw, 'utf8') / 1024);
+  if (diff.files.length > 0 && diffKb > maxKb) {
+    const reason = `The PR diff is ${diffKb} KB after excluded files, above the ${maxKb} KB limit (DEVDIGEST_MAX_DIFF_KB in the workflow). No model was called.`;
+    for (const p of pending) p.result = failedResult(p.slug, reason);
+    return finish(pending, 1);
+  }
+
   if (diff.files.length === 0) {
     for (const p of pending) {
       p.result = {
@@ -206,16 +247,44 @@ export async function runAgents(deps: RunDeps): Promise<RunOutcome> {
     return finish(pending, 0);
   }
 
+  // Results posted by earlier jobs of this PR; without them every agent is reviewed.
+  let earlier = new Map<string, { verdict: Verdict; findings: number }>();
+  if (deps.postAs !== 'none') {
+    try {
+      earlier = parseMarkers(await github.listOwnBodies(deps.postAs === 'pr_comment' ? 'comment' : 'review'));
+    } catch (e) {
+      log(`Could not read earlier results, reviewing again: ${err(e).replace(/\s+/g, ' ')}`);
+    }
+  }
+
   for (const [i, file] of manifestFiles.entries()) {
     const p = pending[i]!;
     const started = deps.now();
     try {
       if (!deps.llm) throw new Error('OPENROUTER_API_KEY is not set in the repository secrets');
-      const manifest = AgentManifest.parse(parseYaml(await files.read(`${AGENTS_DIR}/${file}`)));
+      const manifestText = await files.read(`${AGENTS_DIR}/${file}`);
+      const manifest = AgentManifest.parse(parseYaml(manifestText));
       const skills: string[] = [];
       for (const slug of manifest.skills) {
         if (!SKILL_SLUG.test(slug)) throw new Error(`Invalid skill slug "${slug.slice(0, 60)}"`);
         skills.push(await files.read(`${SKILLS_DIR}/${slug}.md`));
+      }
+      const key = resultKey({ diff: diffRaw, manifest: manifestText, skills, postAs: deps.postAs });
+      const reused = earlier.get(`${p.slug}:${key}`);
+      if (reused) {
+        // Same diff and agent as a result already on the PR: no model call, no new post.
+        p.gated = reused.verdict === 'request_changes';
+        p.result = {
+          agent: p.slug,
+          status: 'succeeded',
+          error: null,
+          verdict: reused.verdict,
+          findings_count: reused.findings,
+          cost_usd: 0,
+          duration_ms: Math.max(0, Math.round(deps.now() - started)),
+        };
+        log(`${p.slug}: reusing the result already posted for this diff`);
+        continue;
       }
       const outcome = await reviewPullRequest({
         systemPrompt: manifest.system_prompt,
@@ -233,14 +302,18 @@ export async function runAgents(deps: RunDeps): Promise<RunOutcome> {
         failOn: manifest.ci_fail_on,
         diff,
       });
-      p.payload = payload;
+      const findings = Math.min(outcome.review.findings.length, 10_000);
+      p.payload = {
+        ...payload,
+        body: `${resultMarker({ agent: p.slug, key, verdict: VERDICT_BY_EVENT[payload.event], findings })}\n${payload.body}`,
+      };
       p.gated = gateTriggered(outcome.review.findings, manifest.ci_fail_on);
       p.result = {
         agent: p.slug,
         status: 'succeeded',
         error: null,
         verdict: VERDICT_BY_EVENT[payload.event],
-        findings_count: Math.min(outcome.review.findings.length, 10_000),
+        findings_count: findings,
         cost_usd:
           outcome.costUsd != null && Number.isFinite(outcome.costUsd)
             ? Math.min(Math.max(outcome.costUsd, 0), 10_000)

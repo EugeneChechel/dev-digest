@@ -75,6 +75,12 @@ export interface StructuredRequest<T> {
    * the `session_id` body field; ignored by providers that don't support it.
    */
   sessionId?: string;
+  /**
+   * The same context (everything before the diff) is about to be sent again, e.g. the
+   * map-reduce chunks of one review: a provider that needs an explicit cache mark
+   * (Anthropic models on OpenRouter) marks it, so later calls read it from the cache.
+   */
+  cacheContext?: boolean;
 }
 
 export interface StructuredResult<T> {

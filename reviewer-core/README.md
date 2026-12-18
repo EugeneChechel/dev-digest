@@ -56,6 +56,13 @@ per request only together with a pinned `transportRetries`; without it the
 client keeps its defaults. Contracts (`Review`, `Finding`, `Verdict`, …) come from
 `@devdigest/shared`.
 
+**Prompt caching.** The map-reduce chunks of one review repeat everything before the
+diff (`DIFF_HEADING`), so `reviewPullRequest` sets `cacheContext` on their calls. For
+`anthropic/*` models `OpenRouterProvider` then sends that part with
+`cache_control: ephemeral` (`markCacheableContext`); later chunks read it at the cache
+price. Other OpenRouter models cache a repeated prefix by themselves. A single-pass call
+is never marked: a cache write costs more than a plain call.
+
 ## Cross-vendor review (XR)
 
 `scripts/cross-review.sh` (repo root) runs this engine on a **local** `git diff`

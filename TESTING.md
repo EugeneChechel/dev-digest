@@ -52,9 +52,11 @@ to enforce the onion layering; known legacy violations are baselined in
 | Suite | Lane | Covers |
 |---|---|---|
 | `ci-domain.test.ts`, `github-ci.test.ts` | server-unit | file bundle, workflow template, artifact zip parsing, shared-contract parity; GitHub client calls against a `fetch` stub |
-| `ci-runner.test.ts` | server-unit | imports `agent-runner/src/run.ts`: diff exclusion, exit codes, posting fallbacks, prompt injection through the PR title |
+| `ci-runner.test.ts` | server-unit | imports `agent-runner/src/run.ts`: diff exclusion, exit codes, posting fallbacks, prompt injection through the PR title, reuse of an already posted result, the diff size limit |
 | `ci-runner-bundle.test.ts` | server-unit | builds the bundle with `build.mjs --outfile <tmp>`, runs it against local HTTP stubs, checks that the OpenRouter key and the GitHub token are not in the bundle, the artifact or stdout/stderr |
 | `ci.it.test.ts` | server-integration | preview, export (PR and zip), refresh and list on a real Postgres; uses a stub runner file (`ciRunnerPath`), not the built bundle |
+
+On a real repo (not hermetic, creates a PR, needs `gh`): `scripts/ci-live-test.sh <owner/repo> [--require-check] [--check-reuse] [--cleanup]` checks the posted result, artifact repo id and commit, red check on a CRITICAL finding, no key in logs or artifact, and the run on CI Runs.
 
 The `server-unit` lane installs `agent-runner` (`npm ci`) in both the `typecheck` job (which also runs `npm run typecheck` and `npm run build` there) and the `unit` job, because these tests import its source. `e2e-web` builds the bundle before it starts the API.
 

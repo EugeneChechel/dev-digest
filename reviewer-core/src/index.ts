@@ -75,7 +75,7 @@ export {
 
 // The single OpenAI-compatible structured provider (OpenRouter), shared by the
 // CI runner and the server's openrouter path. Owns session grouping + guards.
-export { OpenRouterProvider, type OpenRouterProviderOptions } from './llm/openrouter.js';
+export { OpenRouterProvider, markCacheableContext, type OpenRouterProviderOptions } from './llm/openrouter.js';
 
 // Intent layer: derive a PR's motivation/scope with a cheap model + render it for the review prompt.
 export {

@@ -410,6 +410,8 @@ The `ci` module (`src/modules/ci/`, wired as `container.ci`) exports an agent to
 
 Tables: `ci_installations` (unique `(agent_id, repo)`) and `ci_runs` (a 1:1 companion of `agent_runs`, unique per workspace, repo, GitHub run id, attempt and agent slug), in `src/db/schema/ci.ts`. `ci/repository.ts` writes the `agent_runs` row itself so both rows share one transaction (a deliberate exception to module ownership).
 
+The generated workflow skips draft PRs (and runs again on `ready_for_review`), checks out only `.devdigest/`, and passes `DEVDIGEST_MAX_DIFF_KB` (300) to the runner; the runner reuses a result it already posted for the same diff (see [agent-runner/README.md](../agent-runner/README.md)). `scripts/ci-live-test.sh <owner/repo>` checks a real installation end to end.
+
 Refresh skips runs whose conclusion is `skipped` or `cancelled`, and runs from a branch of another repository. A run with no readable artifact is stored as a failed run with the reason. The artifact is trusted only for its own run: it is downloaded with the user's token from that run, and its `repository_id` and `head_sha` must equal the run's repository id and head commit, or the run is stored as failed (an artifact copied from another repo or commit). The stored commit (`ci_runs.head_sha`, migration `0020`) is GitHub's, shown on CI Runs.
 
 ```mermaid

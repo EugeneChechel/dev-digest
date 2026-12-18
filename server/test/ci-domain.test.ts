@@ -134,12 +134,12 @@ describe('buildFiles / toPreview', () => {
 describe('renderWorkflow', () => {
   const doc = (w = workflow()) => parseYaml(w) as Record<string, any>;
 
-  it('AC-4 reacts to pull_request only, with the chosen types and no paths filter', () => {
+  it('AC-4 reacts to pull_request only, with the chosen types plus ready_for_review and no paths filter', () => {
     const w = doc(workflow({ triggers: ['reopened', 'opened'] }));
     // never pull_request_target, and no other event
     expect(Object.keys(w.on)).toEqual(['pull_request']);
-    // types follow the chosen triggers in a fixed order
-    expect(w.on.pull_request.types).toEqual(['opened', 'reopened']);
+    // types follow the chosen triggers in a fixed order; a draft is reviewed once marked ready
+    expect(w.on.pull_request.types).toEqual(['opened', 'reopened', 'ready_for_review']);
     // a paths filter would hide pushes that only touch other files
     expect(w.on.pull_request.paths).toBeUndefined();
     expect(workflow()).not.toContain('pull_request_target');
@@ -150,8 +150,10 @@ describe('renderWorkflow', () => {
     expect(doc().permissions).toEqual({ contents: 'read', 'pull-requests': 'write' });
   });
 
-  it('AC-4 skips fork and Dependabot PRs and caps the job at 15 minutes', () => {
+  it('AC-4 skips draft, fork and Dependabot PRs and caps the job at 15 minutes', () => {
     const job = doc().jobs.review;
+    // a draft PR costs nothing until it is marked ready
+    expect(job.if).toContain('github.event.pull_request.draft == false');
     // the job condition compares the head repo with this repo and names the bot
     expect(job.if).toContain('github.event.pull_request.head.repo.full_name == github.repository');
     expect(job.if).toContain("dependabot[bot]");
@@ -178,8 +180,8 @@ describe('renderWorkflow', () => {
     ]);
     // a tag can be moved: every one is pinned by SHA
     for (const u of uses) expect(u).toMatch(/@[0-9a-f]{40}$/);
-    // checkout is regular and does not keep the token in git config
-    expect(steps[0]!.with).toEqual({ 'persist-credentials': false });
+    // checkout fetches only the DevDigest files and does not keep the token in git config
+    expect(steps[0]!.with).toEqual({ 'persist-credentials': false, 'sparse-checkout': '.devdigest' });
     // Node 24
     expect(steps[1]!.with['node-version']).toBe(24);
     // the artifact is uploaded after a failed review too
@@ -196,6 +198,8 @@ describe('renderWorkflow', () => {
     expect(run.env).toEqual({
       OPENROUTER_API_KEY: '${{ secrets.OPENROUTER_API_KEY }}',
       GITHUB_TOKEN: '${{ secrets.GITHUB_TOKEN }}',
+      // the diff size limit is plain text the user can edit in the preview
+      DEVDIGEST_MAX_DIFF_KB: '300',
     });
   });
 

@@ -3,7 +3,7 @@ Spec ID: SPEC-25
 Status: approved
 Supersedes: —
 Milestone: M6 · Related: SPEC-26 ([specs/client/M6-export-to-ci.md](../client/M6-export-to-ci.md)) · Design: `docs/design/export-to-ci/` (N12 Export Wizard, N13 CI Runs, agent CI tab)
-Revision: R3 · 2026-12-17 · lab requirements: the import binds each artifact to its run by repo id and PR head commit and stores that commit (AC-23, CI run fields, Untrusted inputs); R2 · 2026-12-17 · renumbered from SPEC-23/24 (taken by M7 Multi-Agent Review on feature/L07); R1 · 2026-12-16 · user approved two CI cost savings: a new push cancels the superseded job (Workflow table, NG-4, EC-11), machine-generated files are not sent to the model (AC-13, EC-12)
+Revision: R4 · 2026-12-17 · user approved CI cost savings: a result already posted for the same diff and agent is reused, drafts are skipped until ready, only `.devdigest/` is checked out, a diff size limit (AC-26, AC-27, Workflow table); R3 · 2026-12-17 · lab requirements: the import binds each artifact to its run by repo id and PR head commit and stores that commit (AC-23, CI run fields, Untrusted inputs); R2 · 2026-12-17 · renumbered from SPEC-23/24 (taken by M7 Multi-Agent Review on feature/L07); R1 · 2026-12-16 · user approved two CI cost savings: a new push cancels the superseded job (Workflow table, NG-4, EC-11), machine-generated files are not sent to the model (AC-13, EC-12)
 
 ## Problem and user
 A workspace user tunes a review agent in the studio, but it reviews a PR only when someone
@@ -46,7 +46,7 @@ flowchart LR
 ## User stories
 - US-1 As a workspace user, I want to preview and edit what will be exported, so that I know what lands in the repo. (G-1 → AC-1, AC-2, AC-3, AC-4, AC-5)
 - US-2 As a workspace user, I want the files delivered as one commit in a PR or as a zip, so that the config is reviewed like any code. (G-1 → AC-6, AC-7, AC-8, AC-9, AC-10, AC-11, AC-12)
-- US-3 As a reviewer, I want every deployed agent to review each PR and block the merge by its own gate, so that serious findings are not missed. (G-2 → AC-13, AC-14, AC-15, AC-16, AC-17, AC-18, AC-19)
+- US-3 As a reviewer, I want every deployed agent to review each PR and block the merge by its own gate, so that serious findings are not missed. (G-2 → AC-13, AC-14, AC-15, AC-16, AC-17, AC-18, AC-19, AC-26, AC-27)
 - US-4 As a workspace user, I want finished CI runs listed in the studio, so that I see what the agents did and what it cost. (G-3 → AC-20, AC-21, AC-22, AC-23, AC-24, AC-25)
 
 ## Acceptance criteria (EARS)
@@ -81,6 +81,10 @@ flowchart LR
 - [ ] AC-24 IF GitHub cannot be read for a repo, THEN the refresh shall report that repo with the reason and still import the other repos. (verify: it)
 - [ ] AC-25 WHEN a client lists CI runs, all or for one agent, the API shall return the latest 100 stored ones, newest first, with the fields in the Reference. (verify: it, contract)
 
+### CI cost
+- [ ] AC-26 WHEN an agent's result for the same reviewable diff, manifest, skills and post mode is already posted on the PR by the Actions bot, the CI runner shall reuse its verdict and findings count with cost 0, without a model call or a new post. (verify: unit)
+- [ ] AC-27 IF the reviewable diff is larger than the workflow's diff limit (300 KB by default), THEN the CI runner shall fail every agent with the size and the limit as the reason, without a model call. (verify: unit)
+
 ### Reference
 **Export files**
 
@@ -96,13 +100,14 @@ flowchart LR
 
 | Rule | Value |
 |---|---|
-| Event | `pull_request` only, never `pull_request_target`; types `opened`, `synchronize`, optional `reopened`; no `paths` filter |
+| Event | `pull_request` only, never `pull_request_target`; types `opened`, `synchronize`, optional `reopened`, always `ready_for_review`; no `paths` filter |
 | Permissions | `contents: read`, `pull-requests: write`, nothing else |
-| Job condition | skipped for PRs from forks and Dependabot |
-| Steps | regular checkout, Node 24, run the bundled runner for all manifests with the post mode, upload the artifact even after a failure |
+| Job condition | skipped for draft PRs and PRs from forks and Dependabot |
+| Steps | checkout of `.devdigest/` only, Node 24, run the bundled runner for all manifests with the post mode, upload the artifact even after a failure |
 | Actions | only `actions/checkout`, `actions/setup-node`, `actions/upload-artifact`, pinned by commit SHA; no DevDigest action |
 | Concurrency | one job per PR; a new push cancels the job that still runs for an older push |
 | Secrets | `OPENROUTER_API_KEY` by name from Actions secrets, the automatic `GITHUB_TOKEN` |
+| Diff limit | `DEVDIGEST_MAX_DIFF_KB`, 300 by default, editable in the preview |
 | First line | comment with the workflow version |
 
 **Excluded from review**

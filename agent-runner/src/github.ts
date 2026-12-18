@@ -1,7 +1,14 @@
 import type { GitHubReviewPayload } from '@devdigest/shared';
 
-/** The three GitHub calls the runner needs (M6-export-to-ci). Plain `fetch`, no octokit. */
+/** Login of the GITHUB_TOKEN in Actions: the only author whose result markers are trusted. */
+export const ACTIONS_BOT = 'github-actions[bot]';
+/** Pages of 100 read when looking for earlier results (a PR with more is reviewed again). */
+const MAX_PAGES = 10;
+
+/** The GitHub calls the runner needs (M6-export-to-ci). Plain `fetch`, no octokit. */
 export interface RunnerGitHub {
+  /** Bodies of the reviews (`review`) or PR comments (`comment`) posted by the Actions bot. */
+  listOwnBodies(kind: 'review' | 'comment'): Promise<string[]>;
   /** The PR's unified diff. */
   getDiff(): Promise<string>;
   /** One review with optional inline comments. */
@@ -46,6 +53,18 @@ export function createGitHub(opts: GitHubOptions): RunnerGitHub {
   }
 
   return {
+    async listOwnBodies(kind) {
+      const path = kind === 'review' ? `/pulls/${opts.prNumber}/reviews` : `/issues/${opts.prNumber}/comments`;
+      const bodies: string[] = [];
+      for (let page = 1; page <= MAX_PAGES; page++) {
+        const res = await call(`${path}?per_page=100&page=${page}`, { method: 'GET', accept: 'application/vnd.github+json' });
+        const items = (await res.json()) as Array<{ body?: string | null; user?: { login?: string } | null }>;
+        // Only the bot's own posts: anyone can write a comment that looks like a marker.
+        for (const it of items) if (it.user?.login === ACTIONS_BOT && it.body) bodies.push(it.body);
+        if (items.length < 100) break;
+      }
+      return bodies;
+    },
     async getDiff() {
       const res = await call(`/pulls/${opts.prNumber}`, {
         method: 'GET',

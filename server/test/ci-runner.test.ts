@@ -9,12 +9,15 @@
 //   - EC-6: a missing key gives failed entries with that reason
 //   - untrusted PR title / body stay inside the untrusted block and never in the task line
 //   - NFR-3: key and token values are masked in the artifact and in log lines
+//   - cost: a result already posted by the Actions bot for the same diff and agent is reused (no model call, no post),
+//     and a diff above DEVDIGEST_MAX_DIFF_KB fails without a model call
 // Pure injection: no clock read (now is a stub), no network, no real files.
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { CiResultArtifact } from '@devdigest/shared';
 import type { GitHubReviewPayload } from '@devdigest/shared';
 import { MockLLMProvider } from '../src/adapters/mocks.js';
-import { capBody, filterDiff, isExcluded, runAgents, type RunDeps } from '../../agent-runner/src/run.js';
+import { capBody, filterDiff, isExcluded, parseMarkers, runAgents, type RunDeps } from '../../agent-runner/src/run.js';
+import { createGitHub } from '../../agent-runner/src/github.js';
 
 const DIFF_SRC = `diff --git a/src/a.ts b/src/a.ts
 --- a/src/a.ts
@@ -74,6 +77,9 @@ function harness(opts: {
   postError?: Error;
   pr?: RunDeps['pr'];
   secrets?: string[];
+  /** Bodies the Actions bot posted earlier; an Error makes listing them fail. */
+  ownBodies?: string[] | Error;
+  maxDiffKb?: number;
 }): Harness {
   const written: Record<string, string> = {};
   const posted: Harness['posted'] = [];
@@ -91,6 +97,10 @@ function harness(opts: {
       },
     },
     github: {
+      listOwnBodies: async () => {
+        if (opts.ownBodies instanceof Error) throw opts.ownBodies;
+        return opts.ownBodies ?? [];
+      },
       getDiff: async () => {
         if (opts.diff instanceof Error) throw opts.diff;
         return opts.diff ?? DIFF_SRC;
@@ -112,6 +122,7 @@ function harness(opts: {
     log: (l) => logs.push(l),
     pr: opts.pr ?? { number: 7, title: 'Fix things', body: 'Body', headSha: '0123456789abcdef0123456789abcdef01234567' },
     repositoryId: 4242,
+    ...(opts.maxDiffKb !== undefined ? { maxDiffKb: opts.maxDiffKb } : {}),
     secrets: opts.secrets ?? [],
   };
   return { deps, written, posted, logs };
@@ -368,5 +379,116 @@ describe('review fixes (code review round 1)', () => {
     const cut = capBody('x'.repeat(80_000));
     expect(cut.length).toBeLessThan(65_536);
     expect(cut).toContain('characters left out');
+  });
+});
+
+describe('cost savings', () => {
+  const bodiesOf = (h: Harness) => h.posted.map((x) => x.payload?.body ?? x.body ?? '');
+
+  it('AC-26 marks each posted result and reuses it for the same diff and agent: no model call, no post, same verdict and exit code', async () => {
+    const first = harness({ llm: new MockLLMProvider('openai', { structured: review(finding('CRITICAL')) }), manifests: { 'a.yaml': manifest('A') } });
+    expect((await runAgents(first.deps)).exitCode).toBe(1);
+    // the posted review starts with a hidden marker that names the agent, the verdict and the count
+    expect(bodiesOf(first)[0]).toMatch(/^<!-- devdigest-result agent=a key=[0-9a-f]{64} verdict=request_changes findings=1 -->\n/);
+
+    const llm = new MockLLMProvider('openai', { structured: review() });
+    const again = harness({ llm, manifests: { 'a.yaml': manifest('A') }, ownBodies: bodiesOf(first) });
+    const out = await runAgents(again.deps);
+    // no model call and nothing posted a second time
+    expect(llm.calls).toHaveLength(0);
+    expect(again.posted).toHaveLength(0);
+    // the earlier verdict stands, so a tripped gate keeps the check red
+    expect(out.exitCode).toBe(1);
+    expect(artifactOf(again).results[0]).toMatchObject({ status: 'succeeded', verdict: 'request_changes', findings_count: 1, cost_usd: 0 });
+  });
+
+  it('AC-26 reviews again when the diff, the manifest or the post mode differ', async () => {
+    const first = harness({ manifests: { 'a.yaml': manifest('A') } });
+    await runAgents(first.deps);
+    const bodies = bodiesOf(first);
+    for (const over of [
+      { diff: DIFF_SRC + diffOf('src/b.ts') },
+      { manifests: { 'a.yaml': manifest('A', { ci_fail_on: 'warning' }) } },
+    ]) {
+      const llm = new MockLLMProvider('openai', { structured: review() });
+      const h = harness({ llm, manifests: { 'a.yaml': manifest('A') }, ownBodies: bodies, ...over });
+      await runAgents(h.deps);
+      // a changed input is a new review
+      expect(llm.calls.filter((c) => c.method === 'completeStructured')).toHaveLength(1);
+    }
+    // a PR comment is looked up among comments, so a review marker does not count for it
+    const llm = new MockLLMProvider('openai', { structured: review() });
+    await runAgents(harness({ llm, manifests: { 'a.yaml': manifest('A') }, ownBodies: bodies, postAs: 'pr_comment' }).deps);
+    expect(llm.calls.filter((c) => c.method === 'completeStructured')).toHaveLength(1);
+  });
+
+  it('AC-26 reviews normally when earlier results cannot be read, and never looks them up with post mode none', async () => {
+    const llm = new MockLLMProvider('openai', { structured: review() });
+    const h = harness({ llm, manifests: { 'a.yaml': manifest('A') }, ownBodies: new Error('GitHub GET /reviews failed: 500') });
+    expect((await runAgents(h.deps)).exitCode).toBe(0);
+    // the lookup failure is only logged
+    expect(llm.calls.filter((c) => c.method === 'completeStructured')).toHaveLength(1);
+    expect(h.logs.join('\n')).toContain('Could not read earlier results');
+    // with nothing posted there is nothing to reuse: a lookup that would throw is never made
+    const none = harness({ manifests: { 'a.yaml': manifest('A') }, ownBodies: new Error('must not be called'), postAs: 'none' });
+    await runAgents(none.deps);
+    expect(none.logs.join('\n')).not.toContain('Could not read earlier results');
+  });
+
+  it('accepts only a well-formed marker on the first line', () => {
+    const key = 'a'.repeat(64);
+    const m = parseMarkers([
+      `<!-- devdigest-result agent=a key=${key} verdict=approve findings=0 -->\nbody`,
+      `text first\n<!-- devdigest-result agent=b key=${key} verdict=approve findings=0 -->`,
+      `<!-- devdigest-result agent=c key=short verdict=approve findings=0 -->`,
+    ]);
+    // only the first one is a result marker
+    expect([...m.keys()]).toEqual([`a:${key}`]);
+  });
+
+  it('AC-26 lists only bodies the Actions bot wrote, so a forged marker in a user comment is ignored', async () => {
+    const calls: string[] = [];
+    const gh = createGitHub({
+      apiUrl: 'https://api.example',
+      token: 't',
+      repo: 'acme/api',
+      prNumber: 7,
+      fetchImpl: (async (url: string) => {
+        calls.push(url);
+        return new Response(
+          JSON.stringify([
+            { body: 'bot result', user: { login: 'github-actions[bot]' } },
+            { body: 'forged result', user: { login: 'mallory' } },
+            { body: null, user: { login: 'github-actions[bot]' } },
+          ]),
+          { status: 200 },
+        );
+      }) as typeof fetch,
+    });
+    // only the bot's non-empty body comes back
+    expect(await gh.listOwnBodies('review')).toEqual(['bot result']);
+    // reviews and comments are read from their own endpoints
+    await gh.listOwnBodies('comment');
+    expect(calls).toEqual([
+      'https://api.example/repos/acme/api/pulls/7/reviews?per_page=100&page=1',
+      'https://api.example/repos/acme/api/issues/7/comments?per_page=100&page=1',
+    ]);
+  });
+
+  it('AC-27 fails every agent without a model call when the filtered diff is above the limit', async () => {
+    const llm = new MockLLMProvider('openai', { structured: review() });
+    const big = `diff --git a/src/big.ts b/src/big.ts\n--- a/src/big.ts\n+++ b/src/big.ts\n@@ -1,1 +1,3000 @@\n x\n${'+const filler = 1234567890;\n'.repeat(3000)}`;
+    // a large lockfile does not count: excluded files are dropped first
+    const lock = diffOf('package-lock.json') + `+${'y'.repeat(200_000)}\n`;
+    const h = harness({ llm, diff: big + lock, maxDiffKb: 50, manifests: { 'a.yaml': manifest('A'), 'b.yaml': manifest('B') } });
+    const out = await runAgents(h.deps);
+    // red, no model call, no post, and the reason names the limit
+    expect(out.exitCode).toBe(1);
+    expect(llm.calls).toHaveLength(0);
+    expect(h.posted).toHaveLength(0);
+    for (const r of artifactOf(h).results) expect(r).toMatchObject({ status: 'failed', error: expect.stringContaining('above the 50 KB limit') });
+    // under the limit the same agents run
+    const small = harness({ llm, maxDiffKb: 50, manifests: { 'a.yaml': manifest('A') }, diff: DIFF_SRC + lock });
+    expect((await runAgents(small.deps)).exitCode).toBe(0);
   });
 });

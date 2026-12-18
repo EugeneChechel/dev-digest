@@ -29,9 +29,16 @@ upload of `devdigest-result.json` as `devdigest-result-<run_attempt>`, even afte
 
 1. Reads every `.devdigest/agents/*.yaml` (sorted) and validates it as `AgentManifest`.
 2. Downloads the PR diff and drops excluded files (below). An empty result means `no_findings`
-   for every agent, no model call and no post.
+   for every agent, no model call and no post. A result above `DEVDIGEST_MAX_DIFF_KB` fails
+   every agent with the size as the reason, also without a model call.
 3. Reviews the PR once per agent with `reviewPullRequest` from reviewer-core. The PR title and body
    go only into the engine's untrusted block.
+   Before the model call it looks for a result the Actions bot already posted on the PR with
+   the same key (sha256 of the filtered diff, manifest, skills and post mode, kept in a hidden
+   `<!-- devdigest-result … -->` first line). A match is reused: same verdict and findings
+   count, cost 0, no new post, and a tripped gate still fails the job. This makes re-runs,
+   rebases without changes and merges of the base branch free. Markers from other authors are
+   ignored.
 4. After all agents: posts each result, agents whose gate tripped last. A refused `APPROVE` is
    reposted as `COMMENT`; a review GitHub rejects because of an inline comment is reposted without
    inline comments; bodies are cut below GitHub's 65,536-character limit.
@@ -43,6 +50,7 @@ upload of `devdigest-result.json` as `devdigest-result-<run_attempt>`, even afte
 | `GITHUB_TOKEN`, `GITHUB_EVENT_PATH`, `GITHUB_REPOSITORY` | yes | set by Actions; without them, or without the PR head commit and repo id in the event, the runner exits 1 |
 | `OPENROUTER_API_KEY` | for reviews | repo secret; without it every agent is `failed` with that reason |
 | `GITHUB_API_URL`, `OPENROUTER_BASE_URL` | no | API endpoints (tests point them at local stubs) |
+| `DEVDIGEST_MAX_DIFF_KB` | no | limit of the filtered diff (default 300); above it every agent fails without a model call |
 
 Key and token values are masked as `***` in error texts, logs and the artifact.
 
