@@ -99,6 +99,8 @@ const WorkflowRunsResponse = z.object({
       created_at: z.string(),
       pull_requests: z.array(z.object({ number: z.number().int() })).nullish(),
       head_repository: z.object({ full_name: z.string() }).nullish(),
+      head_sha: z.string(),
+      repository: z.object({ id: z.number().int() }),
     }),
   ),
 });
@@ -527,6 +529,8 @@ export class OctokitGitHubClient implements GitHubClient {
       startedAt: r.run_started_at ?? r.created_at,
       prNumber: r.pull_requests?.[0]?.number ?? null,
       headRepo: r.head_repository?.full_name ?? null,
+      headSha: r.head_sha,
+      repoId: r.repository.id,
     }));
   }
 

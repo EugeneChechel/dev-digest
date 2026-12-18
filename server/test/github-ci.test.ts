@@ -144,6 +144,8 @@ describe('listWorkflowRuns', () => {
                   created_at: '2026-01-15T09:59:00Z',
                   pull_requests: [{ number: 7 }],
                   head_repository: { full_name: 'acme/api' },
+                  head_sha: '0123456789abcdef0123456789abcdef01234567',
+                  repository: { id: 4242 },
                 },
               ],
             },
@@ -161,6 +163,8 @@ describe('listWorkflowRuns', () => {
         startedAt: '2026-01-15T10:00:00Z',
         prNumber: 7,
         headRepo: 'acme/api',
+        headSha: '0123456789abcdef0123456789abcdef01234567',
+        repoId: 4242,
       },
     ]);
   });

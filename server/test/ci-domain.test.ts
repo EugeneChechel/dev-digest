@@ -207,7 +207,7 @@ describe('renderWorkflow', () => {
 
 describe('parseArtifact (untrusted zip)', () => {
   const entry = { agent: 'sec-abcdef12', status: 'succeeded', error: null, verdict: 'comment', findings_count: 2, cost_usd: 0.01, duration_ms: 1200 };
-  const good = { pr_number: 7, results: [entry] };
+  const good = { pr_number: 7, repository_id: 4242, head_sha: '0123456789abcdef0123456789abcdef01234567', results: [entry] };
   const zip = (files: Record<string, string | Uint8Array>) =>
     zipSync(Object.fromEntries(Object.entries(files).map(([k, v]) => [k, typeof v === 'string' ? strToU8(v) : v])));
 

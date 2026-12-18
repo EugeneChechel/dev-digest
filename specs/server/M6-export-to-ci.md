@@ -3,7 +3,7 @@ Spec ID: SPEC-25
 Status: approved
 Supersedes: —
 Milestone: M6 · Related: SPEC-26 ([specs/client/M6-export-to-ci.md](../client/M6-export-to-ci.md)) · Design: `docs/design/export-to-ci/` (N12 Export Wizard, N13 CI Runs, agent CI tab)
-Revision: R2 · 2026-12-17 · renumbered from SPEC-23/24 (taken by M7 Multi-Agent Review on feature/L07); R1 · 2026-12-16 · user approved two CI cost savings: a new push cancels the superseded job (Workflow table, NG-4, EC-11), machine-generated files are not sent to the model (AC-13, EC-12)
+Revision: R3 · 2026-12-17 · lab requirements: the import binds each artifact to its run by repo id and PR head commit and stores that commit (AC-23, CI run fields, Untrusted inputs); R2 · 2026-12-17 · renumbered from SPEC-23/24 (taken by M7 Multi-Agent Review on feature/L07); R1 · 2026-12-16 · user approved two CI cost savings: a new push cancels the superseded job (Workflow table, NG-4, EC-11), machine-generated files are not sent to the model (AC-13, EC-12)
 
 ## Problem and user
 A workspace user tunes a review agent in the studio, but it reviews a PR only when someone
@@ -77,7 +77,7 @@ flowchart LR
 - [ ] AC-20 WHEN a client requests a refresh, the API shall import the results of the 100 latest completed workflow runs of each repo with an installation, skipping runs from forks and runs whose job was skipped or cancelled. (verify: it)
 - [ ] AC-21 WHEN a CI run is imported, the API shall store it as one finished run with `source` `ci` and no link to a local PR, so that PR timelines, PR list costs and skill statistics keep their values. (verify: it)
 - [ ] AC-22 WHEN a refresh meets a result that is already stored (same repo, Actions run, attempt and agent), the API shall not add a second CI run. (verify: it)
-- [ ] AC-23 IF a completed workflow run has a missing, expired, oversized or invalid artifact, THEN the API shall store one `failed` CI run for it with the reason and no agent. (verify: it)
+- [ ] AC-23 IF a completed workflow run has a missing, expired, oversized or invalid artifact, or one whose repo id or head commit differs from the run's, THEN the API shall store one `failed` CI run for it with the reason and no agent. (verify: it)
 - [ ] AC-24 IF GitHub cannot be read for a repo, THEN the refresh shall report that repo with the reason and still import the other repos. (verify: it)
 - [ ] AC-25 WHEN a client lists CI runs, all or for one agent, the API shall return the latest 100 stored ones, newest first, with the fields in the Reference. (verify: it, contract)
 
@@ -115,7 +115,7 @@ flowchart LR
 
 **Token permissions** (R-1): classic `repo` + `workflow`; fine-grained Contents, Workflows and Pull requests write, Actions read.
 
-**CI run fields**: repo, PR number, agent, status (`succeeded`, `no_findings`, `failed` with reason), verdict, findings count, cost (null = unknown), duration, time, Actions URL. A tripped gate is `succeeded` with verdict `request_changes`.
+**CI run fields**: repo, PR number, head commit SHA of the run (from GitHub), agent, status (`succeeded`, `no_findings`, `failed` with reason), verdict, findings count, cost (null = unknown), duration, time, Actions URL. A tripped gate is `succeeded` with verdict `request_changes`.
 
 ## Edge cases
 - EC-1 A second agent is exported to the same repo → its manifest and skills are added; the shared workflow is replaced by the new export, so the last triggers, post mode and edits win, visible in the PR diff (→ AC-5, AC-7)
@@ -145,7 +145,7 @@ flowchart LR
 | Agent config, linked skills | server · agents and skills data | the studio | the repo holds a copy; export again to update it |
 | Connected repo, default branch | server · repos data | the studio | only connected repos are accepted |
 | Runner bundle | `agent-runner` build inside the DevDigest installation | DevDigest | no model call to build or export |
-| Run facts: repo, PR, URL, time, attempt | GitHub REST API | GitHub | read on refresh only; artifacts live 90 days by default (R-3) |
+| Run facts: repo, repo id, PR, head commit, URL, time, attempt | GitHub REST API | GitHub | read on refresh only; artifacts live 90 days by default (R-3) |
 | Verdict, counts, cost, duration | result artifact (`CiResultArtifact`) | the CI runner | model calls happen only in CI |
 | CI run | `agent_runs` with `source` `ci` (`CiRun`) | the studio | user requirement |
 
@@ -190,7 +190,7 @@ secrets for forks, a skipped job counts as success for a required check.
 | Input | Why untrusted | Required handling | AC |
 |---|---|---|---|
 | PR diff, title, description in CI | written by the PR author | the review engine's untrusted blocks and grounding; only `pull_request`, minimal permissions | AC-4, AC-13 |
-| Result artifact | any workflow in the repo can upload one | 1 MB limit before and after unpacking, one expected JSON file, schema validation; repo, PR, URL and time come from GitHub; forks ignored | AC-20, AC-23 |
+| Result artifact | any workflow in the repo can upload one | 1 MB limit before and after unpacking, one expected JSON file, schema validation; the artifact's repo id and head commit must equal the run's; repo, PR, commit, URL and time come from GitHub, downloaded with the user's token; forks ignored | AC-20, AC-23 |
 | Edited workflow text | free text from the client | size limit, fixed path, reviewed in the PR | AC-5 |
 | Agent and skill names | free text used in file paths | slugs only | AC-3 |
 | GitHub error text | third-party text | returned as plain text without token values | AC-11 |

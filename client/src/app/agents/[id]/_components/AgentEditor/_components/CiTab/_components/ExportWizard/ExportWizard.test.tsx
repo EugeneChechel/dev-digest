@@ -1,6 +1,6 @@
 // Covers:
 //   - AC-1/NFR-7: the wizard opens on Target, the current step is announced, controls are native radios / checkboxes / buttons
-//   - AC-3/EC-1: GitHub Actions is the selected, recommended target, the others are disabled "Coming soon"; no connected repo blocks Continue
+//   - AC-3/EC-1: GitHub Actions is the only, selected, recommended target; no connected repo blocks Continue
 //   - AC-4/AC-5/NFR-3: Preview lists every file, shows the selected one as text, only the workflow is editable, the visibility warning is shown
 //   - AC-6/AC-8: Configure defaults (opened + synchronize on, reopened off, one trigger required, GitHub review) and the merge-gate / fork hints
 //   - AC-7: changing an option regenerates the preview; an edited workflow asks for confirmation first
@@ -41,7 +41,7 @@ async function toInstall() {
 const mount = () => renderCi(<ExportWizard agent={agentFixture()} onClose={vi.fn()} />);
 
 describe("ExportWizard", () => {
-  it("AC-1 opens on Target with the step announced (NFR-7); AC-3 GitHub Actions is recommended and the rest are coming soon", async () => {
+  it("AC-1 opens on Target with the step announced (NFR-7); AC-3 GitHub Actions is the only, recommended target", async () => {
     mockApi({ ...base });
     mount();
     // the first step is announced to assistive technology
@@ -49,9 +49,9 @@ describe("ExportWizard", () => {
     // GitHub Actions is selected and recommended
     expect(screen.getByRole("radio", { name: /GitHub Actions/ })).toBeChecked();
     expect(screen.getByText("recommended")).toBeInTheDocument();
-    // the other targets are disabled and marked
-    for (const name of [/CircleCI/, /Jenkins/, /Generic CLI/]) expect(screen.getByRole("radio", { name })).toBeDisabled();
-    expect(screen.getAllByText("Coming soon")).toHaveLength(3);
+    // targets without a generator (CircleCI, Jenkins, Generic CLI) are not offered at all
+    for (const name of [/CircleCI/, /Jenkins/, /Generic CLI/]) expect(screen.queryByRole("radio", { name })).not.toBeInTheDocument();
+    expect(screen.queryByText("Coming soon")).not.toBeInTheDocument();
     // Continue waits for a repo
     expect(continueBtn()).toBeDisabled();
     fireEvent.click(await screen.findByRole("radio", { name: "acme/api" }));

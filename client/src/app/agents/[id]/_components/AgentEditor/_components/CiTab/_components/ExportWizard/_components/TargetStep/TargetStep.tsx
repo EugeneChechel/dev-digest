@@ -39,22 +39,16 @@ export function TargetStep({ repos, repo, onRepo }: Props) {
         <legend className="mb-1 text-sm font-medium text-text-primary">{t("exportWizard.target.targetLabel")}</legend>
         {TARGETS.map((target) => (
           <label
-            key={target.key}
-            className={`flex items-start gap-2 rounded-lg border border-border p-3 text-sm ${
-              target.enabled ? "cursor-pointer bg-bg-elevated" : "cursor-not-allowed opacity-60"
-            }`}
+            key={target}
+            className="flex cursor-pointer items-start gap-2 rounded-lg border border-border bg-bg-elevated p-3 text-sm"
           >
-            <input type="radio" name="ci-target" value={target.key} checked={target.enabled} disabled={!target.enabled} readOnly />
+            <input type="radio" name="ci-target" value={target} checked readOnly />
             <span className="flex flex-col gap-0.5">
               <span className="font-medium text-text-primary">
-                {t(`exportWizard.target.${target.key}`)}
-                {target.enabled ? (
-                  <span className="ml-2 text-xs font-normal text-ok">{t("exportWizard.target.recommended")}</span>
-                ) : (
-                  <span className="ml-2 text-xs font-normal text-text-muted">{t("exportWizard.target.comingSoon")}</span>
-                )}
+                {t(`exportWizard.target.${target}`)}
+                <span className="ml-2 text-xs font-normal text-ok">{t("exportWizard.target.recommended")}</span>
               </span>
-              <span className="text-xs text-text-secondary">{t(`exportWizard.target.${target.key}Desc`)}</span>
+              <span className="text-xs text-text-secondary">{t(`exportWizard.target.${target}Desc`)}</span>
             </span>
           </label>
         ))}

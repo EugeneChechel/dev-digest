@@ -23,7 +23,8 @@
       "findings": "Findings",
       "cost": "Cost",
       "duration": "Duration",
-      "job": "Job"
+      "job": "Job",
+      "commit": "Commit"
     },
     "viewJob": "View job",
     "viewJobLabel": "View job for {repo} {pr}",
@@ -62,15 +63,8 @@
       "addRepo": "Connect a repository",
       "targetLabel": "Target",
       "recommended": "recommended",
-      "comingSoon": "Coming soon",
       "gha": "GitHub Actions",
-      "ghaDesc": "Runs on pull_request events",
-      "circle": "CircleCI",
-      "circleDesc": "config.yml job",
-      "jenkins": "Jenkins",
-      "jenkinsDesc": "Pipeline stage",
-      "cli": "Generic CLI",
-      "cliDesc": "devdigest review --pr"
+      "ghaDesc": "Runs on pull_request events"
     },
     "preview": {
       "filesLabel": "Files to create",

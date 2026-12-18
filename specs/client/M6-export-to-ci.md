@@ -3,7 +3,7 @@ Spec ID: SPEC-26
 Status: approved
 Supersedes: —
 Milestone: M6 · Related: SPEC-25 ([specs/server/M6-export-to-ci.md](../server/M6-export-to-ci.md)) · Design: `docs/design/export-to-ci/` (`screen_export.jsx` N12, `screen_cizruns.jsx` N13, `screen_agents.jsx` CITab)
-Revision: R1 · 2026-12-17 · renumbered from SPEC-24 (taken by M7 Multi-Agent Review on feature/L07); no requirement changed
+Revision: R2 · 2026-12-17 · lab requirements: only targets with a generator are shown (AC-3), CI Runs shows the commit (AC-14); R1 · 2026-12-17 · renumbered from SPEC-24 (taken by M7 Multi-Agent Review on feature/L07); no requirement changed
 
 ## Problem and user
 A workspace user has a ready review agent and no way in the studio to put it on every PR of a
@@ -48,7 +48,7 @@ flowchart LR
 ### Export Wizard
 - [ ] AC-1 WHEN the user clicks Add to CI on the CI tab, the Export Wizard shall open on the first of its steps Target, Preview, Configure and Install. (verify: unit, e2e)
 - [ ] AC-2 IF the agent's provider is not OpenRouter, THEN the CI tab shall disable Add to CI and show the reason. (verify: unit)
-- [ ] AC-3 The Target step shall offer a choice of connected repos and GitHub Actions as the selected, recommended target, with CircleCI, Jenkins and Generic CLI disabled and marked "Coming soon". (verify: unit)
+- [ ] AC-3 The Target step shall offer a choice of connected repos and GitHub Actions as the selected, recommended target, and no target whose generator does not exist (CircleCI, Jenkins and Generic CLI are not shown). (verify: unit)
 - [ ] AC-4 WHEN the user opens the Preview step, the Export Wizard shall list every export file, show the contents of the selected one, and allow edits only in the workflow file. (verify: unit)
 - [ ] AC-5 The Preview step shall warn that the system prompt and skills become readable to everyone with access to the repo. (verify: unit)
 - [ ] AC-6 The Configure step shall offer the triggers `opened` and `synchronize` (on) and `reopened` (off), at least one of them required, and "Post results as" GitHub review (default, recommended), PR comment or exit code only. (verify: unit)
@@ -63,7 +63,7 @@ flowchart LR
 
 ### CI Runs page
 - [ ] AC-13 WHEN the user opens the CI Runs page or clicks Refresh, the page shall request a refresh from GitHub and then show the updated list, with the stored runs visible meanwhile. (verify: unit)
-- [ ] AC-14 The CI Runs page shall show time, PR number, repo, agent, status, verdict, findings count, cost, duration and a "View job" link for each run, and "—" for an unknown value. (verify: unit)
+- [ ] AC-14 The CI Runs page shall show time, PR number, repo, short commit SHA, agent, status, verdict, findings count, cost, duration and a "View job" link for each run, and "—" for an unknown value. (verify: unit)
 - [ ] AC-15 IF the refresh fails for a repo, THEN the CI Runs page shall keep the stored runs and show the repo with the reason. (verify: unit)
 
 ## Edge cases

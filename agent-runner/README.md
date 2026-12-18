@@ -40,7 +40,7 @@ upload of `devdigest-result.json` as `devdigest-result-<run_attempt>`, even afte
 
 | Variable | Required | Notes |
 |---|---|---|
-| `GITHUB_TOKEN`, `GITHUB_EVENT_PATH`, `GITHUB_REPOSITORY` | yes | set by Actions; without them the runner exits 1 |
+| `GITHUB_TOKEN`, `GITHUB_EVENT_PATH`, `GITHUB_REPOSITORY` | yes | set by Actions; without them, or without the PR head commit and repo id in the event, the runner exits 1 |
 | `OPENROUTER_API_KEY` | for reviews | repo secret; without it every agent is `failed` with that reason |
 | `GITHUB_API_URL`, `OPENROUTER_BASE_URL` | no | API endpoints (tests point them at local stubs) |
 
@@ -61,7 +61,9 @@ quoted non-ASCII paths are decoded first (`src/diff-paths.ts`).
   or the arguments or environment are wrong. Every agent is still processed first.
 
 `devdigest-result.json` follows `CiResultArtifact` (one entry per agent with status, verdict,
-findings count, cost and duration). It is not written when there is no manifest.
+findings count, cost and duration), plus the PR number, `repository_id` and `head_sha` from the
+`pull_request` event; the studio refuses an artifact whose repo id or commit differs from the run
+it was downloaded from. It holds no key or token. It is not written when there is no manifest.
 
 ## Layout
 

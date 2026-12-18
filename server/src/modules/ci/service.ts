@@ -24,7 +24,7 @@ import {
   TOKEN_PERMISSIONS_HINT,
   WORKFLOW_FILE,
 } from './constants.js';
-import { ARTIFACT_FAILURE_REASON, parseArtifact } from './domain/artifact.js';
+import { ARTIFACT_FAILURE_REASON, ARTIFACT_MISMATCH_REASON, parseArtifact } from './domain/artifact.js';
 import { buildFiles, slugify, toPreview } from './domain/bundle.js';
 import { renderWorkflow } from './domain/workflow.js';
 import type { CiAgentSource, CiStore } from './ports.js';
@@ -266,6 +266,7 @@ export class CiService {
       githubRunId: run.id,
       runAttempt: run.attempt,
       githubUrl: run.url,
+      headSha: run.headSha,
       ranAt: Number.isNaN(started.getTime()) ? this.deps.now() : started,
     };
     const failedRow = (reason: string, prNumber: number | null): CiRunInsert => ({
@@ -294,6 +295,11 @@ export class CiService {
     if (!parsed.ok) return [failedRow(parsed.reason, run.prNumber)];
 
     const { artifact } = parsed;
+    // Bind the result to the run it was downloaded from: an artifact copied from another
+    // repo or another commit is refused, so a run is shown only with the code it reviewed.
+    if (artifact.repository_id !== run.repoId || artifact.head_sha !== run.headSha) {
+      return [failedRow(ARTIFACT_MISMATCH_REASON, run.prNumber)];
+    }
     const prNumber = run.prNumber ?? artifact.pr_number;
     const rows: CiRunInsert[] = [];
     for (const entry of artifact.results) {

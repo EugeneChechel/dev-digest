@@ -69,6 +69,8 @@ export interface CiRunInsert {
   agentSlug: string;
   verdict: Verdict | null;
   githubUrl: string;
+  /** PR head commit of the workflow run (from GitHub, not from the artifact). */
+  headSha: string;
   ranAt: Date;
   failed: boolean;
   error: string | null;

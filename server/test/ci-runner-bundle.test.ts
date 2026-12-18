@@ -131,7 +131,7 @@ describe('built CI runner bundle', () => {
     );
     await writeFile(path.join(repo, '.devdigest/skills/rule-one.md'), '### Rule One\n\nNEVER use eval\n');
     const event = path.join(repo, 'event.json');
-    await writeFile(event, JSON.stringify({ pull_request: { number: 7, title: 'Add feature', body: 'text' } }));
+    await writeFile(event, JSON.stringify({ pull_request: { number: 7, title: 'Add feature', body: 'text', head: { sha: '0123456789abcdef0123456789abcdef01234567' } }, repository: { id: 4242 } }));
 
     const out = await exec(repo, {
       GITHUB_TOKEN: TOKEN,
@@ -146,7 +146,7 @@ describe('built CI runner bundle', () => {
     expect(out.code).toBe(1);
     const artifact = CiResultArtifact.parse(JSON.parse(await readFile(path.join(repo, 'devdigest-result.json'), 'utf8')));
     // one entry for the one manifest, named by its file stem, with the verdict from the finding
-    expect(artifact).toMatchObject({ pr_number: 7, results: [{ agent: 'sec-12345678', status: 'succeeded', verdict: 'request_changes', findings_count: 1, cost_usd: 0.0123 }] });
+    expect(artifact).toMatchObject({ pr_number: 7, repository_id: 4242, head_sha: '0123456789abcdef0123456789abcdef01234567', results: [{ agent: 'sec-12345678', status: 'succeeded', verdict: 'request_changes', findings_count: 1, cost_usd: 0.0123 }] });
     // the review was posted on the PR with REQUEST_CHANGES
     const review = seen.gh.find((c) => c.method === 'POST' && c.url.endsWith('/pulls/7/reviews'))!;
     expect(JSON.parse(review.body).event).toBe('REQUEST_CHANGES');

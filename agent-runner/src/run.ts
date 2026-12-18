@@ -97,7 +97,9 @@ export interface RunDeps {
   postAs: CiPostAs;
   now: () => number;
   log: (line: string) => void;
-  pr: { number: number | null; title: string; body: string };
+  pr: { number: number | null; title: string; body: string; headSha: string };
+  /** GitHub id of the repo the job runs in (from the event payload). */
+  repositoryId: number;
   /** Secret values to mask in error texts. */
   secrets: string[];
 }
@@ -158,6 +160,8 @@ export async function runAgents(deps: RunDeps): Promise<RunOutcome> {
   const finish = async (pending: Pending[], exitCode: 0 | 1): Promise<RunOutcome> => {
     const artifact: CiResultArtifact = {
       pr_number: deps.pr.number,
+      repository_id: deps.repositoryId,
+      head_sha: deps.pr.headSha,
       results: pending.map((p) => p.result),
     };
     await files.write(RESULT_FILE, JSON.stringify(artifact));

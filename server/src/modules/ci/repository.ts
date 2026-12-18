@@ -153,6 +153,7 @@ export class CiRepository implements CiStore {
         agentSlug: run.agentSlug,
         verdict: run.verdict,
         githubUrl: run.githubUrl,
+        headSha: run.headSha,
       })
       .onConflictDoNothing()
       .returning({ id: t.ciRuns.id });
@@ -170,6 +171,7 @@ export class CiRepository implements CiStore {
         agentSlug: t.ciRuns.agentSlug,
         verdict: t.ciRuns.verdict,
         githubUrl: t.ciRuns.githubUrl,
+        headSha: t.ciRuns.headSha,
         agentId: t.agentRuns.agentId,
         agentName: t.agents.name,
         status: t.agentRuns.status,
@@ -206,6 +208,7 @@ export class CiRepository implements CiStore {
         duration_ms: r.durationMs,
         ran_at: r.ranAt.toISOString(),
         github_url: r.githubUrl,
+        head_sha: r.headSha,
       };
     });
   }

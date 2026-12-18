@@ -50,7 +50,7 @@ describe("CiRunsView", () => {
       [RUNS]: {
         body: [
           runFixture(),
-          runFixture({ id: "r2", status: "failed", agent: null, agent_id: null, verdict: null, findings_count: null, cost_usd: null, duration_ms: null, pr_number: null, error: "<img src=x onerror=alert(1)> no artifact", github_url: "https://evil.example/run" }),
+          runFixture({ id: "r2", status: "failed", agent: null, agent_id: null, verdict: null, findings_count: null, cost_usd: null, duration_ms: null, pr_number: null, head_sha: null, error: "<img src=x onerror=alert(1)> no artifact", github_url: "https://evil.example/run" }),
         ],
       },
       [REFRESH]: { body: { imported: 0, errors: [] } },
@@ -58,8 +58,8 @@ describe("CiRunsView", () => {
     renderCi(<CiRunsView />);
     const rows = await screen.findAllByRole("row");
     const ok = within(rows[1]!);
-    // the full run: PR, repo, agent, status, verdict, findings, cost, duration
-    for (const text of ["#7", "acme/api", "Security Reviewer", "Succeeded", "Comment", "3", "$0.012", "12.5s"]) expect(ok.getByText(text)).toBeInTheDocument();
+    // the full run: PR, repo, commit (short SHA), agent, status, verdict, findings, cost, duration
+    for (const text of ["#7", "acme/api", "0123456", "Security Reviewer", "Succeeded", "Comment", "3", "$0.012", "12.5s"]) expect(ok.getByText(text)).toBeInTheDocument();
     // its job link goes to GitHub
     expect(ok.getByRole("link", { name: "View job for acme/api #7" })).toHaveAttribute("href", "https://github.com/acme/api/actions/runs/1");
     const failed = within(rows[2]!);

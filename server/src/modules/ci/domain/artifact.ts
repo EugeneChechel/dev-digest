@@ -49,3 +49,6 @@ export const ARTIFACT_FAILURE_REASON = {
   expired: 'The result artifact has expired on GitHub.',
   too_large: 'Result artifact is larger than 1 MB.',
 } as const;
+
+/** The artifact names another repo or commit than the workflow run it came from. */
+export const ARTIFACT_MISMATCH_REASON = 'Result artifact does not belong to this workflow run (repository or commit differs).';

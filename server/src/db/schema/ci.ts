@@ -57,6 +57,7 @@ export const ciRuns = pgTable(
     /** Slug the runner reported; kept for display after the agent is deleted. */
     agentSlug: text('agent_slug').notNull().default(''),
     verdict: text('verdict'),
+    headSha: text('head_sha'),
     githubUrl: text('github_url'),
   },
   (t) => ({

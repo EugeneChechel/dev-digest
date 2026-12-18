@@ -57,8 +57,10 @@ const entry = (agent: string, over: Record<string, unknown> = {}) => ({
   duration_ms: 1500,
   ...over,
 });
-const artifactZip = (results: unknown[], pr = 7) =>
-  zipSync({ [RESULT_FILE]: strToU8(JSON.stringify({ pr_number: pr, results })) });
+const HEAD_SHA = '0123456789abcdef0123456789abcdef01234567';
+const REPO_ID = 4242;
+const artifactZip = (results: unknown[], pr = 7, over: Record<string, unknown> = {}) =>
+  zipSync({ [RESULT_FILE]: strToU8(JSON.stringify({ pr_number: pr, repository_id: REPO_ID, head_sha: HEAD_SHA, results, ...over })) });
 const run = (id: number, repo: string, over: Partial<WorkflowRunInfo> = {}): WorkflowRunInfo => ({
   id,
   attempt: 1,
@@ -67,6 +69,8 @@ const run = (id: number, repo: string, over: Partial<WorkflowRunInfo> = {}): Wor
   startedAt: '2026-01-15T10:00:00Z',
   prNumber: 7,
   headRepo: repo,
+  headSha: HEAD_SHA,
+  repoId: REPO_ID,
   ...over,
 });
 
@@ -417,7 +421,38 @@ d('ci routes (Testcontainers pg)', () => {
         duration_ms: 1500,
         ran_at: '2026-01-15T10:00:00.000Z',
         github_url: `https://github.com/${repo.full}/actions/runs/101`,
+        // the commit is GitHub's head SHA of the run
+        head_sha: HEAD_SHA,
       });
+    });
+
+    it('binds an artifact to its run: another repo id or another commit makes a failed run, never a result', async () => {
+      const repo = await newRepo();
+      const agentId = await newAgent();
+      const boot = await app();
+      const slug = await install(boot.a, agentId, repo.full);
+      const github = new MockGitHubClient({
+        workflowRuns: { [repo.full]: [run(701, repo.full), run(702, repo.full), run(703, repo.full)] },
+        artifacts: {
+          // 701: copied from a run of another repository
+          '701:devdigest-result-1': { ok: true, zip: artifactZip([entry(slug)], 7, { repository_id: 9999 }) },
+          // 702: written for another commit than the one the run checked out
+          '702:devdigest-result-1': { ok: true, zip: artifactZip([entry(slug)], 7, { head_sha: 'f'.repeat(40) }) },
+          // 703: matches the run
+          '703:devdigest-result-1': { ok: true, zip: artifactZip([entry(slug)]) },
+        },
+      });
+      const { a } = await app(github);
+      expect((await refresh(a)).json()).toEqual({ imported: 3, errors: [] });
+      const mine = ((await a.inject({ method: 'GET', url: '/ci/runs' })).json() as CiRun[]).filter((r) => r.repo === repo.full);
+      const byRun = (id: number) => mine.find((r) => r.github_url?.endsWith(`/runs/${id}`))!;
+      // the mismatched artifacts give no agent result, only a failed run with the reason
+      for (const id of [701, 702]) {
+        expect(byRun(id)).toMatchObject({ status: 'failed', agent_id: null, verdict: null, findings_count: null });
+        expect(byRun(id).error).toContain('does not belong to this workflow run');
+      }
+      // the matching one is imported with its result and commit
+      expect(byRun(703)).toMatchObject({ status: 'succeeded', agent_id: agentId, head_sha: HEAD_SHA });
     });
 
     it('AC-21 stores a finished agent_run with source ci and no PR; PR cost and skill stats stay as they were', async () => {

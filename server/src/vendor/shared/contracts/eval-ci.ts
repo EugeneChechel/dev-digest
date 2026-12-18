@@ -166,6 +166,8 @@ export const CiRun = z.object({
   duration_ms: z.number().int().nullable(),
   ran_at: z.string(),
   github_url: z.string().nullable(),
+  /** PR head commit of the workflow run, as GitHub reports it; null when unknown. */
+  head_sha: z.string().nullable(),
 });
 export type CiRun = z.infer<typeof CiRun>;
 
@@ -195,6 +197,10 @@ export type CiAgentResult = z.infer<typeof CiAgentResult>;
  */
 export const CiResultArtifact = z.object({
   pr_number: z.number().int().positive().max(2_147_483_647).nullable(),
+  /** GitHub id of the repo the job ran in; the import checks it against the workflow run. */
+  repository_id: z.number().int().positive(),
+  /** PR head commit the job reviewed; the import checks it against the workflow run. */
+  head_sha: z.string().regex(/^[0-9a-f]{40}$/),
   results: z.array(CiAgentResult).min(1).max(50),
 });
 export type CiResultArtifact = z.infer<typeof CiResultArtifact>;

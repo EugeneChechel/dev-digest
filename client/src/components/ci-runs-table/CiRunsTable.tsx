@@ -7,7 +7,7 @@ import React from "react";
 import { useFormatter, useTranslations } from "next-intl";
 import type { CiRun, CiRunStatus } from "@devdigest/shared";
 import { isGithubUrl } from "@/lib/github-urls";
-import { MAX_ROWS } from "./constants";
+import { MAX_ROWS, SHORT_SHA } from "./constants";
 import { NO_VALUE, formatUsd } from "@/lib/format";
 
 
@@ -35,6 +35,7 @@ export function CiRunsTable({ runs }: { runs: CiRun[] }) {
             <th className={TH}>{t("runs.table.timestamp")}</th>
             <th className={TH}>{t("runs.table.pullRequest")}</th>
             <th className={TH}>{t("runs.table.repo")}</th>
+            <th className={TH}>{t("runs.table.commit")}</th>
             <th className={TH}>{t("runs.table.agent")}</th>
             <th className={TH}>{t("runs.table.status")}</th>
             <th className={TH}>{t("runs.table.verdict")}</th>
@@ -54,6 +55,9 @@ export function CiRunsTable({ runs }: { runs: CiRun[] }) {
                 </td>
                 <td className={`${TD} font-mono`}>{pr}</td>
                 <td className={`${TD} font-mono`}>{run.repo}</td>
+                <td className={`${TD} font-mono`} title={run.head_sha ?? undefined}>
+                  {run.head_sha ? run.head_sha.slice(0, SHORT_SHA) : NO_VALUE}
+                </td>
                 <td className={TD}>{run.agent ?? NO_VALUE}</td>
                 <td className={TD}>
                   <span className={`inline-block rounded-full px-2 py-0.5 text-xs font-medium ${STATUS_CLASS[run.status]}`}>

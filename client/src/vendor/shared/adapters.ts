@@ -171,6 +171,10 @@ export interface WorkflowRunInfo {
   prNumber: number | null;
   /** `owner/name` of the PR head repo; null when GitHub gives none. */
   headRepo: string | null;
+  /** Commit the run checked out (the PR head). */
+  headSha: string;
+  /** GitHub id of the repo the run belongs to. */
+  repoId: number;
 }
 
 export type RunArtifactResult =

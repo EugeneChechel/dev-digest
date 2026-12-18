@@ -55,6 +55,7 @@ export function runFixture(over: Partial<CiRun> = {}): CiRun {
     duration_ms: 12_500,
     ran_at: "2026-01-15T09:00:00.000Z",
     github_url: "https://github.com/acme/api/actions/runs/1",
+    head_sha: "0123456789abcdef0123456789abcdef01234567",
     ...over,
   };
 }

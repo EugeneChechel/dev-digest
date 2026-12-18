@@ -37,10 +37,14 @@ async function main(): Promise<void> {
   }
 
   const event = JSON.parse(await readFile(eventPath, 'utf8')) as {
-    pull_request?: { number?: number; title?: string; body?: string | null };
+    pull_request?: { number?: number; title?: string; body?: string | null; head?: { sha?: string } };
+    repository?: { id?: number };
   };
   const pr = event.pull_request;
   if (!pr?.number) fail('the Actions event is not a pull_request event');
+  const headSha = pr.head?.sha;
+  const repositoryId = event.repository?.id;
+  if (!headSha || !repositoryId) fail('the pull_request event has no head commit or repository id');
 
   const apiKey = env.OPENROUTER_API_KEY;
   const llm = apiKey
@@ -59,7 +63,8 @@ async function main(): Promise<void> {
     postAs,
     now: () => Date.now(),
     log: (line) => console.log(line),
-    pr: { number: pr.number, title: pr.title ?? '', body: pr.body ?? '' },
+    pr: { number: pr.number, title: pr.title ?? '', body: pr.body ?? '', headSha },
+    repositoryId,
     secrets: [apiKey ?? '', token],
   });
   process.exit(outcome.exitCode);
