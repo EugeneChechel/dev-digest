@@ -84,6 +84,9 @@ export interface AssembledPrompt {
   assembly: PromptAssembly;
 }
 
+/** Heading of the last user section; everything before it is the reusable context. */
+export const DIFF_HEADING = '## Diff to review';
+
 /**
  * Assemble the messages array + the PromptAssembly record for the run trace.
  * Untrusted blocks (specs, diff) are delimiter-wrapped; the injection guard is
@@ -132,7 +135,7 @@ export function assemblePrompt(parts: PromptParts): AssembledPrompt {
       `## Callers of changed symbols\n${wrapUntrusted('callers', parts.callers)}`,
     );
   }
-  userSections.push(`## Diff to review\n${wrapUntrusted('diff', parts.diff)}`);
+  userSections.push(`${DIFF_HEADING}\n${wrapUntrusted('diff', parts.diff)}`);
 
   const user = userSections.join('\n\n');
 

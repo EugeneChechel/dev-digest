@@ -7,6 +7,8 @@ import type {
   StructuredRequest,
   StructuredResult,
 } from '@devdigest/shared';
+import type { ChatMessage } from '@devdigest/shared';
+import { DIFF_HEADING } from '../prompt.js';
 import { toJsonSchema, parseWithRepair, StructuredOutputError } from './structured.js';
 
 /**
@@ -23,6 +25,34 @@ import { toJsonSchema, parseWithRepair, StructuredOutputError } from './structur
  */
 
 const NOT_SUPPORTED = 'OpenRouterProvider only implements completeStructured';
+
+/** Models that cache a prompt prefix only when it is marked (others cache it by themselves). */
+const EXPLICIT_CACHE_MODEL = /^anthropic\//;
+
+type CachedPart = { type: 'text'; text: string; cache_control?: { type: 'ephemeral' } };
+type OutMessage = ChatMessage | { role: 'user'; content: CachedPart[] };
+
+/**
+ * Splits the first user message at the diff heading and marks the part before it
+ * (the context shared by every chunk) as cacheable. The system message is part of
+ * the cached prefix too. Messages without the heading are returned unchanged.
+ */
+export function markCacheableContext(messages: ChatMessage[]): OutMessage[] {
+  const idx = messages.findIndex((m) => m.role === 'user');
+  const user = messages[idx];
+  if (!user) return messages;
+  const at = user.content.lastIndexOf(`\n\n${DIFF_HEADING}`);
+  if (at <= 0) return messages;
+  const out: OutMessage[] = [...messages];
+  out[idx] = {
+    role: 'user',
+    content: [
+      { type: 'text', text: user.content.slice(0, at), cache_control: { type: 'ephemeral' } },
+      { type: 'text', text: user.content.slice(at) },
+    ],
+  };
+  return out;
+}
 
 export interface OpenRouterProviderOptions {
   /** OpenAI-compatible base URL (default: OpenRouter). */
@@ -59,7 +89,9 @@ export class OpenRouterProvider implements LLMProvider {
   async completeStructured<T>(req: StructuredRequest<T>): Promise<StructuredResult<T>> {
     const jsonSchema = toJsonSchema(req.schema, req.schemaName);
     const maxRetries = req.maxRetries ?? 2;
-    const messages = [...req.messages];
+    // A cache mark costs extra on the first call (cache write), so only when the context repeats.
+    const messages: OutMessage[] =
+      req.cacheContext && EXPLICIT_CACHE_MODEL.test(req.model) ? markCacheableContext(req.messages) : [...req.messages];
     let tokensIn = 0;
     let tokensOut = 0;
     let costFromApi: number | null = null;
@@ -82,7 +114,8 @@ export class OpenRouterProvider implements LLMProvider {
       const res = await this.client.chat.completions.create(
         {
           model: req.model,
-          messages,
+          // Content parts with cache_control are an OpenRouter extension of the OpenAI shape.
+          messages: messages as OpenAI.Chat.Completions.ChatCompletionMessageParam[],
           temperature: req.temperature ?? 0,
           ...(req.maxTokens ? { max_tokens: req.maxTokens } : {}),
           response_format: {

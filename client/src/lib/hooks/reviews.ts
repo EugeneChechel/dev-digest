@@ -7,6 +7,7 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { api, API_BASE } from "../api";
 import { notify } from "../toast";
 import { smartDiffKeys } from "./smart-diff";
+import { multiAgentKeys } from "./multi-agent";
 import type {
   FindingActionKind,
   PrReviewComment,
@@ -20,6 +21,7 @@ import type {
 export const reviewsKeys = {
   all: ["reviews"] as const,
   pull: (prId: string) => ["reviews", prId] as const,
+  runs: (prId: string) => ["pr-runs", prId] as const,
 };
 
 // ---- Active (in-flight) runs — server-side source of truth ----
@@ -73,6 +75,7 @@ export function useDeleteRun(prId: string | null | undefined) {
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["pr-runs", prId] });
       qc.invalidateQueries({ queryKey: ["reviews", prId] });
+      qc.invalidateQueries({ queryKey: multiAgentKeys.all });
       if (prId) qc.invalidateQueries({ queryKey: smartDiffKeys.pull(prId) });
     },
   });
@@ -92,6 +95,7 @@ export function useDeleteReview(prId: string | null | undefined) {
     mutationFn: (reviewId: string) => api.del<{ ok: boolean }>(`/reviews/${reviewId}`),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["reviews", prId] });
+      qc.invalidateQueries({ queryKey: multiAgentKeys.all });
       if (prId) qc.invalidateQueries({ queryKey: smartDiffKeys.pull(prId) });
     },
   });
@@ -129,19 +133,24 @@ export function useCreatePrComment(prId: string | null | undefined) {
 export interface RunReviewInput {
   prId: string;
   agentId?: string;
+  /** Two or more agents: one multi-agent run (server limit 10). */
+  agentIds?: string[];
   all?: boolean;
 }
 
 export function useRunReview() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: ({ prId, agentId, all }: RunReviewInput) =>
+    mutationFn: ({ prId, agentId, agentIds, all }: RunReviewInput) =>
       api.post<ReviewRunResponse>(`/pulls/${prId}/review`, {
         ...(agentId ? { agentId } : {}),
+        ...(agentIds ? { agentIds } : {}),
         ...(all ? { all } : {}),
       }),
     onSuccess: (_d, { prId }) => {
       qc.invalidateQueries({ queryKey: ["reviews", prId] });
+      qc.invalidateQueries({ queryKey: reviewsKeys.runs(prId) });
+      qc.invalidateQueries({ queryKey: multiAgentKeys.all });
     },
   });
 }
@@ -166,6 +175,8 @@ export function useFindingAction() {
         reply ? { reply } : undefined,
       ),
     onSuccess: (_d, { prId }) => {
+      // The multi-agent page shows the decision in its columns and tabs, with or without a PR id.
+      qc.invalidateQueries({ queryKey: multiAgentKeys.all });
       if (prId) {
         qc.invalidateQueries({ queryKey: ["reviews", prId] });
         qc.invalidateQueries({ queryKey: smartDiffKeys.pull(prId) });
@@ -197,20 +208,30 @@ export function useReviewResultsSync(prId: string | null | undefined): void {
   }, [active, invalidate]);
 }
 
+export interface RunEventsOptions {
+  /** Raise a toast for a run `error` event (one per distinct text). Default true. */
+  toast?: boolean;
+}
+
 /**
  * Subscribe to a run's SSE event stream. Returns the accumulated RunEvents and a
- * `running` flag (true until the stream closes). Live status for the
- * RunReviewDropdown / Live Log. Multiple runIds are subscribed in parallel.
+ * `running` flag (true until the stream closes; true from the first render when there are
+ * runIds). Live status for the RunReviewDropdown / Live Log. Multiple runIds are subscribed
+ * in parallel.
  */
-export function useRunEvents(runIds: string[]) {
+export function useRunEvents(runIds: string[], { toast = true }: RunEventsOptions = {}) {
   const [events, setEvents] = React.useState<RunEvent[]>([]);
-  const [running, setRunning] = React.useState(false);
+  const [running, setRunning] = React.useState(runIds.length > 0);
   const key = runIds.join(",");
+  const toasted = React.useRef(new Set<string>());
+  const toastRef = React.useRef(toast);
+  toastRef.current = toast;
 
   React.useEffect(() => {
     if (runIds.length === 0) return;
     setEvents([]);
     setRunning(true);
+    toasted.current.clear();
     const sources: EventSource[] = [];
     let open = runIds.length;
 
@@ -223,7 +244,15 @@ export function useRunEvents(runIds: string[]) {
           // Runtime agent failures arrive as SSE `error` events (not as a
           // mutation/query error), so the global error toast never sees them —
           // surface them here so the user gets a notification without a reload.
-          if (parsed.kind === "error" && parsed.msg) notify.error(parsed.msg);
+          if (
+            toastRef.current &&
+            parsed.kind === "error" &&
+            parsed.msg &&
+            !toasted.current.has(parsed.msg)
+          ) {
+            toasted.current.add(parsed.msg);
+            notify.error(parsed.msg);
+          }
         } catch {
           /* ignore non-JSON keepalive frames (and dataless native error events) */
         }

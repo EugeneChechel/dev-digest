@@ -20,11 +20,13 @@ on:
     paths:
       - 'server/**'
       - 'reviewer-core/**'
+      - 'agent-runner/**'
       - '.github/workflows/server-unit.yml'
   pull_request:
     paths:
       - 'server/**'
       - 'reviewer-core/**'
+      - 'agent-runner/**'
       - '.github/workflows/server-unit.yml'
 
 permissions:
@@ -64,6 +66,15 @@ jobs:
         working-directory: reviewer-core
         run: npm ci
 
+      # agent-runner is the CI runner bundle's source; it consumes the engine
+      # and shared contracts like the server does, so it is checked here too.
+      - name: Check and build agent-runner
+        working-directory: agent-runner
+        run: |
+          npm ci
+          npm run typecheck
+          npm run build
+
       - run: pnpm typecheck
 
   unit:
@@ -92,6 +103,11 @@ jobs:
       # deps so those resolve at module load. reviewer-core uses npm (see reviewer-core.yml).
       - name: Install reviewer-core deps
         working-directory: reviewer-core
+        run: npm ci
+
+      # Server tests import the runner's logic (agent-runner/src/run.ts), which needs its deps.
+      - name: Install agent-runner deps
+        working-directory: agent-runner
         run: npm ci
 
       # Inlined rather than `pnpm test:unit`: server/package.json is

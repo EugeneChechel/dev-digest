@@ -19,6 +19,8 @@ import type {
   CommitFilesPayload,
   IssueMeta,
   RepoFileContent,
+  WorkflowRunInfo,
+  RunArtifactResult,
   GitClient,
   CloneOptions,
   UnifiedDiff,
@@ -146,6 +148,18 @@ export interface MockGitHubOptions {
   closingIssues?: number[];
   /** Rows returned by listMergedPullsTouching. */
   priorPrs?: PrFileTouch[];
+  /** Returned by defaultBranch (default "main"). */
+  defaultBranch?: string;
+  /** commitFiles rejects with this error. */
+  commitError?: Error;
+  /** openPullRequest rejects with this error. */
+  openPrError?: Error;
+  /** Runs returned by listWorkflowRuns, keyed by `owner/name`. */
+  workflowRuns?: Record<string, WorkflowRunInfo[]>;
+  /** listWorkflowRuns rejects with this error for the repo `owner/name`. */
+  workflowRunsError?: Record<string, Error>;
+  /** Artifact results of downloadRunArtifact, keyed `${runId}:${name}`; absent = missing. */
+  artifacts?: Record<string, RunArtifactResult>;
 }
 
 export class MockGitHubClient implements GitHubClient {
@@ -155,6 +169,8 @@ export class MockGitHubClient implements GitHubClient {
   public createdComments: CreateReviewCommentInput[] = [];
   public fileReads: { path: string; ref: string }[] = [];
   public priorPrQueries: { branch: string; paths: string[]; perPath: number }[] = [];
+  public workflowRunCalls = 0;
+  public artifactDownloads = 0;
 
   constructor(private opts: MockGitHubOptions = {}) {}
 
@@ -240,11 +256,13 @@ export class MockGitHubClient implements GitHubClient {
   }
 
   async openPullRequest(_repo: RepoRef, payload: OpenPrPayload): Promise<{ url: string }> {
+    if (this.opts.openPrError) throw this.opts.openPrError;
     this.openedPrs.push(payload);
     return { url: 'https://github.com/mock/mock/pull/1' };
   }
 
   async commitFiles(_repo: RepoRef, payload: CommitFilesPayload): Promise<{ branch: string }> {
+    if (this.opts.commitError) throw this.opts.commitError;
     this.committed.push(payload);
     return { branch: payload.branch };
   }
@@ -288,6 +306,32 @@ export class MockGitHubClient implements GitHubClient {
   ): Promise<PrFileTouch[]> {
     this.priorPrQueries.push({ branch, paths, perPath });
     return (this.opts.priorPrs ?? []).filter((t) => paths.includes(t.path));
+  }
+
+  async defaultBranch(_repo: RepoRef): Promise<string> {
+    return this.opts.defaultBranch ?? 'main';
+  }
+
+  async listWorkflowRuns(
+    repo: RepoRef,
+    _workflowFile: string,
+    limit: number,
+  ): Promise<WorkflowRunInfo[]> {
+    this.workflowRunCalls += 1;
+    const full = `${repo.owner}/${repo.name}`;
+    const err = this.opts.workflowRunsError?.[full];
+    if (err) throw err;
+    return (this.opts.workflowRuns?.[full] ?? []).slice(0, limit);
+  }
+
+  async downloadRunArtifact(
+    _repo: RepoRef,
+    runId: number,
+    name: string,
+    _maxBytes: number,
+  ): Promise<RunArtifactResult> {
+    this.artifactDownloads += 1;
+    return this.opts.artifacts?.[`${runId}:${name}`] ?? { ok: false, reason: 'missing' };
   }
 
   async currentLogin(): Promise<string> {

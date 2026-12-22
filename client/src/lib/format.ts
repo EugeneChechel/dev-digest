@@ -41,3 +41,11 @@ export function truncateMiddle(text: string, max: number): string {
   const tail = keep - head;
   return `${text.slice(0, head)}…${tail > 0 ? text.slice(text.length - tail) : ""}`;
 }
+
+/** Run duration: under a minute "8.2s", longer "1m 05s"; null/undefined → "—", never "0s". */
+export function formatDuration(ms: number | null | undefined): string {
+  if (ms == null || !Number.isFinite(ms) || ms < 0) return NO_VALUE;
+  if (ms < 60_000) return `${(ms / 1000).toFixed(1)}s`;
+  const total = Math.round(ms / 1000);
+  return `${Math.floor(total / 60)}m ${String(total % 60).padStart(2, "0")}s`;
+}

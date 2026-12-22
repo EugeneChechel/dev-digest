@@ -12,7 +12,7 @@ import type { RunEvent, RunEventKind } from '@devdigest/shared';
  */
 
 /** Wall-clock time-of-day (HH:MM:SS, local) stamped on each log line. */
-function clockTime(): string {
+export function clockTime(): string {
   return new Date().toTimeString().slice(0, 8);
 }
 
@@ -76,7 +76,7 @@ export class RunBus {
   complete(runId: string): void {
     const e = this.emitters.get(runId);
     this.completed.add(runId);
-    this.cancelled.delete(runId);
+    // `cancelled` stays set: a model call still in flight must see it when it returns.
     e?.emit('done');
     // Keep the buffer briefly available for late subscribers; clear emitter.
     this.emitters.delete(runId);

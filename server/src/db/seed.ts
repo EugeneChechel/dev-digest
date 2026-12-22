@@ -1,7 +1,7 @@
 import 'dotenv/config';
 import { createDb, type Db } from './client.js';
 import * as t from './schema.js';
-import { eq, and } from 'drizzle-orm';
+import { eq, and, asc } from 'drizzle-orm';
 import {
   GENERAL_REVIEWER_PROMPT,
   SECURITY_REVIEWER_PROMPT,
@@ -10,6 +10,7 @@ import {
   TEST_QUALITY_REVIEWER_PROMPT,
 } from './seed-prompts.js';
 import { TEST_QUALITY_SKILLS } from './seed-skills.js';
+import type { RunTrace } from '@devdigest/shared';
 
 /** Default provider/model for the built-in reviewer agents. */
 const DEFAULT_PROVIDER = 'openrouter' as const;
@@ -285,8 +286,193 @@ export async function seed(db: Db): Promise<{ workspaceId: string; userId: strin
   }
 
   await seedSkills(db, workspaceId);
+  if (pr) await seedMultiAgentRun(db, workspaceId, pr);
 
   return { workspaceId, userId };
+}
+
+/** The demo's multi-agent run: two reviewers that disagree on the same spot of PR #482. */
+const MULTI_AGENT_SEED = [
+  {
+    agentName: 'General Reviewer',
+    verdict: 'request_changes',
+    score: 70,
+    summary: 'Config change looks fine overall, but a credential-like literal slipped in.',
+    durationMs: 8200,
+    tokensIn: 3100,
+    tokensOut: 420,
+    costUsd: 0.0041,
+    findings: [
+      {
+        file: 'src/config.ts',
+        startLine: 12,
+        endLine: 12,
+        severity: 'WARNING' as const,
+        category: 'security' as const,
+        title: 'Credential-like literal in config',
+        rationale: 'Line 12 holds a literal that looks like a secret; configuration should come from the environment.',
+        suggestion: 'Read it from process.env.',
+        confidence: 0.7,
+      },
+    ],
+  },
+  {
+    agentName: 'Security Reviewer',
+    verdict: 'request_changes',
+    score: 38,
+    summary: 'A live Stripe secret key is committed in plaintext, and the limiter trusts a spoofable header.',
+    durationMs: 11400,
+    tokensIn: 3300,
+    tokensOut: 610,
+    costUsd: 0.0058,
+    findings: [
+      {
+        file: 'src/config.ts',
+        startLine: 11,
+        endLine: 12,
+        severity: 'CRITICAL' as const,
+        category: 'security' as const,
+        title: 'Hardcoded Stripe secret key',
+        rationale: 'Line 12 contains a literal `sk_live_` Stripe secret key that is now in git history.',
+        suggestion: 'Move it to an environment variable and rotate the key immediately.',
+        confidence: 0.97,
+      },
+      {
+        file: 'src/middleware/ratelimit.ts',
+        startLine: 30,
+        endLine: 34,
+        severity: 'WARNING' as const,
+        category: 'security' as const,
+        title: 'Rate limit keyed on spoofable X-Forwarded-For',
+        rationale: 'The bucket key is taken from a client-supplied header, so an attacker can rotate it to bypass the limit.',
+        suggestion: 'Key on the socket address or a trusted proxy header.',
+        confidence: 0.8,
+      },
+    ],
+  },
+];
+
+/**
+ * One multi-agent run on the demo PR (two `done` runs, reviews, findings, traces).
+ * Idempotent: skipped when the PR already has one. `model: 'seed'` keeps these runs out
+ * of the run estimates, and everything is stamped older than the seeded single review so
+ * that review stays the newest run of the PR.
+ */
+async function seedMultiAgentRun(
+  db: Db,
+  workspaceId: string,
+  pr: typeof t.pullRequests.$inferSelect,
+): Promise<void> {
+  const [existing] = await db
+    .select({ id: t.multiAgentRuns.id })
+    .from(t.multiAgentRuns)
+    .where(eq(t.multiAgentRuns.prId, pr.id));
+  if (existing) return;
+
+  const [oldest] = await db
+    .select({ createdAt: t.reviews.createdAt })
+    .from(t.reviews)
+    .where(eq(t.reviews.prId, pr.id))
+    .orderBy(asc(t.reviews.createdAt))
+    .limit(1);
+  const base = (oldest?.createdAt ?? new Date()).getTime() - 60 * 60 * 1000;
+
+  // One transaction: an interrupted seed must not leave a half-written run behind.
+  await db.transaction(async (tx) => {
+    const agentRows = await tx.select().from(t.agents).where(eq(t.agents.workspaceId, workspaceId));
+    const [multi] = await tx
+      .insert(t.multiAgentRuns)
+      .values({ workspaceId, prId: pr.id, headSha: pr.headSha, ranAt: new Date(base) })
+      .returning({ id: t.multiAgentRuns.id });
+
+    for (const [position, seedRun] of MULTI_AGENT_SEED.entries()) {
+      const at = new Date(base + position * 1000);
+      const agent = agentRows.find((a) => a.name === seedRun.agentName);
+      const [run] = await tx
+        .insert(t.agentRuns)
+        .values({
+          workspaceId,
+          agentId: agent?.id ?? null,
+          prId: pr.id,
+          ranAt: at,
+          provider: DEFAULT_PROVIDER,
+          model: 'seed',
+          durationMs: seedRun.durationMs,
+          tokensIn: seedRun.tokensIn,
+          tokensOut: seedRun.tokensOut,
+          costUsd: seedRun.costUsd,
+          status: 'done',
+          findingsCount: seedRun.findings.length,
+          grounding: `${seedRun.findings.length}/${seedRun.findings.length} passed`,
+          score: seedRun.score,
+          blockers: seedRun.findings.filter((f) => f.severity === 'CRITICAL').length,
+          multiAgentRunId: multi!.id,
+          agentName: seedRun.agentName,
+          position,
+        })
+        .returning({ id: t.agentRuns.id });
+
+      const [review] = await tx
+        .insert(t.reviews)
+        .values({
+          workspaceId,
+          prId: pr.id,
+          agentId: agent?.id ?? null,
+          runId: run!.id,
+          kind: 'review',
+          verdict: seedRun.verdict,
+          summary: seedRun.summary,
+          score: seedRun.score,
+          model: 'seed',
+          createdAt: at,
+        })
+        .returning({ id: t.reviews.id });
+      await tx.insert(t.findings).values(
+        seedRun.findings.map((f) => ({
+          reviewId: review!.id,
+          file: f.file,
+          startLine: f.startLine,
+          endLine: f.endLine,
+          severity: f.severity,
+          category: f.category,
+          title: f.title,
+          rationale: f.rationale,
+          suggestion: f.suggestion,
+          confidence: f.confidence,
+        })),
+      );
+
+      const trace: RunTrace = {
+        config: {
+          agent: seedRun.agentName,
+          version: '1',
+          provider: DEFAULT_PROVIDER,
+          model: 'seed',
+          pr: pr.number,
+          source: 'local',
+        },
+        stats: {
+          duration_ms: seedRun.durationMs,
+          tokens_in: seedRun.tokensIn,
+          tokens_out: seedRun.tokensOut,
+          cost_usd: seedRun.costUsd,
+          findings: seedRun.findings.length,
+          grounding: `${seedRun.findings.length}/${seedRun.findings.length} passed`,
+        },
+        prompt_assembly: { system: '', skills: null, memory: null, specs: null, user: '' },
+        tool_calls: [],
+        raw_output: '',
+        memory_pulled: [],
+        specs_read: [],
+        log: [
+          { t: '00:00:00', kind: 'info', msg: `Starting review with agent "${seedRun.agentName}"` },
+          { t: '00:00:01', kind: 'tool', msg: 'Loading PR diff' },
+          { t: '00:00:08', kind: 'result', msg: `Persisted review with ${seedRun.findings.length} finding(s)` },
+        ],
+      };
+      await tx.insert(t.runTraces).values({ runId: run!.id, trace });
+    }
+  });
 }
 
 /**

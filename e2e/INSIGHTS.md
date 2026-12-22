@@ -17,9 +17,11 @@ Never edit or delete entries in a session; supersede with a new dated entry. Pru
 - **2026-12-05 · Supersedes: "Flows moved from specs/ to flows/"** → feature specs no longer live in module folders: every module's specs are in the root `specs/<module>/` with one index `specs/README.md` (written by the spec-creator agent) → NEVER recreate `e2e/specs/`; put an e2e feature spec in `specs/e2e/M<N>-<feature>.md`. _(evidence: specs/README.md, .claude/hooks/agent-guard.py `SPEC_FILE`)_
 
 ## Tool & Library Notes
+- **2026-12-17 · agent-browser tab buttons and --name substring matches** → editor tabs are role=button (not tab) and `find role button --name CI` also matches "Add to CI"/"CI Runs" → ALWAYS add `--exact` for short accessible names. _(evidence: e2e/flows/11-export-to-ci.flow.json)_
 
 ## Recurring Errors & Fixes
 - **Flows 02/04/05 fail against a normal dev DB** → they follow the redirect to the *first* repo and assume only the seeded one exists → use `./scripts/e2e.sh` (hermetic stack).
+- **2026-12-17 · Flows fail at random when two worktrees run e2e at once** → `e2e.sh` defaults to one container name (`devdigest-e2e-postgres`), fixed ports 3100/3101/5433, and agent-browser's shared `default` session; a second run replaces the DB, kills the other's listeners and drives the same browser → give each run `E2E_PG_CONTAINER`, `E2E_PG_PORT`, `E2E_API_PORT`, `E2E_WEB_PORT` and `AGENT_BROWSER_SESSION` of its own.
 
 ## Session Notes
 

@@ -6,6 +6,7 @@ import React from "react";
 import { useTranslations } from "next-intl";
 import { Tabs } from "@devdigest/ui";
 import type { Agent } from "@devdigest/shared";
+import { CiTab } from "./_components/CiTab";
 import { ConfigTab } from "./_components/ConfigTab";
 import { EvalsTab } from "./_components/EvalsTab";
 import { SkillsTab } from "./_components/SkillsTab";
@@ -21,7 +22,7 @@ export function AgentEditor({ agent, tab, onTab }: { agent: Agent; tab: string; 
         <Tabs tabs={tabs} value={tab} onChange={onTab} pad="0 24px" />
       </div>
       <div style={s.body}>
-        {tab === "skills" ? <SkillsTab agent={agent} /> : tab === "evals" ? <EvalsTab key={agent.id} agent={agent} /> : <ConfigTab agent={agent} />}
+        {tab === "skills" ? <SkillsTab agent={agent} /> : tab === "evals" ? <EvalsTab key={agent.id} agent={agent} /> : tab === "ci" ? <CiTab key={agent.id} agent={agent} /> : <ConfigTab agent={agent} />}
       </div>
     </div>
   );
